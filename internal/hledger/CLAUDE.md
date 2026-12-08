@@ -4,7 +4,7 @@ Typed Go wrapper around the `hledger` CLI. All accounting is delegated here — 
 
 ## Key Types
 
-- `Client` — wraps the hledger binary, the main journal path, and a command runner. `New(bin, journal)` resolves the binary and validates the pinned version (`1.99.6`). `NewWithRunner` injects a stub runner for tests.
+- `Client` — wraps the hledger binary, the main journal path, and a command runner. `New(bin, journal)` resolves the binary and validates the pinned version (`2.0`). `NewWithRunner` injects a stub runner for tests.
 
 ## Concurrency
 
@@ -48,9 +48,9 @@ Typed Go wrapper around the `hledger` CLI. All accounting is delegated here — 
 | `Payees(ctx)` | `payees desc:.*[|].*` | payees only for descriptions containing `|` |
 | `Transactions(ctx, query...)` | `print -O json` | full transaction objects with source positions |
 | `PrintCSV(ctx, csvFile, rulesFile)` | `print -O json --rules-file <rules> -f <csv>` | CSV import preview; no journal file is written |
-| `ParseJournalFile(ctx, file)` | `print --infer-costs -I -O json -f <file>` | parse/validate a standalone draft journal (structured import); inferred amounts filled in |
+| `ParseJournalFile(ctx, file)` | `print --infer-costs --ignore-assertions --ignore-lots -O json -f <file>` | parse/validate a standalone draft journal (structured import); inferred amounts filled in |
 | `PrintJournal(ctx)` | `print -f <journal>` | flattened plain-text journal with all includes inlined, for single-file export |
-| `PrintText(ctx, journalFile)` | `print -f <temp> -I` | canonical text formatting; ignores assertions until full `hledger check` |
+| `PrintText(ctx, journalFile)` | `print --infer-costs --ignore-assertions --ignore-lots -f <temp>` | canonical text formatting; skips assertions and lot tracking (the draft has no lot history) until full `hledger check` |
 | `RunQuery(ctx, argsStr)` | `-f <journal> <shell-like args>` | debug/query UI; restricted to read-only subcommands, rejects `-f`/`-o`/`--rules-file` (`ErrUnsafeQuery`) |
 | `RunRaw(ctx, args...)` | arbitrary | escape hatch for CLI/debug only |
 | `Check(ctx)` | `check -f <journal>` | validation gate for txlock |
@@ -79,7 +79,6 @@ Limitations:
 
 - With the AVERAGE method, `bal --lots` shows each lot's original cost rather than the pool average.
 - hledger query terms are regexes, so a lot account name containing `{` can't be used directly as a query term.
-- hledger applies `cur:` after `-B` cost conversion, so a commodity query (e.g. `cur:AAPL`) leaves `TotalCost` empty. The web UI only sends `acct:` filters.
 - Total-basis `{{...}}` is not modelled.
 
 ## Testing
@@ -97,7 +96,7 @@ Fixtures (also used by `internal/journal`, `internal/server/ledger` and `cmd/flo
 
 ## Constants / Tags
 
-- `supportedVersion = "1.99.6"` — startup fails if the installed hledger differs.
+- `supportedVersion = "2.0"` — startup fails if the installed hledger differs.
 - `FIDLen = 8` — length of a float transaction code.
 - `HiddenMetaPrefix = "float-"` — internal metadata tag prefix filtered from user-facing APIs.
 - `ClosedAccountTag = "float-closed"` — account-directive tag marking an account closed. hledger inherits account tags to sub-accounts, so `tag:float-closed` / `not:tag:float-closed` match a closed account and everything beneath it. It does not affect accounting.
