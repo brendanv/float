@@ -51,7 +51,7 @@ func versionRunner(t *testing.T, data map[string][]byte) hledger.CommandRunner {
 	t.Helper()
 	return func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		key := strings.Join(args, " ")
 		for k, v := range data {
@@ -168,7 +168,7 @@ func errorRunner(t *testing.T) hledger.CommandRunner {
 	t.Helper()
 	return func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		return nil, nil, errors.New("hledger failed")
 	}

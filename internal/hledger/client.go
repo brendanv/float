@@ -17,7 +17,7 @@ import (
 	"github.com/brendanv/float/internal/slogctx"
 )
 
-const supportedVersion = "1.99.6"
+const supportedVersion = "2.0"
 
 // defaultConcurrency bounds how many hledger processes run at once when the
 // caller doesn't configure server.hledger_concurrency. Each invocation parses
@@ -91,7 +91,7 @@ func newClient(bin, journal string, runner CommandRunner) (*Client, error) {
 	return c, nil
 }
 
-// parseVersion extracts version from "hledger 1.99.6, linux-x86_64\n".
+// parseVersion extracts version from "hledger 2.0, linux-x86_64\n".
 func parseVersion(output string) (string, error) {
 	output = strings.TrimSpace(output)
 	parts := strings.Split(output, " ")
@@ -624,13 +624,16 @@ func (c *Client) Payees(ctx context.Context) ([]string, error) {
 	return parsePayees(stdout), nil
 }
 
-// PrintText runs `hledger print -f <journalFile> -I` and returns the plain-text
-// output. Used to normalize/canonicalize transaction text before appending to
-// real journal files. Balance assertions are ignored (-I) because the temp file
-// contains only the draft transaction, not the full journal history; the full
-// journal check happens at txlock commit time.
+// PrintText runs `hledger print --infer-costs --ignore-assertions --ignore-lots
+// -f <journalFile>` and returns the plain-text output. Used to
+// normalize/canonicalize transaction text before appending to real journal
+// files. Balance assertions and lot tracking are skipped because the temp file
+// contains only the draft transaction, not the full journal history (a lot
+// sale has no acquisition to draw from, and lot tracking would add inferred
+// cost bases and gain postings); the full journal check happens at txlock
+// commit time.
 func (c *Client) PrintText(ctx context.Context, journalFile string) (string, error) {
-	printArgs := []string{"print", "--infer-costs", "-f", journalFile, "-I"}
+	printArgs := []string{"print", "--infer-costs", "--ignore-assertions", "--ignore-lots", "-f", journalFile}
 	stdout, stderr, err := c.run(ctx, printArgs...)
 	if err != nil {
 		return "", cmdError(c.bin, printArgs, stderr, fmt.Errorf("hledger print: %w", err))
@@ -681,12 +684,13 @@ func (c *Client) PrintCSV(ctx context.Context, csvFile, rulesFile string) ([]Tra
 	return parseTransactions(stdout)
 }
 
-// ParseJournalFile runs `hledger print --infer-costs -I -O json -f <journalFile>`
-// on a standalone journal file (e.g. a temp file of draft transactions) and
-// returns the parsed transactions with amounts hledger inferred filled in.
-// Balance assertions are ignored (-I) because the file is not the full journal.
+// ParseJournalFile runs `hledger print --infer-costs --ignore-assertions
+// --ignore-lots -O json -f <journalFile>` on a standalone journal file (e.g. a
+// temp file of draft transactions) and returns the parsed transactions with
+// amounts hledger inferred filled in. Balance assertions and lot tracking are
+// skipped because the file is not the full journal.
 func (c *Client) ParseJournalFile(ctx context.Context, journalFile string) ([]Transaction, error) {
-	args := []string{"print", "--infer-costs", "-I", "-O", "json", "-f", journalFile}
+	args := []string{"print", "--infer-costs", "--ignore-assertions", "--ignore-lots", "-O", "json", "-f", journalFile}
 
 	stdout, stderr, err := c.run(ctx, args...)
 	if err != nil {
