@@ -25,9 +25,13 @@ test.beforeEach(async ({ page }) => {
   await mockLedgerApi(page);
 });
 
-async function open(page, path) {
+// `ready` is text from the page's own content: grouped routes draw their h1 in
+// the shell, so without it a capture can catch the lazy page before it renders
+// (--update-snapshots would then save an empty page as the baseline).
+async function open(page, path, ready) {
   await page.goto(`/#${path}`);
   await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.getByText(ready, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(page.locator('[role="status"][aria-label="Loading"]')).toHaveCount(0);
   // Fonts load asynchronously; a fallback-font frame would be a false diff.
@@ -35,18 +39,18 @@ async function open(page, path) {
 }
 
 const pages = [
-  ["overview", "/"],
-  ["transactions", "/transactions"],
-  ["add-transaction", "/add"],
-  ["monthly", "/monthly"],
-  ["accounts", "/accounts"],
-  ["portfolio", "/portfolio"],
+  ["overview", "/", "March spending"],
+  ["transactions", "/transactions", "Acme Corp"],
+  ["add-transaction", "/add", "Add posting"],
+  ["monthly", "/monthly", "Total income"],
+  ["accounts", "/accounts", "Account tree"],
+  ["portfolio", "/portfolio", "Value over time"],
 ];
 
-for (const [name, path] of pages) {
+for (const [name, path, ready] of pages) {
   test(`visual: ${name}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await open(page, path);
+    await open(page, path, ready);
     await expect(page).toHaveScreenshot(`${name}.png`, SCREENSHOT);
   });
 }
@@ -55,7 +59,7 @@ test("visual: overview dark", async ({ page }) => {
   // The theme is a stored preference (app-shell.jsx), not the OS setting.
   await page.addInitScript(() => localStorage.setItem("float-theme", "dark"));
   await page.setViewportSize({ width: 1280, height: 800 });
-  await open(page, "/");
+  await open(page, "/", "March spending");
   await expect(page).toHaveScreenshot("overview-dark.png", SCREENSHOT);
 });
 
@@ -63,7 +67,7 @@ test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("visual: transactions phone", async ({ page }) => {
-    await open(page, "/transactions");
+    await open(page, "/transactions", "Acme Corp");
     // Viewport only: a fullPage capture drops touch emulation in Chromium.
     await expect(page).toHaveScreenshot("transactions-phone.png", { ...SCREENSHOT, fullPage: false });
   });
