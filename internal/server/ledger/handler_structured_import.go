@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
 	"github.com/brendanv/float/internal/rules"
@@ -40,6 +41,17 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 	source, err := normalizeImportSource(msg.Source)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	// Validate document_id up front, dry runs included, so an agent's
+	// preview catches a bad ID before it imports. Re-checked under the lock.
+	docID := msg.DocumentId
+	if docID != "" {
+		if err := requireDocument(h.dataDir, docID); err != nil {
+			if cerr := documentRPCErr(err); cerr != nil {
+				return nil, cerr
+			}
+			return nil, rpcErr(ctx, err, "check document failed", "document_id", docID)
+		}
 	}
 
 	var rulesList []rules.Rule
@@ -81,6 +93,11 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 			Transaction:   toProtoTransaction(t),
 			MatchedRuleId: matchedRules[i],
 		}
+		if docID != "" {
+			// As it would be written; skipped duplicates are not written
+			// (or linked) at all.
+			candidates[i].Transaction.DocumentIds = []string{docID}
+		}
 	}
 
 	if msg.DryRun {
@@ -99,8 +116,15 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 	var importedFIDs []string
 	var skipped int32
 	err = h.lock.Do(ctx, fmt.Sprintf("import %d structured transactions (batch %s)", len(inputs), batchID), func() error {
+		if docID != "" {
+			if err := requireDocument(h.dataDir, docID); err != nil {
+				return err
+			}
+		}
 		// Fingerprint against the on-disk journal inside the lock rather than
 		// the cache, which can be stale after external edits (see ImportTransactions).
+		// TxnFingerprint ignores hidden meta, so a re-send with document_id
+		// still dedupes against the earlier import.
 		onDisk, fpErr := h.hl.Transactions(ctx)
 		if fpErr != nil {
 			return fmt.Errorf("re-read transactions for dedup: %w", fpErr)
@@ -117,6 +141,9 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 				"float-import":      batchID,
 				importSourceMetaKey: source,
 			}
+			if docID != "" {
+				in.FloatMeta[documents.LinkMetaKey] = docID
+			}
 			fid, writeErr := journal.AppendTransaction(ctx, h.hl, h.dataDir, in)
 			if writeErr != nil {
 				return fmt.Errorf("write transaction %d: %w", i, writeErr)
@@ -129,6 +156,9 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 		return nil
 	})
 	if err != nil {
+		if cerr := documentRPCErr(err); cerr != nil {
+			return nil, cerr
+		}
 		return nil, rpcErr(ctx, err, "import structured transactions failed")
 	}
 

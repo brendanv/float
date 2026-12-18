@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
 	"github.com/brendanv/float/internal/slogctx"
@@ -387,6 +389,14 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 			}
 		case *floatv1.BulkEditOperation_Delete:
 			deleteOp = true
+		case *floatv1.BulkEditOperation_AttachDocument:
+			if !documents.ValidID(v.AttachDocument.GetDocumentId()) {
+				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("operation %d: attach_document: %w %q", i, documents.ErrInvalidID, v.AttachDocument.GetDocumentId()))
+			}
+		case *floatv1.BulkEditOperation_DetachDocument:
+			if !documents.ValidID(v.DetachDocument.GetDocumentId()) {
+				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("operation %d: detach_document: %w %q", i, documents.ErrInvalidID, v.DetachDocument.GetDocumentId()))
+			}
 		default:
 			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("operation %d: unrecognized or missing operation type", i))
 		}
@@ -402,6 +412,18 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 	}
 
 	err := h.lock.Do(ctx, bulkEditMessage(req.Msg.Fids, req.Msg.Operations), func() error {
+		// Attaching needs the document to exist; check under the lock (so a
+		// concurrent DeleteDocument can't leave a dangling link) and before
+		// writing anything. Detaching only needs a valid ID, so a link to a
+		// document that is already gone can still be cleaned up.
+		for _, op := range req.Msg.Operations {
+			if v, ok := op.Operation.(*floatv1.BulkEditOperation_AttachDocument); ok {
+				if err := requireDocument(h.dataDir, v.AttachDocument.DocumentId); err != nil {
+					return fmt.Errorf("bulk-edit: attach_document: %w", err)
+				}
+			}
+		}
+
 		txns, err := h.hl.Transactions(ctx, journal.BuildFIDQuery(req.Msg.Fids))
 		if err != nil {
 			return fmt.Errorf("bulk-edit: lookup fids: %w", err)
@@ -426,6 +448,13 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 			input, err := journal.InputFromTransaction(t)
 			if err != nil {
 				return fmt.Errorf("bulk-edit: fid %q: %w", fid, err)
+			}
+			// InputFromTransaction shares t's FloatMeta map; copy it so the
+			// document link ops below edit this input only. Every other
+			// hidden float-* key is carried over unchanged.
+			input.FloatMeta = maps.Clone(input.FloatMeta)
+			if input.FloatMeta == nil {
+				input.FloatMeta = make(map[string]string)
 			}
 
 			for _, op := range req.Msg.Operations {
@@ -462,6 +491,10 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 						}
 					}
 					input.Status = "Cleared"
+				case *floatv1.BulkEditOperation_AttachDocument:
+					documents.AddLink(input.FloatMeta, v.AttachDocument.DocumentId) // no-op if already linked
+				case *floatv1.BulkEditOperation_DetachDocument:
+					documents.RemoveLink(input.FloatMeta, v.DetachDocument.DocumentId) // no-op if not linked
 				}
 			}
 
@@ -497,6 +530,9 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 	if err != nil {
 		if errors.Is(err, journal.ErrNotFound) {
 			return nil, connect.NewError(connect.CodeNotFound, err)
+		}
+		if cerr := documentRPCErr(err); cerr != nil {
+			return nil, cerr
 		}
 		return nil, rpcErr(ctx, err, "bulk edit transactions failed")
 	}
@@ -580,14 +616,23 @@ func bulkEditMessage(fids []string, ops []*floatv1.BulkEditOperation) string {
 			return "delete transaction " + fid
 		case *floatv1.BulkEditOperation_UpdateUnknownAccount:
 			return fmt.Sprintf("update unknown account to %q in transaction %s", v.UpdateUnknownAccount.Account, fid)
+		case *floatv1.BulkEditOperation_AttachDocument:
+			return fmt.Sprintf("attach document %s to transaction %s", v.AttachDocument.DocumentId, fid)
+		case *floatv1.BulkEditOperation_DetachDocument:
+			return fmt.Sprintf("detach document %s from transaction %s", v.DetachDocument.DocumentId, fid)
 		}
 	}
 	if len(ops) == 1 {
 		if _, ok := ops[0].Operation.(*floatv1.BulkEditOperation_Delete); ok {
 			return fmt.Sprintf("delete %d transactions", len(fids))
 		}
-		if v, ok := ops[0].Operation.(*floatv1.BulkEditOperation_UpdateUnknownAccount); ok {
+		switch v := ops[0].Operation.(type) {
+		case *floatv1.BulkEditOperation_UpdateUnknownAccount:
 			return fmt.Sprintf("update unknown account to %q in %d transactions", v.UpdateUnknownAccount.Account, len(fids))
+		case *floatv1.BulkEditOperation_AttachDocument:
+			return fmt.Sprintf("attach document %s to %d transactions", v.AttachDocument.DocumentId, len(fids))
+		case *floatv1.BulkEditOperation_DetachDocument:
+			return fmt.Sprintf("detach document %s from %d transactions", v.DetachDocument.DocumentId, len(fids))
 		}
 	}
 	return fmt.Sprintf("bulk edit %d transactions", len(fids))

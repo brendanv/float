@@ -95,3 +95,44 @@ func TestParseInputsKeepsInputOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestTxnFingerprintIgnoresHiddenMeta pins that duplicate detection looks at
+// date, description and postings only: hidden float-* meta (import batch,
+// document links, ...) and user tags don't change the fingerprint, so
+// re-sending an import with document_id set still dedupes.
+func TestTxnFingerprintIgnoresHiddenMeta(t *testing.T) {
+	c := mustHledger(t)
+	base := journal.TransactionInput{
+		Date:        time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC),
+		Description: "Cafe | latte",
+		Postings: []journal.PostingInput{
+			{Account: "expenses:food", Commodity: "USD", Quantity: "4.50"},
+			{Account: "assets:checking"},
+		},
+	}
+	withMeta := base
+	withMeta.Tags = map[string]string{"trip": "nyc"}
+	withMeta.FloatMeta = map[string]string{
+		"float-import": "api/2026-03-04-deadbeef",
+		"float-docs":   "aaaa1111 bbbb2222",
+	}
+	otherAmount := base
+	otherAmount.Postings = []journal.PostingInput{
+		{Account: "expenses:food", Commodity: "USD", Quantity: "5.00"},
+		{Account: "assets:checking"},
+	}
+
+	txns, err := journal.ParseInputs(t.Context(), c, []journal.TransactionInput{base, withMeta, otherAmount})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := txns[1].FloatMeta["float-docs"]; got != "aaaa1111 bbbb2222" {
+		t.Fatalf("parsed float-docs = %q, want the meta to round-trip", got)
+	}
+	if a, b := journal.TxnFingerprint(txns[0]), journal.TxnFingerprint(txns[1]); a != b {
+		t.Errorf("fingerprint changed with hidden meta/tags:\n%s\n%s", a, b)
+	}
+	if a, c := journal.TxnFingerprint(txns[0]), journal.TxnFingerprint(txns[2]); a == c {
+		t.Errorf("fingerprint ignored a different amount: %s", a)
+	}
+}

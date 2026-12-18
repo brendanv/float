@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
 )
@@ -45,6 +46,7 @@ func toProtoTransaction(t hledger.Transaction) *floatv1.Transaction {
 		Note:                t.Note,
 		ImportBatchId:       importBatchID,
 		StripeTransactionId: stripeTxnID,
+		DocumentIds:         documents.Links(t.FloatMeta),
 	}
 }
 

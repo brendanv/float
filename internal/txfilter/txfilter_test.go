@@ -71,6 +71,11 @@ func TestEquivalenceWithHledger(t *testing.T) {
 		{"code exact", []string{"code:aa001100"}},
 		{"tag key substring", []string{"tag:ost"}},
 		{"code substring", []string{"code:001"}},
+		{"float-docs key only", []string{"tag:float-docs"}},
+		{"float-docs first of two ids", []string{"tag:float-docs=aaaa1111"}},
+		{"float-docs second of two ids", []string{"tag:float-docs=bbbb2222"}},
+		{"float-docs unlinked id", []string{"tag:float-docs=cccc3333"}},
+		{"not float-docs id", []string{"not:tag:float-docs=bbbb2222"}},
 	}
 
 	for _, tt := range tests {
@@ -183,5 +188,44 @@ func TestTagSubstringNotExactEquivalence(t *testing.T) {
 	}
 	if len(exact) != len(substr) {
 		t.Fatalf("expected tag:posted and tag:ost to match the same set via infix regex, got %d vs %d", len(exact), len(substr))
+	}
+}
+
+// TestFloatDocsMultiIDTag pins the document-link query contract: a
+// transaction whose hidden float-docs tag lists several space-separated IDs
+// matches tag:float-docs=<id> for each of them (and no other ID), in hledger
+// and txfilter alike.
+func TestFloatDocsMultiIDTag(t *testing.T) {
+	c := mustClient(t)
+	ctx := t.Context()
+	all, err := c.Transactions(ctx)
+	if err != nil {
+		t.Fatalf("Transactions(all): %v", err)
+	}
+
+	tests := []struct {
+		query string
+		want  bool // whether ff006600 matches
+	}{
+		{"tag:float-docs=aaaa1111", true},
+		{"tag:float-docs=bbbb2222", true},
+		{"tag:float-docs=cccc3333", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			hl, err := c.Transactions(ctx, tt.query)
+			if err != nil {
+				t.Fatalf("hledger Transactions(%s): %v", tt.query, err)
+			}
+			f, ok := txfilter.Parse([]string{tt.query})
+			if !ok {
+				t.Fatalf("Parse(%s) returned ok=false", tt.query)
+			}
+			for name, got := range map[string]map[string]bool{"hledger": fids(hl), "txfilter": fids(f.Filter(all))} {
+				if got["ff006600"] != tt.want || len(got) != map[bool]int{true: 1, false: 0}[tt.want] {
+					t.Errorf("%s: %s matched %v, want only ff006600=%v", name, tt.query, got, tt.want)
+				}
+			}
+		})
 	}
 }
