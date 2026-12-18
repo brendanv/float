@@ -58,6 +58,9 @@ message Transaction {
   optional string note = 9;  // part after "|" in description; nil if no "|"
   optional string import_batch_id = 10;       // import batch ID this transaction was imported in; nil if not imported
   optional string stripe_transaction_id = 11; // Stripe Financial Connections transaction ID; nil if not a Stripe import
+  // IDs of documents (statements, receipts, ...) linked to this transaction.
+  // Fetch one with GetDocument or GetDocumentContent.
+  repeated string document_ids = 12;
 }
 
 message BalanceRow {
@@ -402,6 +405,21 @@ message UpdateUnknownAccountOperation {
   string account = 1; // replacement account name for postings whose account contains "unknown"
 }
 
+// AttachDocumentOperation links a document to each transaction, so it shows
+// up in the transaction's document_ids and the document's linked_fids. A
+// no-op for transactions already linked to it.
+message AttachDocumentOperation {
+  // ID of an existing document (from UploadDocument or ListDocuments); the
+  // whole bulk edit fails, changing nothing, if it does not exist.
+  string document_id = 1;
+}
+
+// DetachDocumentOperation removes a document link from each transaction. A
+// no-op for transactions not linked to it. The document itself is kept.
+message DetachDocumentOperation {
+  string document_id = 1; // ID of the document to unlink
+}
+
 message BulkEditOperation {
   oneof operation {
     MarkReviewedOperation mark_reviewed = 1;
@@ -411,6 +429,8 @@ message BulkEditOperation {
     ClearPayeeOperation clear_payee = 5;
     DeleteOperation delete = 6;
     UpdateUnknownAccountOperation update_unknown_account = 7;
+    AttachDocumentOperation attach_document = 8;
+    DetachDocumentOperation detach_document = 9;
   }
 }
 
@@ -647,6 +667,11 @@ message ImportStructuredTransactionsRequest {
   string source = 4;
   // Also write transactions flagged as duplicates instead of skipping them.
   bool include_duplicates = 5;
+  // Link every written transaction to this document (e.g. the statement the
+  // transactions were read from; upload it first with UploadDocument).
+  // Skipped duplicates are not linked. Validated on dry runs too, so an
+  // unknown ID fails before anything is written.
+  string document_id = 6;
 }
 
 message ImportStructuredTransactionsResponse {
@@ -859,6 +884,135 @@ message PortfolioTimeseriesSnapshot {
 
 message GetPortfolioTimeseriesResponse {
   repeated PortfolioTimeseriesSnapshot snapshots = 1;
+}
+
+// ---- Documents ----
+//
+// Documents are files (bank statements, receipts, invoices, ...) stored in the
+// data directory as supporting evidence. A document can be linked to any
+// number of transactions and a transaction to any number of documents; links
+// are listed in Document.linked_fids and Transaction.document_ids. A typical
+// agent flow: UploadDocument the statement, then ImportStructuredTransactions
+// with document_id set (or BulkEditTransactions with attach_document for
+// transactions that already exist).
+
+// Document is the metadata of a stored file. Fetch the bytes with
+// GetDocumentContent.
+message Document {
+  string id = 1;            // 8 lowercase hex chars
+  string filename = 2;      // original filename as uploaded; display only
+  // Detected from the file's bytes: "application/pdf", "image/jpeg",
+  // "image/png", "image/webp" or "image/gif".
+  string content_type = 3;
+  int64 size = 4;           // size in bytes
+  string sha256 = 5;        // hex SHA-256 of the content; uploading identical bytes again returns this document
+  string uploaded_at = 6;   // RFC 3339 upload time
+  string title = 7;         // optional human-readable title, e.g. "Chase checking, March 2026"
+  // "YYYY-MM-DD" date the document refers to (e.g. a statement's end date or
+  // a receipt's purchase date), or empty if unknown.
+  string date = 8;
+  string notes = 9;         // optional free-form notes
+  repeated string labels = 10;      // free-form labels for filtering, e.g. "statement", "receipt"
+  repeated string linked_fids = 11; // FIDs of the transactions linked to this document
+}
+
+// DocumentLinkFilter filters documents by whether they are linked to
+// transactions.
+enum DocumentLinkFilter {
+  DOCUMENT_LINK_FILTER_UNSPECIFIED = 0; // all documents
+  DOCUMENT_LINK_FILTER_LINKED = 1;      // only documents linked to at least one transaction
+  DOCUMENT_LINK_FILTER_UNLINKED = 2;    // only documents not linked to any transaction (e.g. a work queue of statements still to process)
+}
+
+// UploadDocumentRequest stores a new document. Max 25 MiB. Only PDF, JPEG,
+// PNG, WebP and GIF are accepted; the type is detected from the bytes, not the
+// filename, and anything else (including HEIC) is rejected.
+message UploadDocumentRequest {
+  string filename = 1;          // original filename, e.g. "statement-2026-03.pdf"; display only
+  bytes content = 2;            // the file's raw bytes
+  string title = 3;             // optional human-readable title
+  string date = 4;              // optional "YYYY-MM-DD" the document refers to (statement end date, receipt date)
+  string notes = 5;             // optional free-form notes
+  repeated string labels = 6;   // optional labels, e.g. "statement", "receipt"
+  // Optional FIDs of existing transactions to link to the document in the
+  // same write. All must exist or nothing is written.
+  repeated string attach_fids = 7;
+}
+
+message UploadDocumentResponse {
+  Document document = 1;
+  // True when a document with identical bytes was already stored. That
+  // existing document is returned unchanged (title, date, notes and labels in
+  // the request are ignored) and nothing is written except any attach_fids
+  // links.
+  bool already_existed = 2;
+}
+
+// ListDocumentsRequest filters documents; all filters are combined with AND.
+message ListDocumentsRequest {
+  repeated string labels = 1;         // only documents that have all of these labels
+  DocumentLinkFilter link_filter = 2; // linked/unlinked filter; unspecified = all
+  // Inclusive "YYYY-MM-DD" bounds on the document's date, falling back to its
+  // upload date when the document date is unset.
+  // Empty = unbounded.
+  string date_from = 3;
+  string date_to = 4;
+  string search = 5;                  // case-insensitive substring match on filename, title or notes
+  int32 limit = 6;                    // max documents to return; 0 = no limit
+  int32 offset = 7;                   // number of documents to skip
+}
+
+message ListDocumentsResponse {
+  // Newest first: by date (falling back to upload date), then by upload time.
+  repeated Document documents = 1;
+  int32 total = 2; // number of matching documents before limit/offset
+}
+
+message GetDocumentRequest {
+  string id = 1; // document ID
+}
+
+message GetDocumentResponse {
+  Document document = 1;
+}
+
+message GetDocumentContentRequest {
+  string id = 1; // document ID
+}
+
+message GetDocumentContentResponse {
+  bytes content = 1;       // the file's raw bytes
+  string content_type = 2; // e.g. "application/pdf"
+  string filename = 3;     // original filename
+}
+
+// UpdateDocumentRequest edits a document's metadata (never its content or
+// links). Idempotent.
+message UpdateDocumentRequest {
+  string id = 1; // document ID
+  // For title, date and notes: omitted = unchanged, "" = clear.
+  optional string title = 2;
+  optional string date = 3;    // "YYYY-MM-DD"
+  optional string notes = 4;
+  repeated string add_labels = 5;    // labels to add; already-present labels are ignored
+  repeated string remove_labels = 6; // labels to remove; absent labels are ignored
+}
+
+message UpdateDocumentResponse {
+  Document document = 1; // the updated document
+}
+
+// DeleteDocumentRequest deletes a document. While it is linked to any
+// transaction the call fails with FAILED_PRECONDITION (listing the linked
+// FIDs) unless unlink is set. The file is removed from the data directory but
+// remains in snapshot (git) history.
+message DeleteDocumentRequest {
+  string id = 1;    // document ID
+  bool unlink = 2;  // also remove the link from every linked transaction, then delete
+}
+
+message DeleteDocumentResponse {
+  repeated string unlinked_fids = 1; // transactions whose link was removed (only when unlink was set)
 }
 
 // ---- Stripe Financial Connections ----
@@ -1280,6 +1434,21 @@ service LedgerService {
   rpc AddTemplate(AddTemplateRequest) returns (TransactionTemplate);
   rpc UpdateTemplate(UpdateTemplateRequest) returns (TransactionTemplate);
   rpc DeleteTemplate(DeleteTemplateRequest) returns (DeleteTemplateResponse);
+
+  // Documents
+  // Stores a statement, receipt or other supporting file; identical bytes
+  // return the existing document. Can link transactions in the same write.
+  rpc UploadDocument(UploadDocumentRequest) returns (UploadDocumentResponse);
+  // Lists document metadata (not content), newest first.
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  // Returns one document's metadata, including its linked transactions.
+  rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse);
+  // Returns a document's raw bytes.
+  rpc GetDocumentContent(GetDocumentContentRequest) returns (GetDocumentContentResponse);
+  // Edits a document's title, date, notes and labels.
+  rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse);
+  // Deletes a document; refused while linked unless unlink is set.
+  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
 
   // Stripe Financial Connections
   rpc GetStripeConfig(GetStripeConfigRequest) returns (GetStripeConfigResponse);

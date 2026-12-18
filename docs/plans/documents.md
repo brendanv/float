@@ -93,7 +93,7 @@ and `DocumentLinkFilter` (`ANY`/`LINKED`/`UNLINKED`).
 | `ListDocuments(labels, link_filter, date_from/to, search, limit, offset)` | newest first; includes `linked_fids` | read |
 | `GetDocument(id)` | metadata + `linked_fids` | read |
 | `GetDocumentContent(id)` | bytes + content_type + filename (mirrors `GetImportFile`) | read |
-| `UpdateDocument(id, optional title/date/notes, labels + replace_labels)` | metadata only | `DoConfig` |
+| `UpdateDocument(id, optional title/date/notes, add_labels, remove_labels)` | metadata only | `DoConfig` |
 | `DeleteDocument(id, unlink)` | refused with `FailedPrecondition` (listing fids) while linked unless `unlink`; with `unlink` it also strips the ID from every linked transaction | `DoConfig`, or `DoWith` when unlinking |
 
 Changes to existing RPCs:
