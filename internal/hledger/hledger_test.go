@@ -866,20 +866,43 @@ func TestBalanceSheetTimeseries(t *testing.T) {
 }
 
 func TestNewWithRunner(t *testing.T) {
-	called := false
-	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
-		called = true
-		return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
+	tests := []struct {
+		name          string
+		versionOutput string
+		errContains   string // non-empty means construction must fail with this
+	}{
+		{name: "linux release", versionOutput: "hledger 2.0, linux-x86_64\n"},
+		{name: "mac release with build suffix", versionOutput: "hledger 2.0-g30d558d27-20261201, mac-aarch64\n"},
+		{name: "older release", versionOutput: "hledger 1.99.6, linux-x86_64\n", errContains: `unsupported hledger version "1.99.6"`},
+		{name: "older release with build suffix", versionOutput: "hledger 1.99.6-gabc123-20261001, mac-aarch64\n", errContains: `unsupported hledger version "1.99.6"`},
+		{name: "newer release", versionOutput: "hledger 2.1, linux-x86_64\n", errContains: `unsupported hledger version "2.1"`},
+		{name: "point release", versionOutput: "hledger 2.0.1, linux-x86_64\n", errContains: `unsupported hledger version "2.0.1"`},
+		{name: "garbage", versionOutput: "oops\n", errContains: "unexpected output"},
 	}
-	c, err := hledger.NewWithRunner("hledger", "testdata/simple.journal", runner)
-	if err != nil {
-		t.Fatalf("NewWithRunner: %v", err)
-	}
-	if !called {
-		t.Error("expected runner to be called during construction")
-	}
-	if c == nil {
-		t.Error("expected non-nil client")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
+				called = true
+				return []byte(tt.versionOutput), nil, nil
+			}
+			c, err := hledger.NewWithRunner("hledger", "testdata/simple.journal", runner)
+			if !called {
+				t.Error("expected runner to be called during construction")
+			}
+			if tt.errContains != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.errContains) {
+					t.Fatalf("NewWithRunner error = %v, want error containing %q", err, tt.errContains)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("NewWithRunner: %v", err)
+			}
+			if c == nil {
+				t.Error("expected non-nil client")
+			}
+		})
 	}
 }
 

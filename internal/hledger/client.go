@@ -91,14 +91,22 @@ func newClient(bin, journal string, runner CommandRunner) (*Client, error) {
 	return c, nil
 }
 
-// parseVersion extracts version from "hledger 2.0, linux-x86_64\n".
+// parseVersion extracts the release version from `hledger --version` output,
+// e.g. "2.0" from "hledger 2.0, linux-x86_64\n". Builds made from a git
+// checkout (such as upstream's macOS release binaries) append a build suffix,
+// "hledger 2.0-g30d558d27-20261201, mac-aarch64"; everything from the first
+// "-" is dropped so those count as the same release.
 func parseVersion(output string) (string, error) {
 	output = strings.TrimSpace(output)
-	parts := strings.Split(output, " ")
-	if len(parts) < 2 {
+	parts := strings.Fields(output)
+	if len(parts) < 2 || parts[0] != "hledger" {
 		return "", fmt.Errorf("parseVersion: unexpected output %q", output)
 	}
 	version := strings.TrimSuffix(parts[1], ",")
+	version, _, _ = strings.Cut(version, "-")
+	if version == "" {
+		return "", fmt.Errorf("parseVersion: unexpected output %q", output)
+	}
 	return version, nil
 }
 
