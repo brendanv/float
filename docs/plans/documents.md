@@ -53,11 +53,11 @@ The package owns the format, like `templates`/`rules`: `Load`, `Save`,
 Add it to the forbidigo exclusion list in `.golangci.yml` (the owning-package
 list, not a widened rule).
 
-- **Type allowlist:** PDF, JPEG, PNG, WebP, GIF, detected with
+- **Type allowlist:** PDF, JPEG, PNG, WebP, GIF (HEIC is rejected), detected with
   `http.DetectContentType` and never taken from the client's header. Other types,
   including HTML, SVG and anything that is text-like, are rejected. That keeps
   same-origin XSS out of any future inline viewer.
-- **Size cap:** 25 MiB per file (constant at first). Set `connect.WithReadMaxBytes` on the service
+- **Size cap:** 25 MiB per file (a constant). Set `connect.WithReadMaxBytes` on the service
   handler in `cmd/floatd` (today it has no limit).
 - **Dedup:** an upload whose sha256 matches an existing document returns that
   document with `already_existed = true` and writes nothing.
@@ -117,7 +117,7 @@ them), so write them for agents.
 
 ## MCP (`internal/server/mcpserver`)
 
-Two new tools (10 → 12):
+Three new tools (10 → 13):
 
 - **`list_documents`** (read-only): a unary adapter over `ListDocuments`.
   Its description steers agents to `link_filter: UNLINKED` as the work queue.
@@ -134,6 +134,9 @@ Two new tools (10 → 12):
     PDFs to the model. If the PDF has no text layer, say so plainly so the
     agent asks the user instead of guessing.
   - Has its own result cap (~5 MiB) in place of the 256 KiB `maxResultBytes`.
+- **`update_document`** (idempotent, not destructive): a unary adapter over
+  `UpdateDocument`, for setting title, date, notes and labels after reading a
+  document.
 
 Text extraction is a pure function in `internal/documents/text.go`, so other
 features (for example the OpenRouter AI helpers) can reuse it later.
@@ -150,7 +153,7 @@ descriptions.
   statement's closing balance as a `balance_assertion` on the account's posting
   in the last transaction, so `hledger check` verifies the transcription → fix
   any mismatch → import. Then label the document `statement` and set its title and
-  date with `update_document`, if that tool is added (open question 3).
+  date with `update_document`.
 - **Receipt workflow:** `get_document` → find the charge with `list_transactions`
   (date window, amount, payee) → `bulk_edit_transactions` `attach_document`.
   Optionally split the postings with `update_transaction`.
@@ -191,7 +194,7 @@ descriptions.
   - upload & attach rolled back when `hledger check` fails (blob gone,
     documents.json unchanged)
   - undo trailer present on upload
-- `mcpserver/server_test.go`: `list_documents`; `get_document` returns
+- `mcpserver/server_test.go`: `list_documents`; `update_document`; `get_document` returns
   `ImageContent` for a PNG and text plus a resource for a PDF; result cap.
 - `cmd/floatd/main_test.go`: upload round trip behind auth, and the oversized
   upload is rejected.
@@ -216,21 +219,17 @@ descriptions.
 1. **Core + API:** `internal/documents`, the proto, the document RPCs,
    `Transaction.document_ids`, attach/detach ops, `document_id` on structured
    import, and the read-size limit. Includes Go tests.
-2. **MCP:** `list_documents`, `get_document`, PDF text extraction and image
+2. **MCP:** `list_documents`, `get_document`, `update_document`, PDF text extraction and image
    downscaling, `instructions.md`.
 3. **Web UI:** the Documents page, transaction attachments, bulk attach, and the
    Playwright suites.
 
-## Open questions
+## Resolved questions
 
-1. **HEIC** (the iPhone camera default): reject it, and rely on iOS Safari
-   converting photos to JPEG for `accept="image/*"` inputs (needs checking on a
-   device)? Or decode HEIC server-side, which has no good pure-Go decoder?
-   I recommend rejecting it, with a clear error.
-2. **Is 25 MiB the right per-file cap?** Should it be configurable in
-   `config.toml`?
-3. **Can agents edit document metadata** (title, date, labels)? Exposing
-   `update_document` as a third MCP tool lets the agent label and date a
-   statement after reading it. I recommend yes: it's low-risk and idempotent.
-4. **Later:** move CSV import originals (`uploads/<batch>.csv`) onto documents, so
-   every import batch links to its source file the same way.
+1. **HEIC:** not supported. The server rejects it with a clear error, and the
+   web UI relies on iOS converting photos to JPEG for `accept="image/*"` inputs.
+2. **Size cap:** a 25 MiB constant, not configurable.
+3. **`update_document` MCP tool:** yes. It's a third new tool (10 → 13), so the agent
+   can title, date and label documents after reading them. It edits metadata only,
+   is idempotent, and wraps `UpdateDocument`.
+4. **CSV import originals:** out of scope. `uploads/<batch>.csv` stays as it is.
