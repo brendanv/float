@@ -96,7 +96,7 @@ Fixtures (also used by `internal/journal`, `internal/server/ledger` and `cmd/flo
 
 ## Constants / Tags
 
-- `supportedVersion = "2.0"` — startup fails if the installed hledger differs.
+- `supportedVersion = "2.0"` — startup fails if the installed hledger differs. Only the release number is compared: `parseVersion` drops a build suffix after the first `-`, because upstream's macOS release binaries print e.g. `hledger 2.0-g30d558d27-20261201, mac-aarch64` while the Linux ones print `hledger 2.0, linux-x86_64`.
 - `FIDLen = 8` — length of a float transaction code.
 - `HiddenMetaPrefix = "float-"` — internal metadata tag prefix filtered from user-facing APIs.
 - `ClosedAccountTag = "float-closed"` — account-directive tag marking an account closed. hledger inherits account tags to sub-accounts, so `tag:float-closed` / `not:tag:float-closed` match a closed account and everything beneath it. It does not affect accounting.

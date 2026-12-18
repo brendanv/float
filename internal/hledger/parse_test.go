@@ -36,3 +36,35 @@ func TestParseLotAccount(t *testing.T) {
 		})
 	}
 }
+
+func TestParseVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		output  string
+		want    string
+		wantErr bool
+	}{
+		{name: "linux release", output: "hledger 2.0, linux-x86_64\n", want: "2.0"},
+		{name: "mac release with build suffix", output: "hledger 2.0-g30d558d27-20261201, mac-aarch64\n", want: "2.0"},
+		{name: "no platform", output: "hledger 2.0\n", want: "2.0"},
+		{name: "older release", output: "hledger 1.99.6, linux-x86_64\n", want: "1.99.6"},
+		{name: "older release with build suffix", output: "hledger 1.99.6-gabc123-20261001, mac-aarch64\n", want: "1.99.6"},
+		{name: "newer release", output: "hledger 2.1, linux-x86_64\n", want: "2.1"},
+		{name: "point release", output: "hledger 2.0.1, linux-x86_64\n", want: "2.0.1"},
+		{name: "empty", output: "", wantErr: true},
+		{name: "name only", output: "hledger\n", wantErr: true},
+		{name: "other program", output: "ledger 3.3.2\n", wantErr: true},
+		{name: "suffix only", output: "hledger -g30d558d27, mac-aarch64\n", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseVersion(tt.output)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("parseVersion(%q) error = %v, wantErr %v", tt.output, err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("parseVersion(%q) = %q, want %q", tt.output, got, tt.want)
+			}
+		})
+	}
+}
