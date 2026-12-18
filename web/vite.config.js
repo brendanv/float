@@ -7,26 +7,20 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
     outDir: "../internal/webui/dist",
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes("node_modules")) {
-            if (id.includes("@tanstack/react-router") || id.includes("@tanstack/react-query")) {
-              return "vendor-router";
-            }
-            if (id.includes("@connectrpc") || id.includes("@bufbuild")) {
-              return "vendor-connect";
-            }
-            if (id.includes("@phosphor-icons") || id.includes("lucide-react")) {
-              return "vendor-icons";
-            }
-          }
+        codeSplitting: {
+          groups: [
+            { name: "vendor-router", test: /node_modules[\\/]@tanstack[\\/]react-(router|query)/ },
+            { name: "vendor-connect", test: /node_modules[\\/]@(connectrpc|bufbuild)[\\/]/ },
+            { name: "vendor-icons", test: /node_modules[\\/](@phosphor-icons|lucide-react)[\\/]/ },
+          ],
         },
       },
     },

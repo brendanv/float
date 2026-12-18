@@ -64,7 +64,7 @@ func TestListTransactionsWithQuery(t *testing.T) {
 	var capturedArgs []string
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		capturedArgs = args
 		return []byte("[]"), nil, nil
@@ -99,7 +99,7 @@ func TestListTransactionsWithQuery_SupportedVocabularyFiltersInGo(t *testing.T) 
 	var capturedArgs []string
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		capturedArgs = args
 		return []byte(printJSON), nil, nil
@@ -437,7 +437,7 @@ func TestListTransactions_CacheHit(t *testing.T) {
 	var calls atomic.Int64
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		calls.Add(1)
 		return []byte(printJSON), nil, nil

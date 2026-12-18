@@ -69,7 +69,7 @@ func TestGetBalances_CacheHit(t *testing.T) {
 	var calls atomic.Int64
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		calls.Add(1)
 		return []byte(balJSON), nil, nil
@@ -104,7 +104,7 @@ func TestGetBalances_WithDepthAndQuery(t *testing.T) {
 	var capturedArgs []string
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		capturedArgs = args
 		return []byte(balJSON), nil, nil
@@ -173,7 +173,7 @@ func TestListPayees_CacheHit(t *testing.T) {
 	var calls atomic.Int64
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		calls.Add(1)
 		return []byte(payeesText), nil, nil
@@ -290,7 +290,7 @@ func TestGetAccountRegister_PassesArgsToHledger(t *testing.T) {
 	var capturedArgs []string
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		capturedArgs = args
 		return []byte("[]"), nil, nil
@@ -333,7 +333,7 @@ func TestGetAccountRegister_SupportedVocabularyFiltersInGo(t *testing.T) {
 	var capturedArgs []string
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		capturedArgs = args
 		return []byte(aregJSON), nil, nil
@@ -420,7 +420,7 @@ func TestGetAccountRegister_Pagination(t *testing.T) {
 func TestGetAccountRegister_HledgerError(t *testing.T) {
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		return nil, []byte("boom"), errors.New("exec failed")
 	}
@@ -445,7 +445,7 @@ func TestGetAccountRegister_CacheHit(t *testing.T) {
 	var callCount atomic.Int32
 	runner := func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
 		if len(args) == 1 && args[0] == "--version" {
-			return []byte("hledger 1.99.6, linux-x86_64\n"), nil, nil
+			return []byte("hledger 2.0, linux-x86_64\n"), nil, nil
 		}
 		callCount.Add(1)
 		return []byte(aregJSON), nil, nil

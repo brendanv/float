@@ -4,7 +4,7 @@ React + Vite web UI for float. Built assets are emitted to `../internal/webui/di
 
 ## Tech Stack
 
-- React 18.
+- React 19.
 - TanStack Router with hash-based routing (`createHashHistory`).
 - TanStack React Query for data fetching/caching.
 - TanStack React Form for forms.
@@ -171,7 +171,7 @@ Specs must import `test`/`expect` from `./fixtures.js`, not `@playwright/test`. 
 
 `tests/visual.spec.js` is the only spec that compares screenshots (`toHaveScreenshot`, baselines in `test-snapshots/`, pinned clock). Its tolerance (`maxDiffPixels`) absorbs rendering noise but not a changed word. Baselines are rendered by Playwright's bundled Chromium (as in CI); other Chromium builds place glyphs differently, so the spec skips itself when `PW_CHROMIUM_PATH` is set. After an intended UI change on those pages, run `bun run test:update-snapshots` with the bundled browser, or, where only another build is available (Claude Code on the web), push, let CI fail, and commit the `*-actual.png` images from the run's `playwright-screenshots` artifact as `test-snapshots/visual.spec.js-snapshots/<name>-chromium-linux.png` after looking at them.
 
-React is 18: components that receive a ref (anything used as a base-ui `render` element, or as a Radix/vaul child) must use `forwardRef`. base-ui primitives (`Dialog*`, `Tooltip*`, …) take `render={<Button />}`, not `asChild`; vaul's `Drawer*` primitives still use `asChild`.
+React is 19: `ref` is a regular prop, so new components that receive a ref (anything used as a base-ui `render` element, or as a Radix/vaul child) can take it from props; the existing `forwardRef` wrappers still work. base-ui primitives (`Dialog*`, `Tooltip*`, …) take `render={<Button />}`, not `asChild`; vaul's `Drawer*` primitives still use `asChild`.
 
 To render mobile with touch styles use `hasTouch: true, isMobile: true` and take viewport (not `fullPage`) screenshots, or measure before the screenshot: in Chromium a `fullPage` screenshot resets touch emulation, so `(pointer: coarse)` stops matching for the rest of the test.
 

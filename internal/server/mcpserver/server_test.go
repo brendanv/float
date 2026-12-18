@@ -191,8 +191,8 @@ func TestListTools(t *testing.T) {
 		}
 	}
 	want := []string{
-		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "import_structured_transactions", "list_rules",
-		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_transaction",
+		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "import_structured_transactions", "list_rules",
+		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_rule", "update_transaction",
 	}
 	if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, want) {
 		t.Fatalf("tools = %v, want %v", got, want)
@@ -206,6 +206,8 @@ func TestListTools(t *testing.T) {
 		{"list_transactions", true, false, false},
 		{"import_structured_transactions", false, false, true},
 		{"bulk_edit_transactions", false, true, true},
+		{"update_rule", false, true, true},
+		{"delete_rule", false, true, true},
 	} {
 		a := byName[tc.name].Annotations
 		if a.ReadOnlyHint != tc.readOnly {
@@ -222,6 +224,12 @@ func TestListTools(t *testing.T) {
 	for _, want := range []string{`"dry_run"`, `"include_duplicates"`, `"postings"`, `"balance_assertion"`, "Validate and preview only"} {
 		if !strings.Contains(string(schema), want) {
 			t.Errorf("import_structured_transactions schema missing %s:\n%s", want, schema)
+		}
+	}
+	schema, _ = json.Marshal(byName["update_rule"].InputSchema)
+	for _, want := range []string{`"auto_reviewed"`, "matched case-insensitively against the transaction description"} {
+		if !strings.Contains(string(schema), want) {
+			t.Errorf("update_rule schema missing %s:\n%s", want, schema)
 		}
 	}
 }
@@ -345,6 +353,63 @@ func TestWriteToolsRoundTrip(t *testing.T) {
 	}
 	if strings.Contains(readJournals(t, dir), "Coffee shop") {
 		t.Fatal("bulk delete left the transaction in the journal")
+	}
+}
+
+func TestRuleEditTools(t *testing.T) {
+	endpoint, _ := startMCP(t, journalWith(1))
+	s := connectMCP(t, endpoint, testPassphrase)
+
+	added := mustCall(t, s, "add_rule", map[string]any{"rules": []map[string]any{{
+		"pattern": "Coffee", "payee": "Cafe", "account": "expenses:cafe", "tags": map[string]string{"kind": "coffee"},
+		"priority": 5, "auto_reviewed": true, "match_account": "assets:",
+	}}})
+	id := added["rules"].([]any)[0].(map[string]any)["id"].(string)
+
+	// Only the sent field changes.
+	got := mustCall(t, s, "update_rule", map[string]any{"id": id, "account": "expenses:coffee"})["rule"].(map[string]any)
+	want := map[string]any{
+		"id": id, "pattern": "Coffee", "payee": "Cafe", "account": "expenses:coffee", "tags": map[string]any{"kind": "coffee"},
+		"priority": float64(5), "auto_reviewed": true, "match_account": "assets:",
+	}
+	if !maps.EqualFunc(got, want, func(a, b any) bool { return fmt.Sprint(a) == fmt.Sprint(b) }) {
+		t.Fatalf("update account: rule = %v, want %v", got, want)
+	}
+
+	// Zero values clear fields, by proto or JSON name; unsent fields stay.
+	got = mustCall(t, s, "update_rule", map[string]any{"id": id, "payee": "", "autoReviewed": false, "tags": map[string]string{}})["rule"].(map[string]any)
+	want = map[string]any{"id": id, "pattern": "Coffee", "account": "expenses:coffee", "priority": float64(5), "match_account": "assets:"}
+	if !maps.EqualFunc(got, want, func(a, b any) bool { return fmt.Sprint(a) == fmt.Sprint(b) }) {
+		t.Fatalf("clear fields: rule = %v, want %v", got, want)
+	}
+	listed := mustCall(t, s, "list_rules", nil)["rules"].([]any)
+	if len(listed) != 1 || fmt.Sprint(listed[0]) != fmt.Sprint(want) {
+		t.Fatalf("list_rules = %v, want only %v", listed, want)
+	}
+
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"missing id", map[string]any{"account": "expenses:x"}, "invalid_argument"},
+		{"unknown id", map[string]any{"id": "nope0000", "account": "expenses:x"}, "not_found"},
+		{"bad pattern", map[string]any{"id": id, "pattern": "("}, "invalid_argument"},
+		{"unknown field", map[string]any{"id": id, "colour": "red"}, "invalid arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, errText := call(t, s, "update_rule", tc.args); !strings.Contains(errText, tc.want) {
+				t.Fatalf("update_rule error = %q, want %q", errText, tc.want)
+			}
+		})
+	}
+
+	mustCall(t, s, "delete_rule", map[string]any{"id": id})
+	if rules := mustCall(t, s, "list_rules", nil)["rules"]; rules != nil {
+		t.Fatalf("list_rules after delete = %v, want none", rules)
+	}
+	if _, errText := call(t, s, "delete_rule", map[string]any{"id": id}); !strings.Contains(errText, "not_found") {
+		t.Fatalf("second delete_rule error = %q, want not_found", errText)
 	}
 }
 
