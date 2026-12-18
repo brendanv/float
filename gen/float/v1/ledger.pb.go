@@ -6578,16 +6578,18 @@ func (x *GetImportFileResponse) GetFilename() string {
 	return ""
 }
 
+// A categorization rule. Rules are tried in priority order and the first one
+// that matches a transaction is applied; the others are ignored.
 type TransactionRule struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Pattern       string                 `protobuf:"bytes,2,opt,name=pattern,proto3" json:"pattern,omitempty"`                                                                     // regex pattern
-	Payee         string                 `protobuf:"bytes,3,opt,name=payee,proto3" json:"payee,omitempty"`                                                                         // set payee (empty = no change)
-	Account       string                 `protobuf:"bytes,4,opt,name=account,proto3" json:"account,omitempty"`                                                                     // set category account (empty = no change)
-	Tags          map[string]string      `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // tags to add
-	Priority      int32                  `protobuf:"varint,6,opt,name=priority,proto3" json:"priority,omitempty"`
-	AutoReviewed  bool                   `protobuf:"varint,7,opt,name=auto_reviewed,json=autoReviewed,proto3" json:"auto_reviewed,omitempty"` // if true, matched transactions are marked Cleared on import
-	MatchAccount  string                 `protobuf:"bytes,8,opt,name=match_account,json=matchAccount,proto3" json:"match_account,omitempty"`  // if non-empty, only apply to txns whose source account has this prefix (empty = all accounts)
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                                                               // 8-char rule id
+	Pattern       string                 `protobuf:"bytes,2,opt,name=pattern,proto3" json:"pattern,omitempty"`                                                                     // regex matched case-insensitively against the transaction description
+	Payee         string                 `protobuf:"bytes,3,opt,name=payee,proto3" json:"payee,omitempty"`                                                                         // payee to set (empty = no change)
+	Account       string                 `protobuf:"bytes,4,opt,name=account,proto3" json:"account,omitempty"`                                                                     // category account to set on the non-asset/liability posting of a two-posting transaction (empty = no change)
+	Tags          map[string]string      `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // tags to add, overwriting existing values for the same names
+	Priority      int32                  `protobuf:"varint,6,opt,name=priority,proto3" json:"priority,omitempty"`                                                                  // lower is tried first
+	AutoReviewed  bool                   `protobuf:"varint,7,opt,name=auto_reviewed,json=autoReviewed,proto3" json:"auto_reviewed,omitempty"`                                      // if true, matched transactions are marked Cleared
+	MatchAccount  string                 `protobuf:"bytes,8,opt,name=match_account,json=matchAccount,proto3" json:"match_account,omitempty"`                                       // if non-empty, only apply to txns whose source account has this prefix (empty = all accounts)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6760,13 +6762,13 @@ func (x *ListRulesResponse) GetRules() []*TransactionRule {
 
 type RuleInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Pattern       string                 `protobuf:"bytes,1,opt,name=pattern,proto3" json:"pattern,omitempty"`
-	Payee         string                 `protobuf:"bytes,2,opt,name=payee,proto3" json:"payee,omitempty"`
-	Account       string                 `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
-	Tags          map[string]string      `protobuf:"bytes,4,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Priority      int32                  `protobuf:"varint,5,opt,name=priority,proto3" json:"priority,omitempty"`
-	AutoReviewed  bool                   `protobuf:"varint,6,opt,name=auto_reviewed,json=autoReviewed,proto3" json:"auto_reviewed,omitempty"`
-	MatchAccount  string                 `protobuf:"bytes,7,opt,name=match_account,json=matchAccount,proto3" json:"match_account,omitempty"` // if non-empty, only apply to txns whose source account has this prefix (empty = all accounts)
+	Pattern       string                 `protobuf:"bytes,1,opt,name=pattern,proto3" json:"pattern,omitempty"`                                                                     // required; regex matched case-insensitively against the transaction description
+	Payee         string                 `protobuf:"bytes,2,opt,name=payee,proto3" json:"payee,omitempty"`                                                                         // payee to set (empty = no change)
+	Account       string                 `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`                                                                     // category account to set on the non-asset/liability posting of a two-posting transaction (empty = no change)
+	Tags          map[string]string      `protobuf:"bytes,4,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // tags to add, overwriting existing values for the same names
+	Priority      int32                  `protobuf:"varint,5,opt,name=priority,proto3" json:"priority,omitempty"`                                                                  // lower is tried first; the first matching rule wins
+	AutoReviewed  bool                   `protobuf:"varint,6,opt,name=auto_reviewed,json=autoReviewed,proto3" json:"auto_reviewed,omitempty"`                                      // if true, matched transactions are marked Cleared
+	MatchAccount  string                 `protobuf:"bytes,7,opt,name=match_account,json=matchAccount,proto3" json:"match_account,omitempty"`                                       // if non-empty, only apply to txns whose source account has this prefix (empty = all accounts)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6938,16 +6940,18 @@ func (x *AddRuleResponse) GetRules() []*TransactionRule {
 	return nil
 }
 
+// Replaces every field of the rule with id, so pattern must be non-empty.
+// (The MCP update_rule tool changes only the fields it is sent.)
 type UpdateRuleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Pattern       string                 `protobuf:"bytes,2,opt,name=pattern,proto3" json:"pattern,omitempty"`
-	Payee         string                 `protobuf:"bytes,3,opt,name=payee,proto3" json:"payee,omitempty"`
-	Account       string                 `protobuf:"bytes,4,opt,name=account,proto3" json:"account,omitempty"`
-	Tags          map[string]string      `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Priority      int32                  `protobuf:"varint,6,opt,name=priority,proto3" json:"priority,omitempty"`
-	AutoReviewed  bool                   `protobuf:"varint,7,opt,name=auto_reviewed,json=autoReviewed,proto3" json:"auto_reviewed,omitempty"`
-	MatchAccount  string                 `protobuf:"bytes,8,opt,name=match_account,json=matchAccount,proto3" json:"match_account,omitempty"` // if non-empty, only apply to txns whose source account has this prefix (empty = all accounts)
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                                                               // required; the rule to update
+	Pattern       string                 `protobuf:"bytes,2,opt,name=pattern,proto3" json:"pattern,omitempty"`                                                                     // regex matched case-insensitively against the transaction description
+	Payee         string                 `protobuf:"bytes,3,opt,name=payee,proto3" json:"payee,omitempty"`                                                                         // payee to set (empty = no change)
+	Account       string                 `protobuf:"bytes,4,opt,name=account,proto3" json:"account,omitempty"`                                                                     // category account to set on the non-asset/liability posting of a two-posting transaction (empty = no change)
+	Tags          map[string]string      `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // tags to add, overwriting existing values for the same names
+	Priority      int32                  `protobuf:"varint,6,opt,name=priority,proto3" json:"priority,omitempty"`                                                                  // lower is tried first; the first matching rule wins
+	AutoReviewed  bool                   `protobuf:"varint,7,opt,name=auto_reviewed,json=autoReviewed,proto3" json:"auto_reviewed,omitempty"`                                      // if true, matched transactions are marked Cleared
+	MatchAccount  string                 `protobuf:"bytes,8,opt,name=match_account,json=matchAccount,proto3" json:"match_account,omitempty"`                                       // if non-empty, only apply to txns whose source account has this prefix (empty = all accounts)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7084,7 +7088,7 @@ func (x *UpdateRuleResponse) GetRule() *TransactionRule {
 
 type DeleteRuleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"` // required; the rule to delete
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
