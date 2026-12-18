@@ -181,6 +181,24 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 			rpc:         unary(c.AddRule),
 		},
 		{
+			name:  "update_rule",
+			title: "Update a categorization rule",
+			description: "Change a categorization rule by id (from list_rules). Only the fields you send change; send \"\", 0, false or {} to clear one. tags, if sent, replaces the rule's whole tag map. Returns the updated rule. " +
+				"The change applies to future imports and apply_rules; transactions the rule already changed keep those changes until you re-run preview_apply_rules and apply_rules.",
+			destructive: true,
+			idempotent:  true,
+			rpc:         updateRule(c),
+		},
+		{
+			name:  "delete_rule",
+			title: "Delete a categorization rule",
+			description: "Delete a categorization rule by id (from list_rules). Transactions it already categorized keep those changes; " +
+				"fix them with bulk_edit_transactions or update_transaction.",
+			destructive: true,
+			idempotent:  true,
+			rpc:         unary(c.DeleteRule),
+		},
+		{
 			name:        "preview_apply_rules",
 			title:       "Preview applying rules",
 			description: "Show what applying categorization rules (all, or rule_ids) to existing transactions matching query would change, without writing.",
