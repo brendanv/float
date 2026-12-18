@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -96,7 +97,7 @@ func (h *Handler) detachDocument(ctx context.Context, docID string, fids []strin
 // editDocumentLinks applies edit to a copy of each fid's FloatMeta and
 // rewrites only the transactions whose meta changed, formatting them through
 // hledger in a single call. Duplicate fids are ignored. Returns the changed
-// fids in request order. Must be called inside a txlock callback.
+// fids, sorted. Must be called inside a txlock callback.
 func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit func(meta map[string]string) bool) ([]string, error) {
 	unique := make([]string, 0, len(fids))
 	seen := make(map[string]bool, len(fids))
@@ -126,6 +127,7 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 		countByFID[t.FID]++
 	}
 
+	now := time.Now().UTC().Format(time.RFC3339)
 	var (
 		changed []string
 		inputs  []journal.TransactionInput
@@ -146,6 +148,7 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 		if !edit(meta) {
 			continue
 		}
+		meta[hledger.HiddenMetaPrefix+"updated-at"] = now
 		if len(t.SourcePos) == 0 || t.SourcePos[0].File == "" {
 			return nil, fmt.Errorf("document links: fid %q has no source position", fid)
 		}
@@ -179,5 +182,6 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 			return nil, fmt.Errorf("document links: batch replace in %s: %w", file, err)
 		}
 	}
+	slices.Sort(changed)
 	return changed, nil
 }

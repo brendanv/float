@@ -37,6 +37,8 @@ Use `DoWith` whenever `fn` writes files other than `*.journal` files. Pass the a
 - `templates.json` writes: `templates.FilePath(h.dataDir)`
 - `rules/*.rules` writes: `filepath.Join(h.dataDir, profile.RulesFile)`
 - `uploads/*.csv` writes: the upload file path computed before the lock
+- `documents.json` writes: `documents.FilePath(h.dataDir)`
+- `documents/<id><ext>` writes/removals: `documents.BlobPath(h.dataDir, doc)` computed before the lock (an upload mints its ID from a pre-lock read and re-checks it inside)
 
 Paths that do not exist before `fn` are tracked as absent: if `fn` creates them, they are removed on revert. Paths that exist before `fn` have their content recorded and are restored on revert.
 

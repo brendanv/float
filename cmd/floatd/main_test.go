@@ -367,6 +367,36 @@ func TestServerSmoke(t *testing.T) {
 			t.Fatalf("rejected transaction was left on disk:\n%s", monthFile)
 		}
 	})
+
+	t.Run("document upload round trip", func(t *testing.T) {
+		pdf := []byte("%PDF-1.4\n%%EOF\n")
+		up, err := client.UploadDocument(ctx, connect.NewRequest(&floatv1.UploadDocumentRequest{
+			Filename: "statement.pdf", Content: pdf, Labels: []string{"statement"},
+		}))
+		if err != nil {
+			t.Fatalf("UploadDocument: %v", err)
+		}
+		id := up.Msg.Document.GetId()
+		if _, err := os.Stat(filepath.Join(dataDir, "documents", id+".pdf")); err != nil {
+			t.Fatalf("uploaded file not in the data dir: %v", err)
+		}
+		got, err := client.GetDocumentContent(ctx, connect.NewRequest(&floatv1.GetDocumentContentRequest{Id: id}))
+		if err != nil {
+			t.Fatalf("GetDocumentContent: %v", err)
+		}
+		if string(got.Msg.Content) != string(pdf) || got.Msg.ContentType != "application/pdf" {
+			t.Fatalf("GetDocumentContent = %q (%s), want the uploaded PDF", got.Msg.Content, got.Msg.ContentType)
+		}
+	})
+
+	t.Run("request over the read limit is rejected", func(t *testing.T) {
+		_, err := client.UploadDocument(ctx, connect.NewRequest(&floatv1.UploadDocumentRequest{
+			Filename: "huge.pdf", Content: make([]byte, maxRequestBytes+1),
+		}))
+		if connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Fatalf("oversized UploadDocument error = %v, want resource_exhausted", err)
+		}
+	})
 }
 
 // bearerRoundTripper adds a bearer header to every plain HTTP request.

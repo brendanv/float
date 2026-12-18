@@ -40,6 +40,10 @@ import (
 // single warm pass after the burst settles, instead of one pass per write.
 const warmDebounce = 500 * time.Millisecond
 
+// maxRequestBytes is the largest LedgerService request message floatd reads:
+// a 25 MiB document upload grows ~4/3 when the JSON codec base64-encodes it.
+const maxRequestBytes = 40 << 20
+
 // newStatsLogger returns a txlock.CommitHook that logs cache hit/miss/load
 // and hledger invocation counts accrued since the previous generation, at
 // Info level (so it reaches the StreamLogs RPC). txlock serializes commits
@@ -238,7 +242,12 @@ func run(ctx context.Context, opts options) error {
 		auth.NewServerInterceptor(authn),
 		serverledger.NewUndoInterceptor(),
 	)
-	path, svcHandler := floatv1connect.NewLedgerServiceHandler(handler, interceptors)
+	// Cap request messages so a client can't make floatd buffer an unbounded
+	// body. The largest legitimate request is UploadDocument with a
+	// documents.MaxSize (25 MiB) file; the Connect JSON codec base64-encodes
+	// bytes (~4/3 larger), so allow 40 MiB to leave room for that and the
+	// envelope.
+	path, svcHandler := floatv1connect.NewLedgerServiceHandler(handler, interceptors, connect.WithReadMaxBytes(maxRequestBytes))
 	mux.Handle(path, svcHandler)
 	// gRPC server reflection (v1 and v1alpha for older clients) so tools like
 	// grpcurl and `buf curl` can discover services without local protos.
