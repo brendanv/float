@@ -22,7 +22,7 @@ data/
 - `Find`, `FindBySHA256`.
 - `Sniff(data)` — `http.DetectContentType` on the bytes, never the client's claimed type. Allowlist: PDF, JPEG, PNG, WebP, GIF. Everything else (HTML, SVG, text, HEIC/HEIF) wraps `ErrUnsupportedType`; HEIC gets an "export as JPEG" message. Empty data is `ErrEmpty`. `MaxSize` is 25 MiB (enforced by callers).
 
-`Save`, `WriteBlob` and `RemoveBlob` modify the data directory: call them inside `txlock.DoWith`, declaring `FilePath` and the blob path as extra paths so a failed write is reverted.
+`Save`, `WriteBlob` and `RemoveBlob` modify the data directory: call them inside `txlock.DoConfig` (documents.json and blobs never change an hledger result), or `txlock.DoWith` when the same write also changes journals (e.g. linking transactions). Either way declare `FilePath` and the blob path so a failed write is reverted.
 
 ## Transaction links
 

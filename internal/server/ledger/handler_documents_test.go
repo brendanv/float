@@ -2,6 +2,8 @@ package ledger_test
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,9 +13,9 @@ import (
 
 	"connectrpc.com/connect"
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	floatv1connect "github.com/brendanv/float/gen/float/v1/floatv1connect"
 	"github.com/brendanv/float/internal/documents"
 	serverledger "github.com/brendanv/float/internal/server/ledger"
-	"github.com/brendanv/float/internal/txlock"
 )
 
 var (
@@ -197,34 +199,114 @@ func TestUploadDocument_Attach(t *testing.T) {
 	})
 }
 
-func TestUploadDocument_Undoable(t *testing.T) {
+func TestDocumentWrites_Undoable(t *testing.T) {
 	dir := serverledger.WriteDocsFixture(t)
 	h, snap := mustRealHandlerWithSnap(t, dir)
 	if err := snap.Commit(t.Context(), "seed"); err != nil {
 		t.Fatal(err)
 	}
-	ctx, receipt := txlock.WithReceipt(t.Context())
-	resp, err := h.UploadDocument(ctx, connect.NewRequest(&floatv1.UploadDocumentRequest{Filename: "s.pdf", Content: testPDF}))
+	mux := http.NewServeMux()
+	path, handler := floatv1connect.NewLedgerServiceHandler(h, connect.WithInterceptors(serverledger.NewUndoInterceptor()))
+	mux.Handle(path, handler)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := floatv1connect.NewLedgerServiceClient(srv.Client(), srv.URL)
+	ctx := t.Context()
+
+	undo := func(trailer http.Header, what string) {
+		t.Helper()
+		snapshot := trailer.Get(serverledger.SnapshotTrailer)
+		if len(snapshot) != 40 {
+			t.Fatalf("%s: trailer %s = %q, want a commit hash", what, serverledger.SnapshotTrailer, snapshot)
+		}
+		if _, err := c.UndoSnapshot(ctx, connect.NewRequest(&floatv1.UndoSnapshotRequest{Hash: snapshot})); err != nil {
+			t.Fatalf("%s: UndoSnapshot: %v", what, err)
+		}
+	}
+	docsOnDisk := func() []documents.Document {
+		t.Helper()
+		docs, err := documents.Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return docs
+	}
+
+	// Upload, then undo: the blob and the documents.json entry are gone.
+	up, err := c.UploadDocument(ctx, connect.NewRequest(&floatv1.UploadDocumentRequest{Filename: "s.pdf", Content: testPDF}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, ok := receipt.Undoable()
-	if !ok {
-		t.Fatal("UploadDocument write is not undoable")
+	blob := filepath.Join(dir, "documents", up.Msg.Document.Id+".pdf")
+	if _, err := os.Stat(blob); err != nil {
+		t.Fatalf("blob not written: %v", err)
 	}
-	snaps, err := snap.List(t.Context(), 1)
+	snaps, err := snap.List(ctx, 1)
 	if err != nil || len(snaps) != 1 || snaps[0].Message != "upload document s.pdf" {
 		t.Errorf("latest snapshot = %+v (err %v), want message %q", snaps, err, "upload document s.pdf")
 	}
-	if _, err := h.UndoSnapshot(t.Context(), connect.NewRequest(&floatv1.UndoSnapshotRequest{Hash: snapshot})); err != nil {
-		t.Fatalf("UndoSnapshot: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "documents", resp.Msg.Document.Id+".pdf")); !os.IsNotExist(err) {
+	undo(up.Trailer(), "upload")
+	if _, err := os.Stat(blob); !os.IsNotExist(err) {
 		t.Errorf("blob still present after undo: %v", err)
 	}
-	docs, err := documents.Load(dir)
-	if err != nil || len(docs) != 0 {
-		t.Errorf("documents after undo = %v (err %v), want none", docs, err)
+	if docs := docsOnDisk(); len(docs) != 0 {
+		t.Errorf("documents after undo = %v, want none", docs)
+	}
+
+	// An upload that dedupes onto an existing document writes nothing, so it
+	// offers no undo.
+	up, err = c.UploadDocument(ctx, connect.NewRequest(&floatv1.UploadDocumentRequest{Filename: "s.pdf", Content: testPDF}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := up.Msg.Document.Id
+	blob = filepath.Join(dir, "documents", id+".pdf")
+	again, err := c.UploadDocument(ctx, connect.NewRequest(&floatv1.UploadDocumentRequest{Filename: "copy.pdf", Content: testPDF}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Msg.AlreadyExisted {
+		t.Fatal("second upload of the same bytes did not dedupe")
+	}
+	if got := again.Trailer().Get(serverledger.SnapshotTrailer); got != "" {
+		t.Errorf("dedupe upload set trailer %q, want none", got)
+	}
+
+	// Update, then undo: the title is back to empty.
+	title := "March statement"
+	upd, err := c.UpdateDocument(ctx, connect.NewRequest(&floatv1.UpdateDocumentRequest{Id: id, Title: &title}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo(upd.Trailer(), "update")
+	if docs := docsOnDisk(); len(docs) != 1 || docs[0].Title != "" {
+		t.Errorf("documents after undoing update = %+v, want one with no title", docs)
+	}
+
+	// Delete (with unlink), then undo: the document, its blob and its link
+	// are all back.
+	if _, err := c.BulkEditTransactions(ctx, connect.NewRequest(&floatv1.BulkEditTransactionsRequest{
+		Fids:       []string{"aaaa0003"},
+		Operations: []*floatv1.BulkEditOperation{{Operation: &floatv1.BulkEditOperation_AttachDocument{AttachDocument: &floatv1.AttachDocumentOperation{DocumentId: id}}}},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	del, err := c.DeleteDocument(ctx, connect.NewRequest(&floatv1.DeleteDocumentRequest{Id: id, Unlink: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(blob); !os.IsNotExist(err) {
+		t.Fatalf("blob still present after delete: %v", err)
+	}
+	undo(del.Trailer(), "delete")
+	if _, err := os.Stat(blob); err != nil {
+		t.Errorf("blob not restored by undo: %v", err)
+	}
+	if docs := docsOnDisk(); len(docs) != 1 || docs[0].ID != id {
+		t.Errorf("documents after undoing delete = %+v, want %s", docs, id)
+	}
+	if !strings.Contains(monthJournal(t, dir), "float-docs:"+id) {
+		t.Errorf("link not restored by undo:\n%s", monthJournal(t, dir))
 	}
 }
 

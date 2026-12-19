@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
-
-	"connectrpc.com/connect"
 
 	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
@@ -16,12 +13,12 @@ import (
 )
 
 // errDocumentNotFound marks a document ID that is well-formed but absent from
-// documents.json. documentRPCErr maps it to CodeNotFound.
+// documents.json. documentErr maps it to CodeNotFound.
 var errDocumentNotFound = errors.New("document not found")
 
 // requireDocument checks that id is a valid document ID and that the
 // document exists in documents.json. The error wraps documents.ErrInvalidID
-// or errDocumentNotFound (see documentRPCErr). Call it inside the write lock
+// or errDocumentNotFound (see documentErr). Call it inside the write lock
 // before linking, so a concurrent DeleteDocument can't leave a dangling link.
 func requireDocument(dataDir, id string) error {
 	if !documents.ValidID(id) {
@@ -33,19 +30,6 @@ func requireDocument(dataDir, id string) error {
 	}
 	if _, ok := documents.Find(docs, id); !ok {
 		return fmt.Errorf("document %q: %w", id, errDocumentNotFound)
-	}
-	return nil
-}
-
-// documentRPCErr maps the document errors returned by requireDocument to a
-// Connect error (InvalidArgument / NotFound). It returns nil for any other
-// error so callers can fall through to their own mapping.
-func documentRPCErr(err error) *connect.Error {
-	switch {
-	case errors.Is(err, documents.ErrInvalidID):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, errDocumentNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
 	}
 	return nil
 }
@@ -71,11 +55,10 @@ func documentLinks(txns []hledger.Transaction) map[string][]string {
 
 // attachDocument / detachDocument add or remove docID in the float-docs tag of
 // each fid's transaction. Must be called inside a txlock callback. They return
-// the fids actually changed (no-ops skipped). An unknown fid is an error
-// wrapping journal.ErrNotFound (map it to NotFound). All other hidden float-*
-// meta (float-import, float-stripe-txn, ...) is preserved: each transaction's
-// current FloatMeta is re-read from hledger, edited with
-// documents.AddLink/RemoveLink, and written back in one batch.
+// the fids actually changed (no-ops skipped), sorted. An unknown fid is an
+// error wrapping journal.ErrNotFound (map it to NotFound). All other hidden
+// float-* meta (float-import, float-stripe-txn, ...) is preserved: see
+// rewriteTransactions.
 //
 // They do not check that docID exists in documents.json; callers that link a
 // client-supplied ID check it first with requireDocument.
@@ -94,16 +77,39 @@ func (h *Handler) detachDocument(ctx context.Context, docID string, fids []strin
 	})
 }
 
-// editDocumentLinks applies edit to a copy of each fid's FloatMeta and
-// rewrites only the transactions whose meta changed, formatting them through
-// hledger in a single call. Duplicate fids are ignored. Returns the changed
-// fids, sorted. Must be called inside a txlock callback.
+// editDocumentLinks applies edit to each fid's FloatMeta through
+// rewriteTransactions and returns the changed fids, sorted.
 func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit func(meta map[string]string) bool) ([]string, error) {
+	changed, err := h.rewriteTransactions(ctx, fids, func(_ hledger.Transaction, in *journal.TransactionInput) (bool, error) {
+		return edit(in.FloatMeta), nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("document links: %w", err)
+	}
+	slices.Sort(changed)
+	return changed, nil
+}
+
+// rewriteTransactions is the shared core of in-place transaction edits (bulk
+// edit, document links). It reads each fid's transaction from hledger — the
+// on-disk journal, not the cache, whose generation may be stale inside the
+// lock — and calls edit with it and a TransactionInput built from it.
+// in.FloatMeta is a non-nil copy, so edit may change it freely; other hidden
+// float-* keys are carried over unchanged. Transactions for which edit reports
+// a change get a fresh float-updated-at stamp (as journal.WriteTransaction
+// does) and are formatted through hledger in one call, then replaced in place
+// with one read+write per journal file; the rest are left untouched.
+//
+// Duplicate fids are processed once. An empty or unknown fid wraps
+// journal.ErrNotFound; any error (including one from edit) leaves the journal
+// unwritten. Returns the changed fids in request order (first occurrence).
+// Must be called inside a txlock callback.
+func (h *Handler) rewriteTransactions(ctx context.Context, fids []string, edit func(t hledger.Transaction, in *journal.TransactionInput) (changed bool, err error)) ([]string, error) {
 	unique := make([]string, 0, len(fids))
 	seen := make(map[string]bool, len(fids))
 	for _, fid := range fids {
 		if fid == "" {
-			return nil, fmt.Errorf("document links: empty fid: %w", journal.ErrNotFound)
+			return nil, fmt.Errorf("empty fid: %w", journal.ErrNotFound)
 		}
 		if !seen[fid] {
 			seen[fid] = true
@@ -114,11 +120,9 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 		return nil, nil
 	}
 
-	// Read the on-disk journal directly, not the cache: we are inside the
-	// write lock and the cache generation may be stale.
 	txns, err := h.hl.Transactions(ctx, journal.BuildFIDQuery(unique))
 	if err != nil {
-		return nil, fmt.Errorf("document links: lookup fids: %w", err)
+		return nil, fmt.Errorf("lookup fids: %w", err)
 	}
 	byFID := make(map[string]hledger.Transaction, len(txns))
 	countByFID := make(map[string]int, len(txns))
@@ -127,7 +131,6 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 		countByFID[t.FID]++
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
 	var (
 		changed []string
 		inputs  []journal.TransactionInput
@@ -136,27 +139,32 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 	for _, fid := range unique {
 		t, ok := byFID[fid]
 		if !ok {
-			return nil, fmt.Errorf("document links: no transaction found with fid %q: %w", fid, journal.ErrNotFound)
+			return nil, fmt.Errorf("no transaction found with fid %q: %w", fid, journal.ErrNotFound)
 		}
 		if countByFID[fid] > 1 {
-			return nil, fmt.Errorf("document links: fid %q matched %d transactions (corrupt journal — run audit)", fid, countByFID[fid])
+			return nil, fmt.Errorf("fid %q matched %d transactions (corrupt journal — run audit)", fid, countByFID[fid])
 		}
-		meta := maps.Clone(t.FloatMeta)
-		if meta == nil {
-			meta = make(map[string]string)
-		}
-		if !edit(meta) {
-			continue
-		}
-		meta[hledger.HiddenMetaPrefix+"updated-at"] = now
 		if len(t.SourcePos) == 0 || t.SourcePos[0].File == "" {
-			return nil, fmt.Errorf("document links: fid %q has no source position", fid)
+			return nil, fmt.Errorf("fid %q has no source position", fid)
 		}
 		input, err := journal.InputFromTransaction(t)
 		if err != nil {
-			return nil, fmt.Errorf("document links: fid %q: %w", fid, err)
+			return nil, fmt.Errorf("fid %q: %w", fid, err)
 		}
-		input.FloatMeta = meta
+		// InputFromTransaction shares t's FloatMeta map; copy it so edit
+		// changes this input only.
+		input.FloatMeta = maps.Clone(input.FloatMeta)
+		if input.FloatMeta == nil {
+			input.FloatMeta = make(map[string]string)
+		}
+		edited, err := edit(t, &input)
+		if err != nil {
+			return nil, fmt.Errorf("fid %q: %w", fid, err)
+		}
+		if !edited {
+			continue
+		}
+		journal.StampUpdatedAt(input.FloatMeta)
 		changed = append(changed, fid)
 		inputs = append(inputs, input)
 		srcs = append(srcs, journal.SourceLocation{File: t.SourcePos[0].File, Line: t.SourcePos[0].Line})
@@ -167,7 +175,7 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 
 	texts, err := journal.BatchFormatViaHledger(ctx, h.hl, inputs, changed)
 	if err != nil {
-		return nil, fmt.Errorf("document links: batch format: %w", err)
+		return nil, fmt.Errorf("batch format: %w", err)
 	}
 	byFile := make(map[string][]journal.BatchReplacement)
 	for i, src := range srcs {
@@ -179,9 +187,8 @@ func (h *Handler) editDocumentLinks(ctx context.Context, fids []string, edit fun
 	}
 	for file, reps := range byFile {
 		if err := journal.BatchReplaceTransactions(file, reps); err != nil {
-			return nil, fmt.Errorf("document links: batch replace in %s: %w", file, err)
+			return nil, fmt.Errorf("batch replace in %s: %w", file, err)
 		}
 	}
-	slices.Sort(changed)
 	return changed, nil
 }

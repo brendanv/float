@@ -47,10 +47,7 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 	docID := msg.DocumentId
 	if docID != "" {
 		if err := requireDocument(h.dataDir, docID); err != nil {
-			if cerr := documentRPCErr(err); cerr != nil {
-				return nil, cerr
-			}
-			return nil, rpcErr(ctx, err, "check document failed", "document_id", docID)
+			return nil, documentErr(ctx, err, "check document failed", "document_id", docID)
 		}
 	}
 
@@ -93,11 +90,19 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 			Transaction:   toProtoTransaction(t),
 			MatchedRuleId: matchedRules[i],
 		}
-		if docID != "" {
-			// As it would be written; skipped duplicates are not written
-			// (or linked) at all.
+	}
+	// markCandidate records whether candidate i duplicates an existing
+	// transaction and, when it is (or would be) written, shows the document
+	// link it gets. A skipped duplicate is not written, so it is not linked.
+	markCandidate := func(i int, dup bool) (write bool) {
+		candidates[i].IsDuplicate = dup
+		write = !dup || msg.IncludeDuplicates
+		if write && docID != "" {
 			candidates[i].Transaction.DocumentIds = []string{docID}
+		} else {
+			candidates[i].Transaction.DocumentIds = nil
 		}
+		return write
 	}
 
 	if msg.DryRun {
@@ -107,7 +112,7 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 		}
 		fpSet := fingerprintSet(existing)
 		for i := range candidates {
-			candidates[i].IsDuplicate = fpSet[fingerprints[i]]
+			markCandidate(i, fpSet[fingerprints[i]])
 		}
 		return connect.NewResponse(&floatv1.ImportStructuredTransactionsResponse{Candidates: candidates}), nil
 	}
@@ -131,9 +136,7 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 		}
 		fpSet := fingerprintSet(onDisk)
 		for i, in := range inputs {
-			dup := fpSet[fingerprints[i]]
-			candidates[i].IsDuplicate = dup
-			if dup && !msg.IncludeDuplicates {
+			if !markCandidate(i, fpSet[fingerprints[i]]) {
 				skipped++
 				continue
 			}
@@ -156,10 +159,7 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 		return nil
 	})
 	if err != nil {
-		if cerr := documentRPCErr(err); cerr != nil {
-			return nil, cerr
-		}
-		return nil, rpcErr(ctx, err, "import structured transactions failed")
+		return nil, documentErr(ctx, err, "import structured transactions failed")
 	}
 
 	resp := &floatv1.ImportStructuredTransactionsResponse{

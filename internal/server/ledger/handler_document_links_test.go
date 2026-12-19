@@ -16,30 +16,30 @@ import (
 	"github.com/brendanv/float/internal/txlock"
 )
 
-// DocLinkFixtureJournal is 2026/01.journal of DocLinkFixtureDir: aa001100
-// carries other hidden meta (import batch, Stripe ID) and no links, bb002200
-// is linked to cccc3333 and has a user tag, cc003300 has nothing.
-const DocLinkFixtureJournal = `2026-01-05 (aa001100) Coffee Shop
-    ; float-import:csv/2026-01-06-deadbeef
-    ; float-stripe-txn:txn_123
-    expenses:food        $4.50
+// docsFixtureJournal has three transactions with fixed fids: aaaa0001 carries
+// float-import and float-stripe-txn meta, aaaa0002 is already linked to two
+// documents, aaaa0003 has no hidden meta.
+const docsFixtureJournal = `2026-01-05 (aaaa0001) Coffee shop
+    ; float-import:csv/2026-01-05-abcd1234
+    ; float-stripe-txn:fctxn_123
+    expenses:food         4.50 USD
     assets:checking
 
-2026-01-10 * (bb002200) Grocer | Weekly shop
-    ; trip:none
-    ; float-docs:cccc3333
-    expenses:food        $80.00
+2026-01-10 (aaaa0002) Hardware store
+    ; float-docs:11111111 22222222
+    expenses:home        20.00 USD
     assets:checking
 
-2026-01-15 (cc003300) Hardware
-    expenses:shopping    $30.00
+2026-01-20 * (aaaa0003) Grocery store  ; user note
+    ; trip:yes
+    expenses:food        55.00 USD
     assets:checking
 `
 
-// DocLinkFixtureDir writes a small data dir (main.journal including
-// 2026/01.journal = DocLinkFixtureJournal) and returns its path. Exported for
-// the ledger_test package.
-func DocLinkFixtureDir(t *testing.T) string {
+// WriteDocsFixture creates a data directory holding docsFixtureJournal (as
+// 2026/01.journal, included from main.journal) and returns its path. Exported
+// so the external ledger_test package can share it.
+func WriteDocsFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "2026"), 0o755); err != nil {
@@ -48,10 +48,29 @@ func DocLinkFixtureDir(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, "main.journal"), []byte("include 2026/01.journal\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "2026", "01.journal"), []byte(DocLinkFixtureJournal), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "2026", "01.journal"), []byte(docsFixtureJournal), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func docsFixtureHandler(t *testing.T) (*Handler, string) {
+	t.Helper()
+	dir := WriteDocsFixture(t)
+	c, err := hledger.New("hledger", filepath.Join(dir, "main.journal"))
+	if err != nil {
+		t.Skipf("hledger unavailable: %v", err)
+	}
+	return NewHandler(c, txlock.New(dir, c), dir, "", nil, nil, nil, nil), dir
+}
+
+func fixtureMeta(t *testing.T, h *Handler, fid string) map[string]string {
+	t.Helper()
+	txns, err := h.hl.Transactions(t.Context(), "code:"+fid)
+	if err != nil || len(txns) != 1 {
+		t.Fatalf("lookup %s: %v (%d found)", fid, err, len(txns))
+	}
+	return txns[0].FloatMeta
 }
 
 // SeedTestDocument stores a small PDF document with the given ID directly
@@ -81,29 +100,6 @@ func SeedTestDocument(t *testing.T, dataDir, id string) documents.Document {
 	return d
 }
 
-func newDocLinkHandler(t *testing.T) (*Handler, string) {
-	t.Helper()
-	dir := DocLinkFixtureDir(t)
-	c, err := hledger.New("hledger", filepath.Join(dir, "main.journal"))
-	if err != nil {
-		t.Skipf("hledger unavailable: %v", err)
-	}
-	return NewHandler(c, txlock.New(dir, c), dir, "", nil, nil, nil, nil), dir
-}
-
-// floatMeta re-reads fid's hidden meta from the journal via hledger.
-func floatMeta(t *testing.T, h *Handler, fid string) map[string]string {
-	t.Helper()
-	txns, err := h.hl.Transactions(t.Context(), "code:"+fid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(txns) != 1 {
-		t.Fatalf("code:%s matched %d transactions", fid, len(txns))
-	}
-	return txns[0].FloatMeta
-}
-
 func TestDocumentLinks(t *testing.T) {
 	txns := []hledger.Transaction{
 		{FID: "bb002200", FloatMeta: map[string]string{documents.LinkMetaKey: "aaaa1111 bbbb2222"}},
@@ -112,6 +108,7 @@ func TestDocumentLinks(t *testing.T) {
 		{FID: "dd004400"},
 		{FID: "", FloatMeta: map[string]string{documents.LinkMetaKey: "aaaa1111"}}, // no code: can't be referenced
 		{FID: "ee005500", FloatMeta: map[string]string{documents.LinkMetaKey: "  bbbb2222   not-an-id "}},
+		{FID: "ff006600", FloatMeta: map[string]string{documents.LinkMetaKey: "bad id"}}, // invalid ids dropped
 	}
 	got := documentLinks(txns)
 	want := map[string][]string{
@@ -132,107 +129,188 @@ func TestDocumentLinks(t *testing.T) {
 }
 
 func TestAttachDetachDocument(t *testing.T) {
-	h, dir := newDocLinkHandler(t)
-	ctx := t.Context()
-	monthFile := filepath.Join(dir, "2026", "01.journal")
+	const doc = "33333333"
 
-	// lockDo runs fn inside the write lock, as the RPCs do, and returns the
-	// changed fids.
-	lockDo := func(fn func() ([]string, error)) ([]string, error) {
+	t.Run("attach preserves other hidden meta and adds to existing links", func(t *testing.T) {
+		h, _ := docsFixtureHandler(t)
 		var changed []string
-		err := h.lock.Do(ctx, "test", func() error {
-			var e error
-			changed, e = fn()
-			if e == nil && len(changed) == 0 {
-				return txlock.ErrNoChanges
-			}
-			return e
+		err := h.lock.Do(t.Context(), "attach", func() error {
+			var err error
+			changed, err = h.attachDocument(t.Context(), doc, []string{"aaaa0002", "aaaa0001", "aaaa0001"})
+			return err
 		})
-		return changed, err
-	}
-	attach := func(id string, fids ...string) ([]string, error) {
-		return lockDo(func() ([]string, error) { return h.attachDocument(ctx, id, fids) })
-	}
-	detach := func(id string, fids ...string) ([]string, error) {
-		return lockDo(func() ([]string, error) { return h.detachDocument(ctx, id, fids) })
-	}
+		if err != nil {
+			t.Fatalf("attach: %v", err)
+		}
+		if !slices.Equal(changed, []string{"aaaa0001", "aaaa0002"}) {
+			t.Errorf("changed = %v, want [aaaa0001 aaaa0002]", changed)
+		}
+		m1 := fixtureMeta(t, h, "aaaa0001")
+		if m1[documents.LinkMetaKey] != doc {
+			t.Errorf("aaaa0001 float-docs = %q, want %q", m1[documents.LinkMetaKey], doc)
+		}
+		if m1["float-import"] != "csv/2026-01-05-abcd1234" || m1["float-stripe-txn"] != "fctxn_123" {
+			t.Errorf("aaaa0001 lost hidden meta: %v", m1)
+		}
+		if m1["float-updated-at"] == "" {
+			t.Errorf("aaaa0001 has no float-updated-at stamp: %v", m1)
+		}
+		if got := fixtureMeta(t, h, "aaaa0002")[documents.LinkMetaKey]; got != "11111111 22222222 33333333" {
+			t.Errorf("aaaa0002 float-docs = %q, want all three ids", got)
+		}
+	})
 
-	// Attach to an unlinked transaction (keeping its other hidden meta) and
-	// to one already linked to another document (multi-ID tag).
-	changed, err := attach("dddd4444", "aa001100", "bb002200", "aa001100")
-	if err != nil {
-		t.Fatalf("attach: %v", err)
-	}
-	if !slices.Equal(changed, []string{"aa001100", "bb002200"}) {
-		t.Errorf("attach changed = %v, want [aa001100 bb002200]", changed)
-	}
-	meta := floatMeta(t, h, "aa001100")
-	if meta[documents.LinkMetaKey] != "dddd4444" || meta["float-import"] != "csv/2026-01-06-deadbeef" || meta["float-stripe-txn"] != "txn_123" {
-		t.Errorf("aa001100 meta after attach = %v, want float-docs added and float-import/float-stripe-txn kept", meta)
-	}
-	if got := floatMeta(t, h, "bb002200")[documents.LinkMetaKey]; got != "cccc3333 dddd4444" {
-		t.Errorf("bb002200 float-docs = %q, want %q", got, "cccc3333 dddd4444")
-	}
-	text, err := os.ReadFile(monthFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(text), "float-docs:cccc3333 dddd4444") || !strings.Contains(string(text), "trip:none") {
-		t.Errorf("journal after attach missing multi-ID tag or user tag:\n%s", text)
-	}
+	t.Run("attach preserves user tags, comment and status", func(t *testing.T) {
+		h, dir := docsFixtureHandler(t)
+		err := h.lock.Do(t.Context(), "attach", func() error {
+			_, err := h.attachDocument(t.Context(), doc, []string{"aaaa0003"})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("attach: %v", err)
+		}
+		txns, err := h.hl.Transactions(t.Context(), "code:aaaa0003")
+		if err != nil || len(txns) != 1 {
+			t.Fatalf("lookup: %v", err)
+		}
+		tx := txns[0]
+		if tx.Status != "Cleared" || !strings.Contains(tx.Comment, "user note") {
+			t.Errorf("status/comment changed: %q %q", tx.Status, tx.Comment)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		if !strings.Contains(string(data), "trip:yes") || !strings.Contains(string(data), "float-docs:"+doc) {
+			t.Errorf("journal missing user tag or link:\n%s", data)
+		}
+	})
 
-	// Re-attaching is a no-op.
-	changed, err = attach("dddd4444", "aa001100", "bb002200")
-	if !errors.Is(err, txlock.ErrNoChanges) && err != nil {
-		t.Fatalf("re-attach: %v", err)
-	}
-	if len(changed) != 0 {
-		t.Errorf("re-attach changed = %v, want none", changed)
-	}
+	t.Run("no-ops are skipped", func(t *testing.T) {
+		h, dir := docsFixtureHandler(t)
+		before, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		err := h.lock.Do(t.Context(), "noop", func() error {
+			changed, err := h.attachDocument(t.Context(), "11111111", []string{"aaaa0002"})
+			if err != nil || len(changed) != 0 {
+				t.Errorf("attach already-linked: changed=%v err=%v", changed, err)
+			}
+			changed, err = h.detachDocument(t.Context(), doc, []string{"aaaa0001", "aaaa0002", "aaaa0003"})
+			if err != nil || len(changed) != 0 {
+				t.Errorf("detach unlinked: changed=%v err=%v", changed, err)
+			}
+			changed, err = h.attachDocument(t.Context(), doc, nil)
+			if err != nil || len(changed) != 0 {
+				t.Errorf("attach no fids: changed=%v err=%v", changed, err)
+			}
+			return txlock.ErrNoChanges
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		if string(before) != string(after) {
+			t.Errorf("no-op calls changed the journal:\n%s", after)
+		}
+	})
 
-	// Unknown fid: ErrNotFound, nothing written.
-	before, _ := os.ReadFile(monthFile)
-	if _, err := attach("eeee5555", "cc003300", "ffffffff"); !errors.Is(err, journal.ErrNotFound) {
-		t.Errorf("attach to unknown fid: err = %v, want ErrNotFound", err)
-	}
-	if _, err := detach("dddd4444", "ffffffff"); !errors.Is(err, journal.ErrNotFound) {
-		t.Errorf("detach from unknown fid: err = %v, want ErrNotFound", err)
-	}
-	if after, _ := os.ReadFile(monthFile); string(after) != string(before) {
-		t.Errorf("journal changed after failed attach:\n%s", after)
-	}
-	if _, err := attach("not-an-id", "cc003300"); !errors.Is(err, documents.ErrInvalidID) {
-		t.Errorf("attach invalid id: err = %v, want ErrInvalidID", err)
-	}
+	t.Run("detach removes one id, then the whole tag", func(t *testing.T) {
+		h, dir := docsFixtureHandler(t)
+		err := h.lock.Do(t.Context(), "detach", func() error {
+			changed, err := h.detachDocument(t.Context(), "11111111", []string{"aaaa0002"})
+			if err != nil || !slices.Equal(changed, []string{"aaaa0002"}) {
+				t.Errorf("detach: changed=%v err=%v", changed, err)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fixtureMeta(t, h, "aaaa0002")[documents.LinkMetaKey]; got != "22222222" {
+			t.Errorf("float-docs after first detach = %q, want 22222222", got)
+		}
+		err = h.lock.Do(t.Context(), "detach", func() error {
+			_, err := h.detachDocument(t.Context(), "22222222", []string{"aaaa0002"})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := fixtureMeta(t, h, "aaaa0002")[documents.LinkMetaKey]; ok {
+			t.Error("float-docs tag still present after removing the last id")
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		if strings.Contains(string(data), "float-docs") {
+			t.Errorf("journal still has a float-docs tag:\n%s", data)
+		}
+	})
 
-	// Detach: removing the last link deletes the key but keeps other meta;
-	// unlinked transactions are skipped.
-	changed, err = detach("dddd4444", "aa001100", "bb002200", "cc003300")
-	if err != nil {
-		t.Fatalf("detach: %v", err)
-	}
-	if !slices.Equal(changed, []string{"aa001100", "bb002200"}) {
-		t.Errorf("detach changed = %v, want [aa001100 bb002200]", changed)
-	}
-	meta = floatMeta(t, h, "aa001100")
-	if _, ok := meta[documents.LinkMetaKey]; ok || meta["float-import"] != "csv/2026-01-06-deadbeef" || meta["float-stripe-txn"] != "txn_123" {
-		t.Errorf("aa001100 meta after detach = %v, want float-docs gone and other meta kept", meta)
-	}
-	if got := floatMeta(t, h, "bb002200")[documents.LinkMetaKey]; got != "cccc3333" {
-		t.Errorf("bb002200 float-docs after detach = %q, want cccc3333", got)
-	}
-	text, _ = os.ReadFile(monthFile)
-	if strings.Contains(string(text), "dddd4444") {
-		t.Errorf("journal still mentions dddd4444 after detach:\n%s", text)
-	}
+	t.Run("attach then detach keeps other meta and skips unlinked", func(t *testing.T) {
+		h, dir := docsFixtureHandler(t)
+		err := h.lock.Do(t.Context(), "attach", func() error {
+			_, err := h.attachDocument(t.Context(), doc, []string{"aaaa0001", "aaaa0002"})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("attach: %v", err)
+		}
+		var changed []string
+		err = h.lock.Do(t.Context(), "detach", func() error {
+			var err error
+			changed, err = h.detachDocument(t.Context(), doc, []string{"aaaa0003", "aaaa0002", "aaaa0001"})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("detach: %v", err)
+		}
+		if !slices.Equal(changed, []string{"aaaa0001", "aaaa0002"}) {
+			t.Errorf("detach changed = %v, want [aaaa0001 aaaa0002]", changed)
+		}
+		m1 := fixtureMeta(t, h, "aaaa0001")
+		if _, ok := m1[documents.LinkMetaKey]; ok || m1["float-import"] != "csv/2026-01-05-abcd1234" || m1["float-stripe-txn"] != "fctxn_123" {
+			t.Errorf("aaaa0001 meta after detach = %v, want float-docs gone and other meta kept", m1)
+		}
+		if got := fixtureMeta(t, h, "aaaa0002")[documents.LinkMetaKey]; got != "11111111 22222222" {
+			t.Errorf("aaaa0002 float-docs after detach = %q, want the original two ids", got)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		if strings.Contains(string(data), doc) {
+			t.Errorf("journal still mentions %s after detach:\n%s", doc, data)
+		}
+	})
 
-	changed, err = detach("dddd4444", "aa001100")
-	if !errors.Is(err, txlock.ErrNoChanges) && err != nil {
-		t.Fatalf("re-detach: %v", err)
-	}
-	if len(changed) != 0 {
-		t.Errorf("re-detach changed = %v, want none", changed)
-	}
+	t.Run("unknown fid is NotFound and writes nothing", func(t *testing.T) {
+		h, dir := docsFixtureHandler(t)
+		before, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		err := h.lock.Do(t.Context(), "attach", func() error {
+			_, err := h.attachDocument(t.Context(), doc, []string{"aaaa0001", "deadbeef"})
+			return err
+		})
+		if !errors.Is(err, journal.ErrNotFound) {
+			t.Fatalf("attach: err = %v, want journal.ErrNotFound", err)
+		}
+		err = h.lock.Do(t.Context(), "detach", func() error {
+			_, err := h.detachDocument(t.Context(), "11111111", []string{"aaaa0002", "deadbeef"})
+			return err
+		})
+		if !errors.Is(err, journal.ErrNotFound) {
+			t.Fatalf("detach: err = %v, want journal.ErrNotFound", err)
+		}
+		err = h.lock.Do(t.Context(), "attach", func() error {
+			_, err := h.attachDocument(t.Context(), doc, []string{""})
+			return err
+		})
+		if !errors.Is(err, journal.ErrNotFound) {
+			t.Fatalf("attach empty fid: err = %v, want journal.ErrNotFound", err)
+		}
+		after, _ := os.ReadFile(filepath.Join(dir, "2026", "01.journal"))
+		if string(before) != string(after) {
+			t.Errorf("journal changed after failed attach:\n%s", after)
+		}
+	})
+
+	t.Run("invalid document id is rejected", func(t *testing.T) {
+		h, _ := docsFixtureHandler(t)
+		if _, err := h.attachDocument(t.Context(), "../etc", []string{"aaaa0001"}); !errors.Is(err, documents.ErrInvalidID) {
+			t.Errorf("err = %v, want ErrInvalidID", err)
+		}
+	})
 }
 
 func TestRequireDocument(t *testing.T) {

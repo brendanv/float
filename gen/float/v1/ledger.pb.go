@@ -4101,8 +4101,8 @@ func (x *UpdateUnknownAccountOperation) GetAccount() string {
 // no-op for transactions already linked to it.
 type AttachDocumentOperation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID of an existing document (from UploadDocument or ListDocuments); the
-	// whole bulk edit fails, changing nothing, if it does not exist.
+	// ID of an existing document (from ListDocuments); the whole bulk edit
+	// fails, changing nothing, if it does not exist.
 	DocumentId    string `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4949,7 +4949,9 @@ func (*RestoreSnapshotResponse) Descriptor() ([]byte, []int) {
 // trailer: DeleteTransaction, UpdateTransaction, BulkEditTransactions,
 // BulkDeleteTransactions, ApplyRules, ImportTransactions,
 // ImportStructuredTransactions, DeleteRule, DeleteTemplate, DeletePrice,
-// DeleteAccountDeclaration, SetAccountClosed and RestoreSnapshot.
+// DeleteAccountDeclaration, SetAccountClosed, RestoreSnapshot,
+// UploadDocument, UpdateDocument and DeleteDocument. A call that saved nothing
+// (e.g. an upload that matched an existing document) gets no trailer.
 type UndoSnapshotRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Full commit hash of the snapshot to undo. It must still be the newest
@@ -6443,10 +6445,11 @@ type ImportStructuredTransactionsRequest struct {
 	Source string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
 	// Also write transactions flagged as duplicates instead of skipping them.
 	IncludeDuplicates bool `protobuf:"varint,5,opt,name=include_duplicates,json=includeDuplicates,proto3" json:"include_duplicates,omitempty"`
-	// Link every written transaction to this document (e.g. the statement the
-	// transactions were read from; upload it first with UploadDocument).
-	// Skipped duplicates are not linked. Validated on dry runs too, so an
-	// unknown ID fails before anything is written.
+	// Link every written transaction to this document, e.g. the statement the
+	// transactions were read from. It is the ID of a document the user has
+	// already uploaded; find it with ListDocuments (link_filter UNLINKED lists
+	// the ones not processed yet). Skipped duplicates are not linked. Validated
+	// on dry runs too, so an unknown ID fails before anything is written.
 	DocumentId    string `protobuf:"bytes,6,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -8794,9 +8797,10 @@ func (x *Document) GetLinkedFids() []string {
 	return nil
 }
 
-// UploadDocumentRequest stores a new document. Max 25 MiB. Only PDF, JPEG,
-// PNG, WebP and GIF are accepted; the type is detected from the bytes, not the
-// filename, and anything else (including HEIC) is rejected.
+// UploadDocumentRequest stores a new document, sent as raw bytes by the web UI
+// or a script. Max 25 MiB. Only PDF, JPEG, PNG, WebP and GIF are accepted; the
+// type is detected from the bytes, not the filename, and anything else
+// (including HEIC) is rejected.
 type UploadDocumentRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Filename string                 `protobuf:"bytes,1,opt,name=filename,proto3" json:"filename,omitempty"` // original filename, e.g. "statement-2026-03.pdf"; display only

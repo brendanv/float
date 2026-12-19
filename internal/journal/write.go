@@ -20,6 +20,16 @@ type SourceLocation struct {
 	Line int    // 1-indexed header line number
 }
 
+// UpdatedAtKey is the hidden meta key holding the time float last rewrote a
+// transaction.
+const UpdatedAtKey = hledger.HiddenMetaPrefix + "updated-at"
+
+// StampUpdatedAt sets meta's UpdatedAtKey to the current time (UTC, RFC 3339).
+// meta must be non-nil.
+func StampUpdatedAt(meta map[string]string) {
+	meta[UpdatedAtKey] = time.Now().UTC().Format(time.RFC3339)
+}
+
 // WriteTransaction writes a transaction to the journal.
 // If src is nil, it appends as a new transaction (minting a FID if t.FID is empty).
 // If src is non-nil, it replaces the existing transaction block at src, removing
@@ -37,7 +47,7 @@ func WriteTransaction(ctx context.Context, client *hledger.Client, dataDir strin
 	if t.FloatMeta == nil {
 		t.FloatMeta = make(map[string]string)
 	}
-	t.FloatMeta[hledger.HiddenMetaPrefix+"updated-at"] = time.Now().UTC().Format(time.RFC3339)
+	StampUpdatedAt(t.FloatMeta)
 
 	text, err := FormatViaHledger(ctx, client, t, fid)
 	if err != nil {

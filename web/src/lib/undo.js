@@ -51,6 +51,12 @@ export function undoLabel({ method, request }) {
       return request?.closed ? "Account closed" : "Account reopened";
     case "RestoreSnapshot":
       return "Snapshot restored";
+    case "UploadDocument":
+      return "Document uploaded";
+    case "UpdateDocument":
+      return "Document updated";
+    case "DeleteDocument":
+      return "Document deleted";
     default:
       return "Change saved";
   }

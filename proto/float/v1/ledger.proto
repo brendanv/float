@@ -409,8 +409,8 @@ message UpdateUnknownAccountOperation {
 // up in the transaction's document_ids and the document's linked_fids. A
 // no-op for transactions already linked to it.
 message AttachDocumentOperation {
-  // ID of an existing document (from UploadDocument or ListDocuments); the
-  // whole bulk edit fails, changing nothing, if it does not exist.
+  // ID of an existing document (from ListDocuments); the whole bulk edit
+  // fails, changing nothing, if it does not exist.
   string document_id = 1;
 }
 
@@ -494,7 +494,9 @@ message RestoreSnapshotResponse {}
 // trailer: DeleteTransaction, UpdateTransaction, BulkEditTransactions,
 // BulkDeleteTransactions, ApplyRules, ImportTransactions,
 // ImportStructuredTransactions, DeleteRule, DeleteTemplate, DeletePrice,
-// DeleteAccountDeclaration, SetAccountClosed and RestoreSnapshot.
+// DeleteAccountDeclaration, SetAccountClosed, RestoreSnapshot,
+// UploadDocument, UpdateDocument and DeleteDocument. A call that saved nothing
+// (e.g. an upload that matched an existing document) gets no trailer.
 message UndoSnapshotRequest {
   // Full commit hash of the snapshot to undo. It must still be the newest
   // snapshot: if any other change has been saved since, the call fails with
@@ -667,10 +669,11 @@ message ImportStructuredTransactionsRequest {
   string source = 4;
   // Also write transactions flagged as duplicates instead of skipping them.
   bool include_duplicates = 5;
-  // Link every written transaction to this document (e.g. the statement the
-  // transactions were read from; upload it first with UploadDocument).
-  // Skipped duplicates are not linked. Validated on dry runs too, so an
-  // unknown ID fails before anything is written.
+  // Link every written transaction to this document, e.g. the statement the
+  // transactions were read from. It is the ID of a document the user has
+  // already uploaded; find it with ListDocuments (link_filter UNLINKED lists
+  // the ones not processed yet). Skipped duplicates are not linked. Validated
+  // on dry runs too, so an unknown ID fails before anything is written.
   string document_id = 6;
 }
 
@@ -895,10 +898,12 @@ message GetPortfolioTimeseriesResponse {
 // Documents are files (bank statements, receipts, invoices, ...) stored in the
 // data directory as supporting evidence. A document can be linked to any
 // number of transactions and a transaction to any number of documents; links
-// are listed in Document.linked_fids and Transaction.document_ids. A typical
-// agent flow: UploadDocument the statement, then ImportStructuredTransactions
-// with document_id set (or BulkEditTransactions with attach_document for
-// transactions that already exist).
+// are listed in Document.linked_fids and Transaction.document_ids. The user
+// uploads documents (in the web UI, or a script calls UploadDocument). A
+// typical agent flow: ListDocuments with link_filter UNLINKED, read one with
+// GetDocumentContent, then ImportStructuredTransactions with document_id set
+// (or BulkEditTransactions with attach_document for transactions that already
+// exist).
 
 // Document is the metadata of a stored file. Fetch the bytes with
 // GetDocumentContent.
@@ -928,9 +933,10 @@ enum DocumentLinkFilter {
   DOCUMENT_LINK_FILTER_UNLINKED = 2;    // only documents not linked to any transaction (e.g. a work queue of statements still to process)
 }
 
-// UploadDocumentRequest stores a new document. Max 25 MiB. Only PDF, JPEG,
-// PNG, WebP and GIF are accepted; the type is detected from the bytes, not the
-// filename, and anything else (including HEIC) is rejected.
+// UploadDocumentRequest stores a new document, sent as raw bytes by the web UI
+// or a script. Max 25 MiB. Only PDF, JPEG, PNG, WebP and GIF are accepted; the
+// type is detected from the bytes, not the filename, and anything else
+// (including HEIC) is rejected.
 message UploadDocumentRequest {
   string filename = 1;          // original filename, e.g. "statement-2026-03.pdf"; display only
   bytes content = 2;            // the file's raw bytes
