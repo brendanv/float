@@ -5,6 +5,9 @@ import { test, expect } from "./fixtures.js";
 import {
   mockLedgerApi,
   mockDocumentContent,
+  MOCK_IMPORT_BATCH_ID,
+  MOCK_IMPORT_CSV,
+  MOCK_IMPORT_CSV_FIDS,
   MOCK_RECEIPT_ID,
   MOCK_STATEMENT_FIDS,
   MOCK_STATEMENT_ID,
@@ -35,6 +38,7 @@ function toast(page) {
 
 const STATEMENT = "Chase Sapphire, March 2026";
 const RECEIPT = "IMG_4021.png";
+const IMPORT_CSV = "chase-checking-2026-02-28-c3d4e5f6.csv";
 
 test.beforeEach(async ({ page }) => {
   await mockLedgerApi(page);
@@ -43,10 +47,11 @@ test.beforeEach(async ({ page }) => {
 test("lists documents with date, labels, size and link count", async ({ page }) => {
   await page.goto("/#/documents");
   await expect(page.getByRole("heading", { name: "Documents", level: 1 })).toBeVisible();
-  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(3);
   // Newest first by document date.
   await expect(rows(page).nth(0)).toContainText(STATEMENT);
   await expect(rows(page).nth(1)).toContainText(RECEIPT);
+  await expect(rows(page).nth(2)).toContainText(IMPORT_CSV);
 
   const statement = row(page, STATEMENT);
   await expect(statement).toContainText("2026-03-31");
@@ -60,6 +65,15 @@ test("lists documents with date, labels, size and link count", async ({ page }) 
   await expect(row(page, RECEIPT).locator("[data-slot=document-thumbnail] img")).toHaveAttribute("src", /^blob:/);
   await expect(statement.locator("[data-slot=document-thumbnail] img")).toHaveCount(0);
 
+  // A CSV import's file: its labels, batch and links, and an icon.
+  const csv = row(page, IMPORT_CSV);
+  await expect(csv).toContainText("csv");
+  await expect(csv).toContainText("import");
+  await expect(csv.locator("[data-slot=document-import]")).toHaveText(`From import ${MOCK_IMPORT_BATCH_ID}`);
+  await expect(csv).toContainText(`${MOCK_IMPORT_CSV_FIDS.length} linked`);
+  await expect(csv.locator("[data-slot=document-thumbnail] img")).toHaveCount(0);
+  await expect(csv.locator("[data-slot=document-thumbnail] svg")).toBeVisible();
+
   // The nav links here.
   await expect(page.getByRole("link", { name: "Documents" }).first()).toHaveAttribute("aria-current", "page");
 });
@@ -67,7 +81,7 @@ test("lists documents with date, labels, size and link count", async ({ page }) 
 test("filters by link status, label and search", async ({ page }) => {
   const lists = captureRpc(page, "ListDocuments");
   await page.goto("/#/documents");
-  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(3);
 
   await page.getByRole("group", { name: "Link status" }).getByRole("button", { name: "Unlinked" }).click();
   await expect(rows(page)).toHaveCount(1);
@@ -75,14 +89,20 @@ test("filters by link status, label and search", async ({ page }) => {
   expect(lists.some((b) => b.linkFilter === "DOCUMENT_LINK_FILTER_UNLINKED")).toBe(true);
 
   await page.getByRole("group", { name: "Link status" }).getByRole("button", { name: "Linked", exact: true }).click();
-  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).first()).toContainText(STATEMENT);
+  await expect(rows(page).nth(1)).toContainText(IMPORT_CSV);
 
   await page.getByRole("group", { name: "Link status" }).getByRole("button", { name: "All" }).click();
   await page.getByLabel("Label").selectOption("receipt");
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText(RECEIPT);
   expect(lists.some((b) => b.labels?.includes("receipt"))).toBe(true);
+
+  // Imports label their CSVs, so the label filter finds them.
+  await page.getByLabel("Label").selectOption("import");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText(IMPORT_CSV);
 
   await page.getByLabel("Label").selectOption("");
   await page.getByRole("searchbox", { name: "Search documents" }).fill("monthly");
@@ -111,8 +131,8 @@ test("a label filter clears itself when its label is no longer used", async ({ p
 
   // The filter is back to all labels, listing everything.
   await expect(labelFilter).toHaveValue("");
-  await expect(labelFilter.locator("option")).toHaveText(["All labels", "statement"]);
-  await expect(rows(page)).toHaveCount(2);
+  await expect(labelFilter.locator("option")).toHaveText(["All labels", "csv", "import", "statement"]);
+  await expect(rows(page)).toHaveCount(3);
   expect(lists.at(-1).labels ?? []).toEqual([]);
 });
 
@@ -122,7 +142,7 @@ test.describe("uploads", () => {
   test("uploads files, reports duplicates and refusals per file, and offers undo", async ({ page }) => {
     const uploads = captureRpc(page, "UploadDocument");
     await page.goto("/#/documents");
-    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(3);
 
     await page.getByLabel("Upload documents").setInputFiles([
       { name: "receipt-cafe.png", mimeType: "image/png", buffer: receiptPng(3) },
@@ -147,7 +167,7 @@ test.describe("uploads", () => {
     expect(uploads[0].attachFids ?? []).toEqual([]);
 
     // The list refreshed with the new document.
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await expect(row(page, "receipt-cafe.png")).toBeVisible();
 
     // The new upload is the undoable change (the duplicate saved nothing).
@@ -239,6 +259,58 @@ test("edits title, date, notes and labels with one UpdateDocument", async ({ pag
   await expect(row(page, "Blue Bottle receipt")).toContainText(RECEIPT);
 });
 
+test("detail shows a CSV import's file as text, with its import batch", async ({ page }) => {
+  await page.goto("/#/documents");
+  await row(page, IMPORT_CSV).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: IMPORT_CSV })).toBeVisible();
+
+  // Text in a <pre>, never a blob URL.
+  const text = dialog.locator("pre[data-slot=document-text]");
+  await expect(text).toHaveText(MOCK_IMPORT_CSV.toString("utf8"));
+  await expect(dialog.locator("[data-slot=document-viewer] object, [data-slot=document-viewer] img")).toHaveCount(0);
+  await expect(dialog.locator("[data-slot=document-text-truncated]")).toHaveCount(0);
+  await expect(dialog).toContainText("CSV file ·");
+
+  // Linked to the batch's transactions; the batch links to them all.
+  await expect(dialog.locator("[data-slot=linked-transaction]")).toHaveCount(MOCK_IMPORT_CSV_FIDS.length);
+  const batch = dialog.locator("[data-slot=document-import]").getByRole("link", { name: MOCK_IMPORT_BATCH_ID });
+  await expect(batch).toHaveAttribute("href", new RegExp(`importBatchId=${MOCK_IMPORT_BATCH_ID}`));
+
+  // Metadata stays editable.
+  await dialog.getByLabel("Title").fill("Checking, February");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(toast(page)).toContainText("Document updated");
+  await expect(dialog.getByRole("heading", { name: "Checking, February" })).toBeVisible();
+
+  await batch.click();
+  await expect(page).toHaveURL(new RegExp(`#/transactions\\?importBatchId=${MOCK_IMPORT_BATCH_ID}`));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a long CSV preview is truncated with a download offer", async ({ page }) => {
+  const lines = ["Date,Description,Amount"];
+  for (let i = 0; i < 2500; i++) lines.push(`2026-02-01,ROW ${i},-1.00`);
+  const big = Buffer.from(lines.join("\n") + "\n", "utf8");
+  await page.route("**/float.v1.LedgerService/GetDocumentContent", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ content: big.toString("base64"), contentType: "text/csv", filename: IMPORT_CSV }),
+    }),
+  );
+  await page.goto("/#/documents");
+  await row(page, IMPORT_CSV).click();
+  const dialog = page.getByRole("dialog");
+  const text = dialog.locator("pre[data-slot=document-text]");
+  await expect(text).toContainText("ROW 1998");
+  await expect(text).not.toContainText("ROW 1999,");
+  const note = dialog.locator("[data-slot=document-text-truncated]");
+  await expect(note).toContainText("download for the full file");
+  const download = page.waitForEvent("download");
+  await note.getByRole("button", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toBe(IMPORT_CSV);
+});
+
 test("deleting a linked document asks first, then unlinks", async ({ page }) => {
   const deletes = captureRpc(page, "DeleteDocument");
   await page.goto("/#/documents");
@@ -256,7 +328,7 @@ test("deleting a linked document asks first, then unlinks", async ({ page }) => 
   await confirm.getByRole("button", { name: "Delete and unlink" }).click();
   await expect.poll(() => deletes).toEqual([{ id: MOCK_STATEMENT_ID, unlink: true }]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(2);
   await expect(toast(page)).toContainText("Document deleted");
 });
 
@@ -267,7 +339,7 @@ test("deleting an unlinked document needs no confirmation", async ({ page }) => 
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect.poll(() => deletes).toEqual([{ id: MOCK_RECEIPT_ID }]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(2);
   await expect(toast(page)).toContainText("Document deleted");
 });
 
@@ -288,7 +360,7 @@ test.describe("detail of a document that goes away", () => {
     });
     const item = page.locator("[data-slot=document-upload]").filter({ hasText: "receipt-cafe.png" });
     await expect(item).toHaveAttribute("data-status", "done");
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
 
     await item.getByRole("button", { name: "receipt-cafe.png" }).click();
     const dialog = page.getByRole("dialog");
@@ -299,14 +371,14 @@ test.describe("detail of a document that goes away", () => {
     // The upload is gone: the dialog closes instead of showing an error.
     await expect(dialog).toBeHidden();
     await expect(page.locator("[data-slot=alert]")).toHaveCount(0);
-    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(3);
     // A NotFound isn't retried.
     await page.waitForTimeout(1500);
     expect(gets.filter((s) => s === 404)).toEqual([404]);
 
     // Redo brings it back, and it opens again.
     await toast(page).getByRole("button", { name: "Redo" }).click();
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await item.getByRole("button", { name: "receipt-cafe.png" }).click();
     await expect(page.getByRole("dialog").locator("[data-slot=document-detail]")).toBeVisible();
   });

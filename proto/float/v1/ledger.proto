@@ -635,6 +635,10 @@ message ImportSummary {
   string date = 2;            // "YYYY-MM-DD" extracted from batch ID
   int32 transaction_count = 3;
   string source = 4;          // "csv", "stripe", or the source label of an ImportStructuredTransactions batch (e.g. "api", "agent")
+  // ID of the document holding the batch's original CSV file (see
+  // Document.import_batch_id), or empty when the batch has none (Stripe and
+  // structured imports, or a CSV batch whose file was deleted).
+  string document_id = 5;
 }
 
 // StructuredTransaction is one transaction supplied directly (not parsed from
@@ -703,6 +707,9 @@ message GetImportFileRequest {
 message GetImportFileResponse {
   bytes csv_content = 1;
   string filename = 2;
+  // ID of the document holding the file; empty when it was read from the
+  // legacy uploads/ directory.
+  string document_id = 3;
 }
 
 // ---- Categorization Rules ----
@@ -914,7 +921,8 @@ message Document {
   string id = 1;            // 8 lowercase hex chars
   string filename = 2;      // original filename as uploaded; display only
   // Detected from the file's bytes: "application/pdf", "image/jpeg",
-  // "image/png", "image/webp" or "image/gif".
+  // "image/png", "image/webp" or "image/gif". "text/csv" for the original
+  // file of a CSV import (only created by imports; uploads can't be CSV).
   string content_type = 3;
   int64 size = 4;           // size in bytes
   string sha256 = 5;        // hex SHA-256 of the content; uploading identical bytes again returns this document
@@ -926,6 +934,9 @@ message Document {
   string notes = 9;         // optional free-form notes
   repeated string labels = 10;      // free-form labels for filtering, e.g. "statement", "receipt"
   repeated string linked_fids = 11; // FIDs of the transactions linked to this document
+  // For the original file of a CSV import: the import batch it came from
+  // (the transactions' float-import tag). Set by the import; read-only.
+  string import_batch_id = 12;
 }
 
 // DocumentLinkFilter filters documents by whether they are linked to

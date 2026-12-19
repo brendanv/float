@@ -24,6 +24,7 @@ import (
 	"github.com/brendanv/float/internal/auth"
 	"github.com/brendanv/float/internal/cache"
 	"github.com/brendanv/float/internal/config"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/gitsnap"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
@@ -201,6 +202,27 @@ func run(ctx context.Context, opts options) error {
 		return nil
 	}); err != nil {
 		return fmt.Errorf("startup migrations: %w", err)
+	}
+	// Legacy uploads/<batch>.csv import files become documents linked from
+	// their batch's transactions. Runs after the block above, which assigns
+	// the fids it links. Its plan (read-only) names every path the write
+	// touches, so it is a separate DoWith.
+	uploads, err := documents.PlanUploadsMigration(ctx, hl, opts.dataDir, time.Now())
+	if err != nil {
+		return fmt.Errorf("uploads migration: %w", err)
+	}
+	if len(uploads.Batches) > 0 {
+		if err := lock.DoWith(ctx, fmt.Sprintf("migrate %d import upload(s) to documents", len(uploads.Batches)), uploads.Paths(), func() error {
+			return uploads.Apply(ctx, hl)
+		}); err != nil {
+			return fmt.Errorf("uploads migration: %w", err)
+		}
+		migrationsChanged = true
+		linked := 0
+		for _, b := range uploads.Batches {
+			linked += len(b.LinkedFIDs)
+		}
+		slog.Info("uploads migration: moved import CSV files to documents", "files", len(uploads.Batches), "linked_transactions", linked)
 	}
 	if !migrationsChanged {
 		// lock.Do's ErrNoChanges fast path skips the generation bump, gitsnap

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,6 +13,8 @@ import (
 
 	"connectrpc.com/connect"
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/documents"
+	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
 	"github.com/brendanv/float/internal/rules"
 	"github.com/brendanv/float/internal/slogctx"
@@ -134,13 +137,26 @@ func (h *Handler) ImportTransactions(ctx context.Context, req *connect.Request[f
 		selectedSet[idx] = true
 	}
 
-	importBatchID := profileToSlug(req.Msg.ProfileName) + "/" + time.Now().Format("2006-01-02") + "-" + journal.MintFID()
+	now := time.Now()
+	importBatchID := profileToSlug(req.Msg.ProfileName) + "/" + now.Format("2006-01-02") + "-" + journal.MintFID()
 	total := int32(len(req.Msg.CandidateIndices))
-	uploadFilePath := filepath.Join(h.dataDir, "uploads", filepath.FromSlash(importBatchID+".csv"))
 
+	// The original CSV becomes a document linked from every written
+	// transaction. Its blob path must be declared before the lock, so the
+	// ID is minted from a pre-lock read (PutImportCSV re-checks it inside).
+	preDocs, err := documents.Load(h.dataDir)
+	if err != nil {
+		return rpcErr(ctx, err, "import: load documents failed")
+	}
+	csvDocID, err := documents.NewID(preDocs)
+	if err != nil {
+		return rpcErr(ctx, err, "import: mint document id failed")
+	}
+	csvBlobPath := documents.BlobPath(h.dataDir, documents.Document{ID: csvDocID, ContentType: documents.ContentTypeCSV})
+	paths := []string{documents.FilePath(h.dataDir), csvBlobPath}
 	var importedFIDs []string
 	var skippedDuplicates int32
-	err = h.lock.DoWith(ctx, fmt.Sprintf("import %d transactions (batch %s)", len(req.Msg.CandidateIndices), importBatchID), []string{uploadFilePath}, func() error {
+	err = h.lock.DoWith(ctx, fmt.Sprintf("import %d transactions (batch %s)", len(req.Msg.CandidateIndices), importBatchID), paths, func() error {
 		// Re-fingerprint against the on-disk journal inside the lock: the
 		// preview's duplicate flags came from the cache, which is only
 		// invalidated by floatd's own writes and can be stale if the journal
@@ -154,6 +170,15 @@ func (h *Handler) ImportTransactions(ctx context.Context, req *connect.Request[f
 		fpSet := make(map[string]bool, len(onDisk))
 		for _, t := range onDisk {
 			fpSet[journal.TxnFingerprint(t)] = true
+		}
+
+		docs, loadErr := documents.Load(h.dataDir)
+		if loadErr != nil {
+			return loadErr
+		}
+		docs, put, putErr := documents.PutImportCSV(docs, csvDocID, importBatchID, req.Msg.CsvData, now)
+		if putErr != nil {
+			return connect.NewError(connect.CodeAborted, fmt.Errorf("store import file (retry): %w", putErr))
 		}
 
 		for i, c := range candidates {
@@ -180,7 +205,8 @@ func (h *Handler) ImportTransactions(ctx context.Context, req *connect.Request[f
 			if txInput.FloatMeta == nil {
 				txInput.FloatMeta = make(map[string]string)
 			}
-			txInput.FloatMeta["float-import"] = importBatchID
+			txInput.FloatMeta[documents.ImportMetaKey] = importBatchID
+			documents.AddLink(txInput.FloatMeta, put.Doc.ID)
 
 			// Apply the remaining (non-fingerprinted) rule effects.
 			rules.ApplyTagsAndStatus(&txInput, rule)
@@ -203,12 +229,18 @@ func (h *Handler) ImportTransactions(ctx context.Context, req *connect.Request[f
 			}
 		}
 
-		// Save a copy of the uploaded CSV inside the lock so it is included in the git commit.
-		// importBatchID may contain a "/" (profile-slug/date-fid), so we create the subdirectory.
-		if mkErr := os.MkdirAll(filepath.Dir(uploadFilePath), 0o755); mkErr != nil {
-			logger.ErrorContext(ctx, "create uploads dir failed", "error", mkErr)
-		} else if wErr := os.WriteFile(uploadFilePath, req.Msg.CsvData, 0o644); wErr != nil { //nolint:forbidigo // inside txlock.DoWith
-			logger.ErrorContext(ctx, "save uploaded CSV failed", "error", wErr)
+		// Keep the original CSV only when the batch has transactions: a batch
+		// with none has no entry in ListImports.
+		if len(importedFIDs) == 0 {
+			return nil
+		}
+		if put.Created {
+			if wErr := documents.WriteBlob(h.dataDir, put.Doc, req.Msg.CsvData); wErr != nil {
+				return wErr
+			}
+		}
+		if put.Changed {
+			return documents.Save(h.dataDir, docs)
 		}
 		return nil
 	})
@@ -263,7 +295,7 @@ func (h *Handler) ListImports(ctx context.Context, _ *connect.Request[floatv1.Li
 	seen := make(map[string]int) // batchID -> index in batches
 	var batches []batchEntry
 	for _, t := range txns {
-		batchID := t.FloatMeta["float-import"]
+		batchID := t.FloatMeta[documents.ImportMetaKey]
 		if batchID == "" {
 			continue
 		}
@@ -294,6 +326,12 @@ func (h *Handler) ListImports(ctx context.Context, _ *connect.Request[floatv1.Li
 		return batches[i].batchID > batches[j].batchID
 	})
 
+	docs, err := documents.Load(h.dataDir)
+	if err != nil {
+		return nil, rpcErr(ctx, err, "list imports: load documents failed")
+	}
+	importDocs := importDocuments(docs, txns)
+
 	out := make([]*floatv1.ImportSummary, len(batches))
 	for i, b := range batches {
 		source := b.source
@@ -309,21 +347,93 @@ func (h *Handler) ListImports(ctx context.Context, _ *connect.Request[floatv1.Li
 			Date:             b.date,
 			TransactionCount: b.count,
 			Source:           source,
+			DocumentId:       importDocs[b.batchID].ID,
 		}
 	}
 	return connect.NewResponse(&floatv1.ListImportsResponse{Imports: out}), nil
 }
 
+// importDocuments maps import batch ID -> the document holding the batch's
+// original CSV. Resolution per batch: the document whose ImportBatchID is
+// the batch; else a text/csv document linked (float-docs) from any of the
+// batch's transactions in txns (re-importing identical bytes reuses the
+// first batch's document), the lowest ID when several are. Batches without
+// either are absent (the caller may fall back to the legacy uploads file).
+func importDocuments(docs []documents.Document, txns []hledger.Transaction) map[string]documents.Document {
+	out := make(map[string]documents.Document)
+	byID := make(map[string]documents.Document, len(docs))
+	for _, d := range docs {
+		byID[d.ID] = d
+		if d.ImportBatchID != "" {
+			if prev, ok := out[d.ImportBatchID]; !ok || d.ID < prev.ID {
+				out[d.ImportBatchID] = d
+			}
+		}
+	}
+	linked := make(map[string]documents.Document)
+	for _, t := range txns {
+		batchID := t.FloatMeta[documents.ImportMetaKey]
+		if batchID == "" {
+			continue
+		}
+		if _, ok := out[batchID]; ok {
+			continue
+		}
+		for _, id := range documents.Links(t.FloatMeta) {
+			d, ok := byID[id]
+			if !ok || d.ContentType != documents.ContentTypeCSV {
+				continue
+			}
+			if prev, ok := linked[batchID]; !ok || d.ID < prev.ID {
+				linked[batchID] = d
+			}
+		}
+	}
+	maps.Copy(out, linked)
+	return out
+}
+
+// GetImportFile returns a CSV batch's original file: from its document (see
+// importDocuments), else from the legacy uploads/<batch>.csv not yet
+// migrated, else NotFound.
 func (h *Handler) GetImportFile(ctx context.Context, req *connect.Request[floatv1.GetImportFileRequest]) (*connect.Response[floatv1.GetImportFileResponse], error) {
-	if req.Msg.ImportBatchId == "" {
+	batchID := req.Msg.ImportBatchId
+	if batchID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("import_batch_id is required"))
 	}
-	uploadsDir := filepath.Clean(filepath.Join(h.dataDir, "uploads"))
-	filePath := filepath.Join(uploadsDir, filepath.FromSlash(req.Msg.ImportBatchId+".csv"))
-	if !strings.HasPrefix(filepath.Clean(filePath), uploadsDir+string(filepath.Separator)) {
+	legacyPath, ok := documents.LegacyUploadPath(h.dataDir, batchID)
+	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid import_batch_id"))
 	}
-	data, err := os.ReadFile(filePath)
+
+	docs, err := documents.Load(h.dataDir)
+	if err != nil {
+		return nil, rpcErr(ctx, err, "get import file: load documents failed")
+	}
+	d, found := documents.FindByImportBatch(docs, batchID)
+	if !found {
+		txns, err := cachedTransactions(ctx, h.cache, h.hl, nil)
+		if err != nil {
+			return nil, rpcErr(ctx, err, "get import file: read transactions failed")
+		}
+		d, found = importDocuments(docs, txns)[batchID]
+	}
+	if found {
+		data, err := os.ReadFile(documents.BlobPath(h.dataDir, d))
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("document %s: file is missing from the data directory", d.ID))
+			}
+			return nil, rpcErr(ctx, err, "get import file: read document failed", "id", d.ID)
+		}
+		return connect.NewResponse(&floatv1.GetImportFileResponse{
+			CsvContent: data,
+			Filename:   d.Filename,
+			DocumentId: d.ID,
+		}), nil
+	}
+
+	data, err := os.ReadFile(legacyPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("import file not found"))
@@ -332,6 +442,6 @@ func (h *Handler) GetImportFile(ctx context.Context, req *connect.Request[floatv
 	}
 	return connect.NewResponse(&floatv1.GetImportFileResponse{
 		CsvContent: data,
-		Filename:   req.Msg.ImportBatchId + ".csv",
+		Filename:   batchID + ".csv",
 	}), nil
 }

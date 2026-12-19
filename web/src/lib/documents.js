@@ -31,6 +31,60 @@ export function isInlineType(contentType) {
   return isImageType(contentType) || isPdfType(contentType);
 }
 
+// isCsvType reports a CSV import's original file. Only imports create these
+// (uploads can't be CSV). DocumentViewer shows them as text in a <pre>, never
+// through a blob URL, so they stay out of isInlineType.
+export function isCsvType(contentType) {
+  return contentType === "text/csv" || contentType?.startsWith("text/csv;");
+}
+
+const TYPE_LABEL = {
+  "application/pdf": "PDF",
+  "image/jpeg": "JPEG image",
+  "image/png": "PNG image",
+  "image/webp": "WebP image",
+  "image/gif": "GIF image",
+  "text/csv": "CSV file",
+};
+
+// documentTypeLabel names a content type for people, e.g. "PDF" or "CSV
+// file"; an unknown type is shown as is.
+export function documentTypeLabel(contentType) {
+  if (isCsvType(contentType)) return TYPE_LABEL["text/csv"];
+  return TYPE_LABEL[contentType] ?? contentType;
+}
+
+// The text preview of a CSV document stops at whichever comes first; the
+// whole file is a download away.
+export const TEXT_PREVIEW_MAX_LINES = 2000;
+export const TEXT_PREVIEW_MAX_BYTES = 512 * 1024;
+
+// textPreview decodes `bytes` as UTF-8 (invalid sequences become U+FFFD)
+// and cuts it to the preview limits: { text, truncated }.
+export function textPreview(bytes, { maxLines = TEXT_PREVIEW_MAX_LINES, maxBytes = TEXT_PREVIEW_MAX_BYTES } = {}) {
+  if (!bytes) return { text: "", truncated: false };
+  let truncated = bytes.length > maxBytes;
+  // A cut mid-character decodes its tail to U+FFFD; stream mode drops it.
+  let text = new TextDecoder("utf-8").decode(truncated ? bytes.subarray(0, maxBytes) : bytes, { stream: truncated });
+  let lines = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) !== 10) continue;
+    lines++;
+    if (lines === maxLines && i < text.length - 1) {
+      text = text.slice(0, i + 1);
+      truncated = true;
+      break;
+    }
+  }
+  return { text, truncated };
+}
+
+// importTransactionsSearch is the /transactions search that lists one
+// import batch's transactions.
+export function importTransactionsSearch(importBatchId) {
+  return { importBatchId, account: "", payee: "" };
+}
+
 // formatBytes renders a byte count (number or the bigint int64 fields
 // decode to) as "840 B", "12 KB" or "3.4 MB".
 export function formatBytes(size) {

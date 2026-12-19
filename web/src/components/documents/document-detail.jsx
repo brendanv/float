@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Download, Plus, Trash2, X } from "lucide-react";
 import { ledgerClient } from "../../client.js";
 import { invalidateDocumentQueries, queryKeys } from "../../query-keys.js";
@@ -22,16 +23,14 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
 import { isNotFound, useDocument, useDocumentContent, useDocumentLabels } from "@/hooks/use-documents.js";
-import { documentName, formatBytes, linkedCount } from "@/lib/documents.js";
+import {
+  documentName,
+  documentTypeLabel,
+  formatBytes,
+  importTransactionsSearch,
+  linkedCount,
+} from "@/lib/documents.js";
 import { countLabel } from "@/format.js";
-
-const TYPE_LABEL = {
-  "application/pdf": "PDF",
-  "image/jpeg": "JPEG image",
-  "image/png": "PNG image",
-  "image/webp": "WebP image",
-  "image/gif": "GIF image",
-};
 
 // LabelEditor edits a list of labels: chips with a remove button and an
 // input that adds one on Enter (or the + button). `suggestions` feed the
@@ -186,15 +185,33 @@ function MetadataForm({ doc }) {
   );
 }
 
-function Facts({ doc }) {
+// Facts lists the file's name, type, size and upload time; for a CSV
+// import's original file also the import batch, linking to its transactions.
+function Facts({ doc, onNavigate }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-control">
       <dt className="text-faint">File</dt>
       <dd className="min-w-0 truncate" title={doc.filename}>{doc.filename}</dd>
       <dt className="text-faint">Type</dt>
-      <dd>{TYPE_LABEL[doc.contentType] ?? doc.contentType} · {formatBytes(doc.size)}</dd>
-      <dt className="text-faint">Uploaded</dt>
+      <dd>{documentTypeLabel(doc.contentType)} · {formatBytes(doc.size)}</dd>
+      <dt className="text-faint">{doc.importBatchId ? "Imported" : "Uploaded"}</dt>
       <dd><Timestamp value={doc.uploadedAt} absolute /></dd>
+      {doc.importBatchId && (
+        <>
+          <dt className="text-faint">Import</dt>
+          <dd data-slot="document-import" className="min-w-0">
+            <Link
+              to="/transactions"
+              search={importTransactionsSearch(doc.importBatchId)}
+              onClick={onNavigate}
+              title="Show this import's transactions"
+              className="touch-target inline-block max-w-full align-bottom font-mono text-code hover:underline"
+            >
+              <span className="block truncate">{doc.importBatchId}</span>
+            </Link>
+          </dd>
+        </>
+      )}
     </dl>
   );
 }
@@ -290,7 +307,7 @@ export function DocumentDetail({ document: doc, onDeleted, onNavigate }) {
     <div data-slot="document-detail" className="grid min-w-0 gap-6 pb-4 md:grid-cols-[minmax(0,1fr)_20rem] md:pb-0">
       <DocumentViewer document={doc} className="max-md:h-[45svh] max-md:max-h-[45svh]" />
       <div className="flex min-w-0 flex-col gap-5">
-        <Facts doc={doc} />
+        <Facts doc={doc} onNavigate={onNavigate} />
         <Actions doc={doc} onDeleted={onDeleted} />
         {/* Remount when the document changes underneath (e.g. after undo). */}
         <MetadataForm key={`${doc.id}:${doc.title}:${doc.date}:${doc.notes}:${doc.labels.join(",")}`} doc={doc} />

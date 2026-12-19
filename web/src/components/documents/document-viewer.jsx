@@ -1,9 +1,10 @@
+import { useMemo } from "react";
 import { Download, FileText } from "lucide-react";
 import { Loading } from "../loading.jsx";
 import { ErrorBanner } from "../error-banner.jsx";
 import { Button } from "@/components/ui/button";
 import { useBlobUrl, useDocumentContent } from "@/hooks/use-documents.js";
-import { documentName, isImageType, isPdfType } from "@/lib/documents.js";
+import { documentName, isCsvType, isImageType, isPdfType, textPreview } from "@/lib/documents.js";
 import { downloadBlob } from "@/lib/download.js";
 import { cn } from "@/lib/utils";
 
@@ -28,11 +29,43 @@ function Fallback({ content, children }) {
   );
 }
 
+// TextPreview shows a CSV document as plain text (React renders it as text
+// content, so nothing in the file is interpreted), cut to the preview limits
+// with a note offering the full file.
+function TextPreview({ content, name }) {
+  const { text, truncated } = useMemo(() => textPreview(content.content), [content.content]);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <pre
+        data-slot="document-text"
+        aria-label={name}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-auto p-3 font-mono text-code leading-relaxed whitespace-pre"
+      >
+        {text}
+      </pre>
+      {truncated && (
+        <div
+          data-slot="document-text-truncated"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-control text-muted-foreground"
+        >
+          <span>Preview truncated — download for the full file.</span>
+          <Button variant="outline" size="xs" onClick={() => downloadDocumentContent(content)}>
+            <Download data-icon="inline-start" />
+            Download
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // DocumentViewer shows a document inline: it fetches the bytes with
 // GetDocumentContent and renders them from a blob URL, as an <img> for the
 // allowed image types or an <object> for PDFs (with a download fallback for
-// browsers that can't show PDFs inline, e.g. Android Chrome). Any other type
-// is never rendered, only offered as a download. The blob URL is revoked on
+// browsers that can't show PDFs inline, e.g. Android Chrome). A CSV import's
+// file is shown as text (TextPreview), never through a blob URL. Any other
+// type is never rendered, only offered as a download. The blob URL is revoked on
 // unmount.
 //
 // `document` is the Document metadata (id, contentType, filename, title).
@@ -42,11 +75,13 @@ export function DocumentViewer({ document: doc, className }) {
   const contentType = content?.contentType ?? "";
   const url = useBlobUrl(content?.content, contentType);
   const name = documentName(doc);
+  const text = !!content && isCsvType(contentType);
 
   let body;
   if (isLoading) body = <Loading />;
   else if (error) body = <div className="p-3"><ErrorBanner error={error} /></div>;
   else if (!content) body = null;
+  else if (text) body = <TextPreview content={content} name={name} />;
   else if (!url) body = <Fallback content={content}>This file can't be previewed here.</Fallback>;
   else if (isImageType(contentType)) {
     body = (
@@ -76,7 +111,8 @@ export function DocumentViewer({ document: doc, className }) {
       data-slot="document-viewer"
       className={cn(
         "flex min-h-64 items-center justify-center overflow-auto rounded-lg bg-muted",
-        isPdfType(contentType) && url ? "h-[70svh] items-stretch" : "max-h-[70svh]",
+        (isPdfType(contentType) && url) || text ? "h-[70svh] items-stretch" : "max-h-[70svh]",
+        text && "overflow-hidden",
         className,
       )}
     >

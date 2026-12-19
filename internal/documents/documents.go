@@ -33,6 +33,10 @@ type Document struct {
 	Date        string    `json:"date,omitempty"`   // optional "YYYY-MM-DD"
 	Notes       string    `json:"notes,omitempty"`  // optional free text
 	Labels      []string  `json:"labels,omitempty"` // free-form, e.g. "statement", "receipt" (NormalizeLabels)
+	// ImportBatchID is set on the original file of a CSV import: the batch
+	// it came from (the transactions' float-import tag). Set only by imports
+	// and the uploads migration; never user-editable.
+	ImportBatchID string `json:"import_batch_id,omitempty"`
 }
 
 // MaxSize is the largest accepted document, in bytes (25 MiB).
@@ -55,13 +59,24 @@ var (
 	ErrInvalidID = errors.New("invalid document id")
 )
 
-// allowedTypes maps each allowlisted content type to its file extension.
+// ContentTypeCSV is the content type of an import's original CSV file. Only
+// imports create it (NewImportCSV); Sniff never accepts it for uploads.
+const ContentTypeCSV = "text/csv"
+
+// allowedTypes maps each content type a user upload may have (Sniff's
+// allowlist) to its file extension.
 var allowedTypes = map[string]string{
 	"application/pdf": ".pdf",
 	"image/jpeg":      ".jpg",
 	"image/png":       ".png",
 	"image/webp":      ".webp",
 	"image/gif":       ".gif",
+}
+
+// internalTypes maps content types float creates itself (never accepted from
+// an upload) to their file extension.
+var internalTypes = map[string]string{
+	ContentTypeCSV: ".csv",
 }
 
 // FilePath returns the path to documents.json in dataDir.
@@ -74,10 +89,13 @@ func Dir(dataDir string) string {
 	return filepath.Join(dataDir, documentsDir)
 }
 
-// Ext returns the file extension (with dot) for an allowlisted content type,
-// or "" if the type is not allowlisted.
+// Ext returns the file extension (with dot) for a known content type (the
+// upload allowlist plus ContentTypeCSV), or "" for any other type.
 func Ext(contentType string) string {
-	return allowedTypes[contentType]
+	if ext, ok := allowedTypes[contentType]; ok {
+		return ext
+	}
+	return internalTypes[contentType]
 }
 
 // BlobPath returns the path of d's file bytes: documents/<id><ext>, with ext

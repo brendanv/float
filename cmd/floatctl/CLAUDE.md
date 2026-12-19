@@ -51,6 +51,7 @@ cmd/floatctl/
 ├── hledger.go     # "hledger" group
 ├── journal.go     # "journal" group
 ├── rules.go       # "rules" group
+├── documents.go   # "documents" group
 └── config.go      # "config" group
 ```
 
@@ -92,6 +93,12 @@ cmd/floatctl/
 | `add <data-dir> --pattern <regex> [--payee ...] [--account ...] [--tag k=v] [--priority N] [--auto-reviewed] [--match-account prefix]` | Add a float categorization rule |
 | `delete <data-dir> <rule-id>` | Delete a rule from `rules.json` |
 | `apply <data-dir> [--rule-id ID ...] [--query TOKEN ...] [--yes]` | Preview/apply matching rules to existing transactions |
+
+### `documents` group
+
+| Subcommand | Description |
+|------------|-------------|
+| `migrate-uploads <data-dir> [--dry-run]` | Move legacy `uploads/**/*.csv` import files into documents (`documents.PlanUploadsMigration` + `Apply` under `txlock.DoWith`) and link them to their batch's transactions; prints `<batch>\t<doc id>\t<n> linked` per file and a total. floatd runs the same migration at startup |
 
 ### `config` group
 
