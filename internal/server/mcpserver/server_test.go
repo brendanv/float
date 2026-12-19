@@ -1,8 +1,15 @@
 package mcpserver_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,6 +26,7 @@ import (
 	"github.com/brendanv/float/gen/float/v1/floatv1connect"
 	"github.com/brendanv/float/internal/auth"
 	"github.com/brendanv/float/internal/config"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/gitsnap"
 	"github.com/brendanv/float/internal/hledger"
 	serverledger "github.com/brendanv/float/internal/server/ledger"
@@ -191,8 +200,8 @@ func TestListTools(t *testing.T) {
 		}
 	}
 	want := []string{
-		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "import_structured_transactions", "list_rules",
-		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_rule", "update_transaction",
+		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "get_document", "import_structured_transactions", "list_documents", "list_rules",
+		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_document", "update_rule", "update_transaction",
 	}
 	if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, want) {
 		t.Fatalf("tools = %v, want %v", got, want)
@@ -202,16 +211,23 @@ func TestListTools(t *testing.T) {
 		name                   string
 		readOnly, destructive  bool
 		destructiveHintPresent bool
+		idempotent             bool
 	}{
-		{"list_transactions", true, false, false},
-		{"import_structured_transactions", false, false, true},
-		{"bulk_edit_transactions", false, true, true},
-		{"update_rule", false, true, true},
-		{"delete_rule", false, true, true},
+		{"list_transactions", true, false, false, true},
+		{"import_structured_transactions", false, false, true, true},
+		{"bulk_edit_transactions", false, true, true, false},
+		{"update_rule", false, true, true, true},
+		{"delete_rule", false, true, true, true},
+		{"list_documents", true, false, false, true},
+		{"get_document", true, false, false, true},
+		{"update_document", false, true, true, true},
 	} {
 		a := byName[tc.name].Annotations
 		if a.ReadOnlyHint != tc.readOnly {
 			t.Errorf("%s readOnlyHint = %v, want %v", tc.name, a.ReadOnlyHint, tc.readOnly)
+		}
+		if a.IdempotentHint != tc.idempotent {
+			t.Errorf("%s idempotentHint = %v, want %v", tc.name, a.IdempotentHint, tc.idempotent)
 		}
 		if (a.DestructiveHint != nil) != tc.destructiveHintPresent || (a.DestructiveHint != nil && *a.DestructiveHint != tc.destructive) {
 			t.Errorf("%s destructiveHint = %v, want present=%v value=%v", tc.name, a.DestructiveHint, tc.destructiveHintPresent, tc.destructive)
@@ -224,6 +240,12 @@ func TestListTools(t *testing.T) {
 	for _, want := range []string{`"dry_run"`, `"include_duplicates"`, `"postings"`, `"balance_assertion"`, "Validate and preview only"} {
 		if !strings.Contains(string(schema), want) {
 			t.Errorf("import_structured_transactions schema missing %s:\n%s", want, schema)
+		}
+	}
+	schema, _ = json.Marshal(byName["get_document"].InputSchema)
+	for _, want := range []string{`"id"`, `"first_page"`, `"max_pages"`, "next_first_page"} {
+		if !strings.Contains(string(schema), want) {
+			t.Errorf("get_document schema missing %s:\n%s", want, schema)
 		}
 	}
 	schema, _ = json.Marshal(byName["update_rule"].InputSchema)
@@ -486,6 +508,364 @@ func TestImportSummaryLargeBatch(t *testing.T) {
 	got := mustCall(t, s, "list_transactions", map[string]any{"query": []string{"code:" + sum.FIDs[42]}})
 	if d := got["transactions"].([]any)[0].(map[string]any)["description"]; d != "Shop 42" {
 		t.Fatalf("fid 42 is %v, want Shop 42", d)
+	}
+}
+
+// seedDocuments stores docs (with a small PDF blob each) in dir the way
+// UploadDocument would.
+func seedDocuments(t *testing.T, dir string, docs ...documents.Document) {
+	t.Helper()
+	content := []byte("%PDF-1.4\n%seed\n")
+	for i := range docs {
+		docs[i].ContentType = "application/pdf"
+		docs[i].Size = int64(len(content))
+		docs[i].SHA256 = fmt.Sprintf("%064x", i+1)
+		if docs[i].UploadedAt.IsZero() {
+			docs[i].UploadedAt = time.Date(2026, 12, 1, 0, 0, i, 0, time.UTC)
+		}
+		if err := documents.WriteBlob(dir, docs[i], content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := documents.Save(dir, docs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func documentIDs(out map[string]any) []string {
+	var ids []string
+	docs, _ := out["documents"].([]any)
+	for _, d := range docs {
+		ids = append(ids, d.(map[string]any)["id"].(string))
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func TestDocumentTools(t *testing.T) {
+	endpoint, dir := startMCP(t, journalWith(2)) // assets:checking ends at -3.00 USD
+	s := connectMCP(t, endpoint, testPassphrase)
+
+	const stmt, receipt = "aaaa0001", "bbbb0002"
+	docs := []documents.Document{{ID: stmt, Filename: "statement.pdf"}, {ID: receipt, Filename: "receipt.pdf"}}
+	for i := range 53 {
+		docs = append(docs, documents.Document{ID: fmt.Sprintf("cccc%04d", i), Filename: "old.pdf", Labels: []string{"archive"}})
+	}
+	seedDocuments(t, dir, docs...)
+
+	t.Run("list_documents defaults to a page of 50", func(t *testing.T) {
+		out := mustCall(t, s, "list_documents", nil)
+		if n := len(out["documents"].([]any)); n != 50 || out["total"] != float64(55) {
+			t.Fatalf("got %d documents, total %v; want 50 of 55", n, out["total"])
+		}
+		out = mustCall(t, s, "list_documents", map[string]any{"limit": 100})
+		if n := len(out["documents"].([]any)); n != 55 {
+			t.Fatalf("limit 100: got %d documents, want 55", n)
+		}
+	})
+
+	updated := mustCall(t, s, "update_document", map[string]any{
+		"id": stmt, "title": "Chase Sapphire 2026-01", "date": "2026-01-31", "add_labels": []string{"statement"},
+	})["document"].(map[string]any)
+	if updated["title"] != "Chase Sapphire 2026-01" || updated["date"] != "2026-01-31" || fmt.Sprint(updated["labels"]) != "[statement]" {
+		t.Fatalf("update_document = %v", updated)
+	}
+	listed := mustCall(t, s, "list_documents", map[string]any{"labels": []string{"statement"}})
+	if got := listed["documents"].([]any); len(got) != 1 || got[0].(map[string]any)["title"] != "Chase Sapphire 2026-01" {
+		t.Fatalf("list_documents by label = %v, want the updated statement", listed)
+	}
+	if _, errText := call(t, s, "update_document", map[string]any{"id": "dddd0000", "title": "x"}); !strings.Contains(errText, "not_found") {
+		t.Fatalf("update_document unknown id error = %q, want not_found", errText)
+	}
+
+	statementImport := func(asserted string) map[string]any {
+		return map[string]any{
+			"source":      "agent",
+			"document_id": stmt,
+			"transactions": []map[string]any{{
+				"date":        "2026-01-20",
+				"description": "Coffee shop",
+				"postings": []map[string]any{
+					{"account": "expenses:coffee", "quantity": "4.50", "commodity": "USD"},
+					{"account": "assets:checking", "quantity": "-4.50", "commodity": "USD",
+						"balance_assertion": map[string]any{"amount": map[string]any{"quantity": asserted, "commodity": "USD"}}},
+				},
+			}},
+		}
+	}
+
+	dry := mustCall(t, s, "import_structured_transactions", withArg(statementImport("-7.50"), "dry_run", true))
+	if dry["document_id"] != stmt || dry["linked_count"] != nil {
+		t.Fatalf("dry run summary = %v, want document_id and no linked_count", dry)
+	}
+
+	// A wrong closing balance fails hledger check and writes nothing.
+	if _, errText := call(t, s, "import_structured_transactions", statementImport("-7.00")); !strings.Contains(errText, "Balance assertion failed") {
+		t.Fatalf("import with a wrong balance assertion: error = %q, want the hledger assertion failure", errText)
+	}
+	if strings.Contains(readJournals(t, dir), "Coffee shop") {
+		t.Fatal("failed import left the transaction in the journal")
+	}
+
+	res := mustCall(t, s, "import_structured_transactions", statementImport("-7.50"))
+	if res["document_id"] != stmt || res["linked_count"] != float64(1) {
+		t.Fatalf("import summary = %v, want document_id %s and linked_count 1", res, stmt)
+	}
+	if res["unchecked_assertions"] != nil {
+		t.Fatalf("import summary = %v, want no unchecked_assertions", res)
+	}
+	fid := res["fids"].([]any)[0].(string)
+
+	// Re-sending the statement skips the asserting transaction as a
+	// duplicate, so even a wrong closing balance "succeeds": the summary
+	// must say the assertion was not checked.
+	resent := mustCall(t, s, "import_structured_transactions", statementImport("-999.00"))
+	if fmt.Sprint(resent["duplicates"]) != "[0]" || fmt.Sprint(resent["unchecked_assertions"]) != "[0]" {
+		t.Fatalf("re-import summary = %v, want duplicates and unchecked_assertions [0]", resent)
+	}
+	if strings.Contains(readJournals(t, dir), "-999.00") {
+		t.Fatal("skipped duplicate's assertion was written")
+	}
+
+	linked := mustCall(t, s, "list_transactions", map[string]any{"query": []string{"tag:float-docs=" + stmt}})
+	if txns := linked["transactions"].([]any); len(txns) != 1 || txns[0].(map[string]any)["fid"] != fid {
+		t.Fatalf("tag:float-docs=%s = %v, want only %s", stmt, linked, fid)
+	}
+
+	// Receipt: link an existing charge.
+	charge := mustCall(t, s, "import_structured_transactions", map[string]any{"transactions": []map[string]any{{
+		"date": "2026-01-22", "description": "Hardware store",
+		"postings": []map[string]any{{"account": "expenses:home", "quantity": "12.00", "commodity": "USD"}, {"account": "assets:checking"}},
+	}}})
+	if charge["document_id"] != nil || charge["linked_count"] != nil {
+		t.Fatalf("import without document_id = %v, want no document fields", charge)
+	}
+	charged := charge["fids"].([]any)[0].(string)
+	edited := mustCall(t, s, "bulk_edit_transactions", map[string]any{
+		"fids": []string{charged}, "operations": []map[string]any{{"attach_document": map[string]any{"document_id": receipt}}},
+	})
+	if ids := edited["transactions"].([]any)[0].(map[string]any)["document_ids"]; fmt.Sprint(ids) != "["+receipt+"]" {
+		t.Fatalf("bulk edit document_ids = %v, want [%s]", ids, receipt)
+	}
+
+	unlinked := mustCall(t, s, "list_documents", map[string]any{"link_filter": "DOCUMENT_LINK_FILTER_UNLINKED", "limit": 100})
+	if got := documentIDs(unlinked); slices.Contains(got, stmt) || slices.Contains(got, receipt) || len(got) != 53 {
+		t.Fatalf("unlinked documents = %v, want only the 53 archive documents", got)
+	}
+	got := mustCall(t, s, "list_documents", map[string]any{"link_filter": "DOCUMENT_LINK_FILTER_LINKED"})
+	if ids := documentIDs(got); !slices.Equal(ids, []string{stmt, receipt}) || got["total"] != float64(2) {
+		t.Fatalf("linked documents = %v, want %s and %s", got, stmt, receipt)
+	}
+	for _, d := range got["documents"].([]any) {
+		d := d.(map[string]any)
+		want := map[string]string{stmt: fid, receipt: charged}[d["id"].(string)]
+		if fmt.Sprint(d["linked_fids"]) != "["+want+"]" {
+			t.Errorf("%s linked_fids = %v, want [%s]", d["id"], d["linked_fids"], want)
+		}
+	}
+}
+
+// seedFiles stores documents with the given content the way UploadDocument
+// would (content type sniffed from the bytes).
+type seedFile struct {
+	doc     documents.Document
+	content []byte
+}
+
+func seedFiles(t *testing.T, dir string, files ...seedFile) {
+	t.Helper()
+	var docs []documents.Document
+	for _, f := range files {
+		d, content := f.doc, f.content
+		ct, _, err := documents.Sniff(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(content)
+		d.ContentType, d.Size, d.SHA256 = ct, int64(len(content)), hex.EncodeToString(sum[:])
+		d.UploadedAt = time.Date(2026, 12, 1, 0, 0, len(docs), 0, time.UTC)
+		if err := documents.WriteBlob(dir, d, content); err != nil {
+			t.Fatal(err)
+		}
+		docs = append(docs, d)
+	}
+	if err := documents.Save(dir, docs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// getDocument calls get_document and returns its metadata block and the
+// content blocks after it.
+func getDocument(t *testing.T, s *mcp.ClientSession, id string) (map[string]any, []mcp.Content) {
+	t.Helper()
+	return getDocumentArgs(t, s, map[string]any{"id": id})
+}
+
+func getDocumentArgs(t *testing.T, s *mcp.ClientSession, args map[string]any) (map[string]any, []mcp.Content) {
+	t.Helper()
+	id := args["id"]
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_document", Arguments: args})
+	if err != nil {
+		t.Fatalf("get_document: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("get_document %s: tool error: %s", id, res.Content[0].(*mcp.TextContent).Text)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &meta); err != nil {
+		t.Fatalf("get_document metadata is not JSON: %v", err)
+	}
+	return meta, res.Content[1:]
+}
+
+func TestGetDocument(t *testing.T) {
+	endpoint, dir := startMCP(t, journalWith(2))
+	s := connectMCP(t, endpoint, testPassphrase)
+
+	img := image.NewRGBA(image.Rect(0, 0, 3000, 1000))
+	for x := range 3000 {
+		for y := range 1000 {
+			img.SetRGBA(x, y, color.RGBA{uint8(x), uint8(y), 128, 255})
+		}
+	}
+	var pngBytes bytes.Buffer
+	if err := png.Encode(&pngBytes, img); err != nil {
+		t.Fatal(err)
+	}
+	statement, err := os.ReadFile("../../documents/testdata/statement.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := os.ReadFile("../../documents/testdata/scan.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const receiptID, stmtID, scanID = "aaaa0001", "bbbb0002", "cccc0003"
+	seedFiles(t, dir,
+		seedFile{documents.Document{ID: receiptID, Filename: "receipt.png", Title: "Hardware store"}, pngBytes.Bytes()},
+		seedFile{documents.Document{ID: stmtID, Filename: "Nov statement.pdf"}, statement},
+		seedFile{documents.Document{ID: scanID, Filename: "scan.pdf"}, scan},
+	)
+
+	t.Run("image", func(t *testing.T) {
+		charge := mustCall(t, s, "import_structured_transactions", map[string]any{"transactions": []map[string]any{{
+			"date": "2026-01-22", "description": "Hardware store",
+			"postings": []map[string]any{{"account": "expenses:home", "quantity": "12.00", "commodity": "USD"}, {"account": "assets:checking"}},
+		}}})
+		fid := charge["fids"].([]any)[0].(string)
+		mustCall(t, s, "bulk_edit_transactions", map[string]any{
+			"fids": []string{fid}, "operations": []map[string]any{{"attach_document": map[string]any{"document_id": receiptID}}},
+		})
+
+		meta, blocks := getDocument(t, s, receiptID)
+		if meta["id"] != receiptID || meta["content_type"] != "image/png" || meta["title"] != "Hardware store" ||
+			meta["size"] != float64(pngBytes.Len()) || fmt.Sprint(meta["linked_fids"]) != "["+fid+"]" || meta["how_to_read"] == "" {
+			t.Fatalf("metadata = %v", meta)
+		}
+		if len(blocks) != 1 {
+			t.Fatalf("%d content blocks after metadata, want 1 image", len(blocks))
+		}
+		ic, ok := blocks[0].(*mcp.ImageContent)
+		if !ok || ic.MIMEType != "image/jpeg" {
+			t.Fatalf("block = %#v, want a JPEG ImageContent", blocks[0])
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(ic.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Width != documents.DefaultModelImageEdge || cfg.Height != 523 {
+			t.Fatalf("image is %dx%d, want %dx523", cfg.Width, cfg.Height, documents.DefaultModelImageEdge)
+		}
+	})
+
+	t.Run("statement PDF", func(t *testing.T) {
+		meta, blocks := getDocument(t, s, stmtID)
+		if meta["content_type"] != "application/pdf" || fmt.Sprint(meta["linked_fids"]) != "[]" {
+			t.Fatalf("metadata = %v", meta)
+		}
+		if len(blocks) != 2 {
+			t.Fatalf("%d content blocks after metadata, want text and resource", len(blocks))
+		}
+		text := blocks[0].(*mcp.TextContent).Text
+		if !strings.Contains(text, "--- page 1 ---") {
+			t.Errorf("text has no page marker:\n%s", text)
+		}
+		row := false
+		for line := range strings.SplitSeq(text, "\n") {
+			if strings.Contains(line, "2026-11-03") && strings.Contains(line, "-42.17") {
+				row = true
+			}
+		}
+		if !row {
+			t.Errorf("no line with 2026-11-03 and -42.17:\n%s", text)
+		}
+		res := blocks[1].(*mcp.EmbeddedResource).Resource
+		if res.MIMEType != "application/pdf" || !bytes.Equal(res.Blob, statement) || res.URI != "float://documents/"+stmtID+"/Nov%20statement.pdf" {
+			t.Fatalf("resource = %s %s %d bytes, want the original PDF", res.URI, res.MIMEType, len(res.Blob))
+		}
+	})
+
+	t.Run("statement PDF from page 2", func(t *testing.T) {
+		meta, blocks := getDocumentArgs(t, s, map[string]any{"id": stmtID, "first_page": 2})
+		if meta["page_count"] != float64(2) || meta["next_first_page"] != nil {
+			t.Fatalf("metadata = %v, want page_count 2 and no next_first_page", meta)
+		}
+		if len(blocks) != 1 {
+			t.Fatalf("%d content blocks after metadata, want text only (the PDF is attached on the first call)", len(blocks))
+		}
+		text := blocks[0].(*mcp.TextContent).Text
+		if strings.Contains(text, "--- page 1 ---") || !strings.Contains(text, "--- page 2 ---") || !strings.Contains(text, "Closing balance") {
+			t.Fatalf("page 2 text:\n%s", text)
+		}
+		meta, blocks = getDocumentArgs(t, s, map[string]any{"id": stmtID, "max_pages": 1})
+		if meta["next_first_page"] != float64(2) || len(blocks) != 2 ||
+			!strings.HasSuffix(blocks[0].(*mcp.TextContent).Text, "[pages 2–2 not shown; call get_document with first_page=2]\n") {
+			t.Fatalf("max_pages 1: metadata = %v, %d blocks", meta, len(blocks))
+		}
+	})
+
+	t.Run("scanned PDF", func(t *testing.T) {
+		_, blocks := getDocument(t, s, scanID)
+		if text := blocks[0].(*mcp.TextContent).Text; !strings.Contains(text, "no text layer") || !strings.Contains(text, "do not guess") {
+			t.Fatalf("scan text = %q, want the no-text-layer message", text)
+		}
+	})
+
+	for _, tc := range []struct{ name, id, want string }{
+		{"unknown id", "dddd0004", "not_found"},
+		{"invalid id", "nope", "invalid_argument"},
+		{"missing id", "", "invalid_argument"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, errText := call(t, s, "get_document", map[string]any{"id": tc.id}); !strings.HasPrefix(errText, tc.want) {
+				t.Fatalf("get_document %q error = %q, want %s", tc.id, errText, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"past the last page", map[string]any{"id": stmtID, "first_page": 3}, "first_page 3 is past the last page of text (2)"},
+		{"negative max_pages", map[string]any{"id": stmtID, "max_pages": -1}, "must not be negative"},
+		{"paging an image", map[string]any{"id": receiptID, "first_page": 2}, "first_page applies to PDFs only"},
+		{"unknown argument", map[string]any{"id": stmtID, "page": 2}, "invalid arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, errText := call(t, s, "get_document", tc.args); !strings.Contains(errText, tc.want) {
+				t.Fatalf("get_document %v error = %q, want %q", tc.args, errText, tc.want)
+			}
+		})
+	}
+}
+
+// TestResultCap checks that ordinary tools keep the generic result cap.
+func TestResultCap(t *testing.T) {
+	endpoint, _ := startMCP(t, journalWith(1500))
+	s := connectMCP(t, endpoint, testPassphrase)
+	if _, errText := call(t, s, "list_transactions", map[string]any{"limit": 1500}); !strings.HasPrefix(errText, "result too large") {
+		t.Fatalf("list_transactions of 1500 = %q, want result too large", errText)
 	}
 }
 
