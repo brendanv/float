@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { ledgerClient } from "../client.js";
 import { queryKeys } from "../query-keys.js";
 import { isInlineType, linkedTransactionsQuery } from "../lib/documents.js";
@@ -28,14 +29,22 @@ export function useDocumentLabels() {
   return [...labels].sort((a, b) => a.localeCompare(b));
 }
 
+// isNotFound reports whether err is an RPC NotFound (e.g. a document that
+// was deleted, or whose upload was undone).
+export function isNotFound(err) {
+  return !!err && ConnectError.from(err).code === Code.NotFound;
+}
+
 // useDocument fetches one document's metadata. `placeholder` (e.g. the row
-// the user clicked) renders until GetDocument answers.
+// the user clicked) renders until GetDocument answers. A NotFound isn't
+// retried: the document is gone.
 export function useDocument(id, { placeholder, enabled = true } = {}) {
   return useQuery({
     queryKey: queryKeys.document(id),
     queryFn: async () => (await ledgerClient.getDocument({ id })).document,
     placeholderData: placeholder,
     enabled: enabled && !!id,
+    retry: (failures, err) => failures < 1 && !isNotFound(err),
   });
 }
 

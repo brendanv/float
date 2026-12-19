@@ -270,6 +270,35 @@ test.describe("errors", () => {
   });
 });
 
+test.describe("undoing an upload & attach", () => {
+  // The open detail's one GetDocument for the gone document is a 404.
+  test.use({ allowedErrors: [/status of 404/] });
+
+  test("closes the document opened from the editor's upload list", async ({ page }) => {
+    await mockLedgerApi(page);
+    await page.goto("/#/transactions");
+    const section = await openEditor(page, COSTCO);
+    await section.getByRole("button", { name: "Upload & attach" }).click();
+    await section.getByLabel("Upload documents").setInputFiles({
+      name: "costco-receipt.png",
+      mimeType: "image/png",
+      buffer: receiptPng(7),
+    });
+    const item = section.locator("[data-slot=document-upload]").first();
+    await expect(item).toHaveAttribute("data-status", "done");
+    await expect(clip(row(page, COSTCO))).toHaveAccessibleName("1 document attached");
+
+    await item.getByRole("button", { name: "costco-receipt.png" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("[data-slot=document-detail]")).toBeVisible();
+    await toast(page).getByRole("button", { name: "Undo" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(section.getByText("No documents attached.")).toBeVisible();
+    await expect(clip(row(page, COSTCO))).toHaveCount(0);
+    await expect(page.locator("[data-slot=alert]")).toHaveCount(0);
+  });
+});
+
 test.describe("account register", () => {
   test("register rows show the paperclip and open the document", async ({ page }) => {
     // A register row for the statement-linked transaction.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Trash2, X } from "lucide-react";
 import { ledgerClient } from "../../client.js";
@@ -21,7 +21,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
-import { useDocument, useDocumentContent, useDocumentLabels } from "@/hooks/use-documents.js";
+import { isNotFound, useDocument, useDocumentContent, useDocumentLabels } from "@/hooks/use-documents.js";
 import { countLabel, documentName, formatBytes, linkedCount } from "@/lib/documents.js";
 
 const TYPE_LABEL = {
@@ -307,9 +307,19 @@ export function DocumentDetail({ document: doc, onDeleted, onNavigate }) {
 // at once while GetDocument refreshes it.
 //
 // Props: documentId, document, open, onOpenChange(open), onDeleted(document)
-// (the dialog closes itself after a delete).
+// (the dialog closes itself after a delete, and when the document turns out
+// to be gone, e.g. its upload was undone or another tab deleted it).
 export function DocumentDetailDialog({ documentId, document: placeholder, open, onOpenChange, onDeleted }) {
+  const queryClient = useQueryClient();
   const { data: doc, isLoading, error } = useDocument(documentId, { placeholder, enabled: open });
+  const gone = open && isNotFound(error);
+  useEffect(() => {
+    if (!gone) return;
+    // Forget the failed lookup so a later reopen (e.g. after Redo) starts
+    // fresh instead of closing again on the cached NotFound.
+    queryClient.removeQueries({ queryKey: queryKeys.document(documentId) });
+    onOpenChange(false);
+  }, [gone, documentId, onOpenChange, queryClient]);
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
       <ResponsiveDialogContent size="xl">
@@ -318,8 +328,8 @@ export function DocumentDetailDialog({ documentId, document: placeholder, open, 
           <ResponsiveDialogDescription className="sr-only">Document preview and details</ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         {isLoading && !doc && <Loading />}
-        {error && <ErrorBanner error={error} />}
-        {doc && (
+        {error && !gone && <ErrorBanner error={error} />}
+        {doc && !gone && (
           <DocumentDetail
             document={doc}
             onDeleted={(d) => {

@@ -93,6 +93,29 @@ test("filters by link status, label and search", async ({ page }) => {
   await expect(page.getByText("No matching documents")).toBeVisible();
 });
 
+test("a label filter clears itself when its label is no longer used", async ({ page }) => {
+  const lists = captureRpc(page, "ListDocuments");
+  await page.goto("/#/documents");
+  const labelFilter = page.getByLabel("Label");
+  await labelFilter.selectOption("receipt");
+  await expect(rows(page)).toHaveCount(1);
+
+  // Remove the label from the only document that has it.
+  await row(page, RECEIPT).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Remove label receipt" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(toast(page)).toContainText("Document updated");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // The filter is back to all labels, listing everything.
+  await expect(labelFilter).toHaveValue("");
+  await expect(labelFilter.locator("option")).toHaveText(["All labels", "statement"]);
+  await expect(rows(page)).toHaveCount(2);
+  expect(lists.at(-1).labels ?? []).toEqual([]);
+});
+
 test.describe("uploads", () => {
   test.use({ allowedErrors: [/status of 400/] });
 
@@ -246,6 +269,47 @@ test("deleting an unlinked document needs no confirmation", async ({ page }) => 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
   await expect(toast(page)).toContainText("Document deleted");
+});
+
+test.describe("detail of a document that goes away", () => {
+  // The dialog's one GetDocument for the gone document is a 404.
+  test.use({ allowedErrors: [/status of 404/] });
+
+  test("undoing an upload closes its open detail", async ({ page }) => {
+    const gets = [];
+    page.on("response", (res) => {
+      if (res.url().endsWith("/GetDocument")) gets.push(res.status());
+    });
+    await page.goto("/#/documents");
+    await page.getByLabel("Upload documents").setInputFiles({
+      name: "receipt-cafe.png",
+      mimeType: "image/png",
+      buffer: receiptPng(3),
+    });
+    const item = page.locator("[data-slot=document-upload]").filter({ hasText: "receipt-cafe.png" });
+    await expect(item).toHaveAttribute("data-status", "done");
+    await expect(rows(page)).toHaveCount(3);
+
+    await item.getByRole("button", { name: "receipt-cafe.png" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("[data-slot=document-detail]")).toBeVisible();
+
+    await toast(page).getByRole("button", { name: "Undo" }).click();
+    await expect(toast(page)).toContainText("Change undone");
+    // The upload is gone: the dialog closes instead of showing an error.
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("[data-slot=alert]")).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(2);
+    // A NotFound isn't retried.
+    await page.waitForTimeout(1500);
+    expect(gets.filter((s) => s === 404)).toEqual([404]);
+
+    // Redo brings it back, and it opens again.
+    await toast(page).getByRole("button", { name: "Redo" }).click();
+    await expect(rows(page)).toHaveCount(3);
+    await item.getByRole("button", { name: "receipt-cafe.png" }).click();
+    await expect(page.getByRole("dialog").locator("[data-slot=document-detail]")).toBeVisible();
+  });
 });
 
 test.describe("phone", () => {

@@ -58,6 +58,13 @@ export function DocumentsPage() {
   const [selected, setSelected] = useState(null);
   const debouncedSearch = useDebounced(search.trim());
   const labels = useDocumentLabels();
+  // A label filter whose label is no longer on any document (e.g. it was
+  // just removed from the only one) would match nothing and, with no labels
+  // left, have no menu to clear it from: drop it.
+  if (label && !labels.includes(label)) {
+    setLabel("");
+    setOffset(0);
+  }
 
   const params = {
     search: debouncedSearch,
