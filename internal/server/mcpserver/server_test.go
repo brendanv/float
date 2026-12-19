@@ -242,6 +242,12 @@ func TestListTools(t *testing.T) {
 			t.Errorf("import_structured_transactions schema missing %s:\n%s", want, schema)
 		}
 	}
+	schema, _ = json.Marshal(byName["get_document"].InputSchema)
+	for _, want := range []string{`"id"`, `"first_page"`, `"max_pages"`, "next_first_page"} {
+		if !strings.Contains(string(schema), want) {
+			t.Errorf("get_document schema missing %s:\n%s", want, schema)
+		}
+	}
 	schema, _ = json.Marshal(byName["update_rule"].InputSchema)
 	for _, want := range []string{`"auto_reviewed"`, "matched case-insensitively against the transaction description"} {
 		if !strings.Contains(string(schema), want) {
@@ -692,7 +698,13 @@ func seedFiles(t *testing.T, dir string, files ...seedFile) {
 // content blocks after it.
 func getDocument(t *testing.T, s *mcp.ClientSession, id string) (map[string]any, []mcp.Content) {
 	t.Helper()
-	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_document", Arguments: map[string]any{"id": id}})
+	return getDocumentArgs(t, s, map[string]any{"id": id})
+}
+
+func getDocumentArgs(t *testing.T, s *mcp.ClientSession, args map[string]any) (map[string]any, []mcp.Content) {
+	t.Helper()
+	id := args["id"]
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_document", Arguments: args})
 	if err != nil {
 		t.Fatalf("get_document: %v", err)
 	}
@@ -793,6 +805,25 @@ func TestGetDocument(t *testing.T) {
 		}
 	})
 
+	t.Run("statement PDF from page 2", func(t *testing.T) {
+		meta, blocks := getDocumentArgs(t, s, map[string]any{"id": stmtID, "first_page": 2})
+		if meta["page_count"] != float64(2) || meta["next_first_page"] != nil {
+			t.Fatalf("metadata = %v, want page_count 2 and no next_first_page", meta)
+		}
+		if len(blocks) != 1 {
+			t.Fatalf("%d content blocks after metadata, want text only (the PDF is attached on the first call)", len(blocks))
+		}
+		text := blocks[0].(*mcp.TextContent).Text
+		if strings.Contains(text, "--- page 1 ---") || !strings.Contains(text, "--- page 2 ---") || !strings.Contains(text, "Closing balance") {
+			t.Fatalf("page 2 text:\n%s", text)
+		}
+		meta, blocks = getDocumentArgs(t, s, map[string]any{"id": stmtID, "max_pages": 1})
+		if meta["next_first_page"] != float64(2) || len(blocks) != 2 ||
+			!strings.HasSuffix(blocks[0].(*mcp.TextContent).Text, "[pages 2–2 not shown; call get_document with first_page=2]\n") {
+			t.Fatalf("max_pages 1: metadata = %v, %d blocks", meta, len(blocks))
+		}
+	})
+
 	t.Run("scanned PDF", func(t *testing.T) {
 		_, blocks := getDocument(t, s, scanID)
 		if text := blocks[0].(*mcp.TextContent).Text; !strings.Contains(text, "no text layer") || !strings.Contains(text, "do not guess") {
@@ -808,6 +839,22 @@ func TestGetDocument(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, errText := call(t, s, "get_document", map[string]any{"id": tc.id}); !strings.HasPrefix(errText, tc.want) {
 				t.Fatalf("get_document %q error = %q, want %s", tc.id, errText, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"past the last page", map[string]any{"id": stmtID, "first_page": 3}, "first_page 3 is past the last page of text (2)"},
+		{"negative max_pages", map[string]any{"id": stmtID, "max_pages": -1}, "must not be negative"},
+		{"paging an image", map[string]any{"id": receiptID, "first_page": 2}, "first_page applies to PDFs only"},
+		{"unknown argument", map[string]any{"id": stmtID, "page": 2}, "invalid arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, errText := call(t, s, "get_document", tc.args); !strings.Contains(errText, tc.want) {
+				t.Fatalf("get_document %v error = %q, want %q", tc.args, errText, tc.want)
 			}
 		})
 	}

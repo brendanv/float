@@ -2,12 +2,13 @@ package mcpserver
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -25,9 +26,16 @@ const (
 	// embedded resource (4 MiB once base64-encoded). Larger originals are
 	// omitted and the text says so; the extracted text is always returned.
 	maxEmbeddedPDFBytes = 3 << 20
-	// resultOverhead is headroom for the metadata block and JSON framing
-	// when deciding whether the embedded PDF still fits.
-	resultOverhead = 64 << 10
+	// pdfTextBudget is the most PDF text (page markers included) one
+	// get_document call returns, about 16k tokens: well under the tool
+	// output limits of MCP clients (Claude Code's default is ~25k tokens).
+	// Longer documents are paged with first_page; one page longer than this
+	// is cut with a note.
+	pdfTextBudget = 64 << 10
+	// extractTimeout bounds PDF text extraction per call (it is also bounded
+	// by work limits in documents.ExtractPDFText; this is the wall-clock
+	// backstop). When hit, the text so far is returned with a note.
+	extractTimeout = 20 * time.Second
 )
 
 // noTextLayer is the PDF text block when no page has any text.
@@ -46,36 +54,52 @@ type documentInfo struct {
 	Notes       string   `json:"notes,omitempty"`
 	Labels      []string `json:"labels,omitempty"`
 	LinkedFIDs  []string `json:"linked_fids"`
-	HowToRead   string   `json:"how_to_read"`
+	// PDFs: pages of extracted text (a note on the last says if the file
+	// has more that couldn't be extracted), and where the next call should
+	// start when this one stopped early.
+	PageCount     int    `json:"page_count,omitempty"`
+	NextFirstPage int    `json:"next_first_page,omitempty"`
+	HowToRead     string `json:"how_to_read"`
+}
+
+// pageRange is the PDF pages a get_document call asked for.
+type pageRange struct {
+	first int // 1-based
+	max   int // 0: as many as fit pdfTextBudget
 }
 
 // getDocument reads a document's metadata and bytes and presents them to
-// the model: an image block for images, extracted text (and, when small
-// enough, the original as an embedded resource) for PDFs.
+// the model: an image block for images, extracted text (and, on the first
+// page range, the original when small enough) for PDFs.
 func getDocument(c floatv1connect.LedgerServiceClient) rpc {
 	return rpc{
-		input: (&floatv1.GetDocumentRequest{}).ProtoReflect().Descriptor(),
+		input: (&floatv1.GetDocumentToolInput{}).ProtoReflect().Descriptor(),
 		call: func(ctx context.Context, header http.Header, args []byte) (any, error) {
-			req, err := decodeRequest[floatv1.GetDocumentRequest, *floatv1.GetDocumentRequest](header, args)
+			in := &floatv1.GetDocumentToolInput{}
+			if err := decodeArgs(args, in); err != nil {
+				return nil, err
+			}
+			if in.FirstPage < 0 || in.MaxPages < 0 {
+				return nil, errors.New("invalid arguments: first_page and max_pages must not be negative")
+			}
+			mreq := connect.NewRequest(&floatv1.GetDocumentRequest{Id: in.Id})
+			forwardHeaders(header, mreq.Header())
+			meta, err := c.GetDocument(ctx, mreq)
 			if err != nil {
 				return nil, err
 			}
-			meta, err := c.GetDocument(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			creq := connect.NewRequest(&floatv1.GetDocumentContentRequest{Id: req.Msg.Id})
+			creq := connect.NewRequest(&floatv1.GetDocumentContentRequest{Id: in.Id})
 			forwardHeaders(header, creq.Header())
 			content, err := c.GetDocumentContent(ctx, creq)
 			if err != nil {
 				return nil, err
 			}
-			return presentDocument(ctx, meta.Msg.GetDocument(), content.Msg.Content)
+			return presentDocument(ctx, meta.Msg.GetDocument(), content.Msg.Content, pageRange{first: max(int(in.FirstPage), 1), max: int(in.MaxPages)})
 		},
 	}
 }
 
-func presentDocument(ctx context.Context, d *floatv1.Document, data []byte) (*mcp.CallToolResult, error) {
+func presentDocument(ctx context.Context, d *floatv1.Document, data []byte, pr pageRange) (*mcp.CallToolResult, error) {
 	info := documentInfo{
 		ID:          d.GetId(),
 		Filename:    d.GetFilename(),
@@ -91,6 +115,9 @@ func presentDocument(ctx context.Context, d *floatv1.Document, data []byte) (*mc
 	if info.LinkedFIDs == nil {
 		info.LinkedFIDs = []string{}
 	}
+	if pr.first > 1 && info.ContentType != "application/pdf" {
+		return nil, fmt.Errorf("invalid arguments: first_page applies to PDFs only; %s is %s", info.ID, info.ContentType)
+	}
 
 	var blocks []mcp.Content
 	switch ct := info.ContentType; {
@@ -103,59 +130,132 @@ func presentDocument(ctx context.Context, d *floatv1.Document, data []byte) (*mc
 			"Read the figures from it; if any are illegible, ask the user rather than guessing.", ct, documents.DefaultModelImageEdge)
 		blocks = append(blocks, &mcp.ImageContent{Data: img, MIMEType: "image/jpeg"})
 	case ct == "application/pdf":
-		text, hasText := pdfText(ctx, data)
-		embed := len(data) <= maxEmbeddedPDFBytes &&
-			base64.StdEncoding.EncodedLen(len(data))+2*len(text)+resultOverhead <= getDocumentMaxResultBytes
-		switch {
-		case hasText:
-			info.HowToRead = "The next block is the PDF's text layer, page by page (\"--- page N ---\" markers); " +
-				"table columns are separated by runs of spaces. Lines starting with \"" + documents.PDFTruncatedMarker + "\" mean the text is incomplete."
-		default:
-			info.HowToRead = "The next block explains why no text could be read from this PDF."
-		}
-		if embed {
-			info.HowToRead += " The block after it is the original PDF, for clients that pass PDFs to the model."
-		} else {
-			info.HowToRead += fmt.Sprintf(" The original PDF (%d KiB) was omitted for size (max %d KiB).", len(data)>>10, maxEmbeddedPDFBytes>>10)
-		}
-		blocks = append(blocks, &mcp.TextContent{Text: text})
-		if embed {
-			blocks = append(blocks, &mcp.EmbeddedResource{Resource: &mcp.ResourceContents{
-				URI:      documentURI(info.ID, info.Filename),
-				MIMEType: "application/pdf",
-				Blob:     data,
-			}})
-		}
+		return presentPDF(ctx, info, data, pr)
 	default:
 		info.HowToRead = fmt.Sprintf("float cannot present %q documents to a model; ask the user for the figures you need.", ct)
 	}
+	return documentResult(info, blocks...)
+}
 
+// presentPDF returns a page range of the PDF's text, plus (on the first
+// range) the original as an embedded resource when it fits.
+func presentPDF(ctx context.Context, info documentInfo, data []byte, pr pageRange) (*mcp.CallToolResult, error) {
+	ectx, cancel := context.WithTimeout(ctx, extractTimeout)
+	defer cancel()
+	pages, extractErr := documents.ExtractPDFText(ectx, data)
+
+	var text string
+	switch {
+	case extractErr != nil:
+		text = fmt.Sprintf("Text could not be extracted from this PDF (%v). It may be password-protected or damaged. "+
+			"Ask the user for the figures you need, or to upload images of the pages instead — do not guess.", extractErr)
+		info.HowToRead = "The next block explains why no text could be read from this PDF."
+	case !hasText(pages):
+		text = noTextLayer
+		info.HowToRead = "The next block explains why no text could be read from this PDF."
+	default:
+		info.PageCount = len(pages)
+		if pr.first > len(pages) {
+			return nil, fmt.Errorf("invalid arguments: first_page %d is past the last page of text (%d)", pr.first, len(pages))
+		}
+		text, info.NextFirstPage = pageText(pages, pr)
+		info.HowToRead = "The next block is the PDF's text layer, page by page (\"--- page N ---\" markers); " +
+			"table columns are separated by runs of spaces. Lines starting with \"" + documents.PDFTruncatedMarker + "\" mean the text is incomplete."
+		if ectx.Err() != nil && ctx.Err() == nil {
+			info.HowToRead += fmt.Sprintf(" Extraction stopped after %v; later pages are missing.", extractTimeout)
+		}
+		if info.NextFirstPage > 0 {
+			info.HowToRead += fmt.Sprintf(" Only part of the document is shown: call get_document again with first_page=%d for the rest.", info.NextFirstPage)
+		}
+	}
+	textBlock := &mcp.TextContent{Text: text}
+
+	if pr.first > 1 {
+		return documentResult(info, textBlock)
+	}
+	if len(data) > maxEmbeddedPDFBytes {
+		info.HowToRead += fmt.Sprintf(" The original PDF (%d KiB) was omitted for size (max %d KiB).", len(data)>>10, maxEmbeddedPDFBytes>>10)
+		return documentResult(info, textBlock)
+	}
+	withPDF := info
+	withPDF.HowToRead += " The block after it is the original PDF, for clients that pass PDFs to the model."
+	res, err := documentResult(withPDF, textBlock, &mcp.EmbeddedResource{Resource: &mcp.ResourceContents{
+		URI:      documentURI(info.ID, info.Filename),
+		MIMEType: "application/pdf",
+		Blob:     data,
+	}})
+	if err != nil {
+		return nil, err
+	}
+	// Measure the encoded result rather than estimate it: JSON escapes
+	// <, > and & in the text six-fold.
+	if _, size, err := toolResult(res); err != nil || size <= getDocumentMaxResultBytes {
+		return res, err
+	}
+	info.HowToRead += " The original PDF was omitted: with it the result would be over the size limit."
+	return documentResult(info, textBlock)
+}
+
+func hasText(pages []documents.PageText) bool {
+	for _, p := range pages {
+		if strings.TrimSpace(p.Text) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// pageText formats the pages from pr.first (1-based, ≤ len(pages)) with
+// "--- page N ---" markers, stopping at pr.max pages or pdfTextBudget bytes
+// on a page boundary; a first page over the budget alone is cut with a note.
+// If pages remain, the text ends with a note naming the next first_page,
+// which is also returned (0 when the last page was shown).
+func pageText(pages []documents.PageText, pr pageRange) (string, int) {
+	var b strings.Builder
+	shown := 0
+	i := pr.first - 1
+	for ; i < len(pages) && (pr.max == 0 || shown < pr.max); i++ {
+		p := pages[i]
+		block := fmt.Sprintf("--- page %d ---\n%s\n", p.Number, p.Text)
+		if b.Len()+len(block) > pdfTextBudget {
+			if shown > 0 {
+				break
+			}
+			cut := fmt.Sprintf("%s page %d is longer than the %d KiB returned per call; the rest of it is not shown]\n", documents.PDFTruncatedMarker, p.Number, pdfTextBudget>>10)
+			head := fmt.Sprintf("--- page %d ---\n", p.Number)
+			body := truncateUTF8(p.Text, pdfTextBudget-len(head)-len(cut)-1)
+			block = head + body + "\n" + cut
+		}
+		b.WriteString(block)
+		shown++
+	}
+	if i >= len(pages) {
+		return b.String(), 0
+	}
+	next := pages[i].Number
+	fmt.Fprintf(&b, "[pages %d–%d not shown; call get_document with first_page=%d]\n", next, pages[len(pages)-1].Number, next)
+	return b.String(), next
+}
+
+// truncateUTF8 cuts s to at most n bytes without splitting a rune.
+func truncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	n = max(n, 0)
+	for n > 0 && n < len(s) && s[n]&0xC0 == 0x80 {
+		n--
+	}
+	return s[:n]
+}
+
+// documentResult is the metadata block followed by blocks.
+func documentResult(info documentInfo, blocks ...mcp.Content) (*mcp.CallToolResult, error) {
 	head, err := json.Marshal(info)
 	if err != nil {
 		return nil, fmt.Errorf("marshal document metadata: %w", err)
 	}
 	return &mcp.CallToolResult{Content: append([]mcp.Content{&mcp.TextContent{Text: string(head)}}, blocks...)}, nil
-}
-
-// pdfText returns the PDF's text with page markers, or an explanation when
-// there is none; ok reports whether any page had text.
-func pdfText(ctx context.Context, data []byte) (text string, ok bool) {
-	pages, err := documents.ExtractPDFText(ctx, data)
-	if err != nil {
-		return fmt.Sprintf("Text could not be extracted from this PDF (%v). It may be password-protected or damaged. "+
-			"Ask the user for the figures you need, or to upload images of the pages instead — do not guess.", err), false
-	}
-	var b strings.Builder
-	for _, p := range pages {
-		if strings.TrimSpace(p.Text) != "" {
-			ok = true
-		}
-		fmt.Fprintf(&b, "--- page %d ---\n%s\n", p.Number, p.Text)
-	}
-	if !ok {
-		return noTextLayer, false
-	}
-	return b.String(), true
 }
 
 // documentURI names a document for an embedded resource. It is an

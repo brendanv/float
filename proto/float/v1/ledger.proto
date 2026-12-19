@@ -986,6 +986,21 @@ message GetDocumentResponse {
   Document document = 1;
 }
 
+// GetDocumentToolInput is the input of the MCP get_document tool only; no
+// RPC takes it. The tool reads a document with GetDocument and
+// GetDocumentContent and returns it in model-ready form: an image, or a PDF's
+// extracted text a range of pages at a time (about 64 KiB of text per call).
+message GetDocumentToolInput {
+  string id = 1; // document ID (from list_documents)
+  // PDFs only: first page of text to return, 1-based; 0 means 1. When a result
+  // stops before the last page, its metadata has next_first_page: call again
+  // with first_page set to it. The original PDF is attached only when this is 1.
+  int32 first_page = 2;
+  // PDFs only: most pages of text to return; 0 means as many as fit the
+  // per-call text budget (about 64 KiB).
+  int32 max_pages = 3;
+}
+
 message GetDocumentContentRequest {
   string id = 1; // document ID
 }

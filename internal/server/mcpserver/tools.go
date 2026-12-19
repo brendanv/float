@@ -247,8 +247,9 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 			name:  "get_document",
 			title: "Read a document",
 			description: "Read an uploaded document (statement, receipt) by id (from list_documents) so you can transcribe its transactions. " +
-				"The first block is its metadata (incl. linked_fids). Images come back as an image; PDFs as extracted text per page " +
-				"(plus the original file when small enough, for clients that pass PDFs to the model). " +
+				"The first block is its metadata (incl. linked_fids). Images come back as an image; PDFs as extracted text per page, about 64 KiB per call " +
+				"(plus the original file on the first call when small enough, for clients that pass PDFs to the model). " +
+				"If the metadata has next_first_page, the text stopped early: call again with first_page set to it until it is absent. " +
 				"Always cross-check totals (e.g. the statement closing balance) and follow the Documents workflows in the server instructions.",
 			readOnly:  true,
 			maxResult: getDocumentMaxResultBytes,
