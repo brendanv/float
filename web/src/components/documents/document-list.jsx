@@ -10,6 +10,7 @@ import {
   linkedCount,
 } from "@/lib/documents.js";
 import { cn, ON_ACCENT } from "@/lib/utils";
+import { countLabel } from "@/format.js";
 
 // Images up to this size get a real thumbnail in lists; larger ones (phone
 // photos are often several MB) and PDFs show a type icon. There is no
@@ -77,7 +78,7 @@ export function DocumentLinkCount({ document: doc, className }) {
   return (
     <span
       className={cn("inline-flex items-center gap-1 text-[12px] text-muted-foreground tabular-nums", className)}
-      title={`Linked to ${n} transaction${n === 1 ? "" : "s"}`}
+      title={`Linked to ${countLabel(n, "transaction")}`}
     >
       <Link2 aria-hidden="true" className="size-3" />
       {n} linked

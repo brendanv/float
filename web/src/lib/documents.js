@@ -1,6 +1,7 @@
 // Pure helpers for documents (statements, receipts, ... stored by floatd; see
 // the Documents section of ledger.proto). Components live in
 // components/documents/, React Query hooks in hooks/use-documents.js.
+import { countLabel } from "../format.js";
 
 // MAX_DOCUMENT_SIZE mirrors documents.MaxSize on the server (25 MiB). Files
 // over it are refused in the browser before any bytes are sent.
@@ -63,11 +64,6 @@ export function linkedCount(doc) {
 // so an infix match on the fixed-length hex ID is exact).
 export function linkedTransactionsQuery(documentId) {
   return [`tag:float-docs=${documentId}`];
-}
-
-// countLabel renders "1 transaction" / "3 transactions".
-export function countLabel(n, one, many = `${one}s`) {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 // attachDocumentOp / detachDocumentOp are BulkEditTransactions operations

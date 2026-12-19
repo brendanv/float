@@ -194,7 +194,8 @@ function BulkActionBar({ selectedFids, transactions, accounts, focusedAccount, o
             open={attachOpen}
             onOpenChange={setAttachOpen}
             fids={fids}
-            onAttached={onActionComplete}
+            // The dialog already refreshed documents and transactions.
+            onAttached={onClearSelection}
           />
           <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
             <DialogTrigger

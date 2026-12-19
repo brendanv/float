@@ -63,14 +63,11 @@ function UploadItem({ item, onOpenDocument }) {
 // Props:
 // - attachFids: transaction FIDs to link every uploaded document to, in the
 //   same write ("upload & attach"). Default none.
-// - onUploaded(documents): called once per batch with the Document of every
-//   file that is now stored (new or already existing), in order; not called
-//   when none succeeded.
 // - onOpenDocument(document): when set, uploaded file names become buttons
 //   that call it (e.g. to open the document's detail).
 // - compact: a smaller drop zone for dialogs.
 // - className: on the outer wrapper.
-export function DocumentUploader({ attachFids = [], onUploaded, onOpenDocument, compact = false, className }) {
+export function DocumentUploader({ attachFids = [], onOpenDocument, compact = false, className }) {
   const queryClient = useQueryClient();
   const inputId = useId();
   const [items, setItems] = useState([]);
@@ -100,7 +97,7 @@ export function DocumentUploader({ attachFids = [], onUploaded, onOpenDocument, 
     // Newest batch first, so the files just picked are on top.
     setItems((prev) => [...batch, ...prev]);
 
-    const stored = [];
+    let stored = false;
     for (const item of batch) {
       if (item.status === "error") continue;
       update(item.key, { status: "uploading" });
@@ -112,15 +109,12 @@ export function DocumentUploader({ attachFids = [], onUploaded, onOpenDocument, 
           attachFids,
         });
         update(item.key, { status: res.alreadyExisted ? "existing" : "done", document: res.document });
-        stored.push(res.document);
+        stored = true;
       } catch (err) {
         update(item.key, { status: "error", error: errorText(err) });
       }
     }
-    if (stored.length > 0) {
-      await invalidateDocumentQueries(queryClient);
-      onUploaded?.(stored);
-    }
+    if (stored) await invalidateDocumentQueries(queryClient);
   }
 
   function onInputChange(e) {

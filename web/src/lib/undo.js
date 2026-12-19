@@ -3,6 +3,8 @@
 // client interceptor in client.js reports them here and UndoToaster offers
 // to undo the latest one.
 
+import { countLabel } from "../format.js";
+
 export const SNAPSHOT_TRAILER = "float-snapshot";
 
 const listeners = new Set();
@@ -19,10 +21,6 @@ export function reportUndoable(change) {
   for (const fn of listeners) fn(change);
 }
 
-function count(n, one, many) {
-  return n === 1 ? one : `${n} ${many}`;
-}
-
 // bulkEditLabel names a BulkEditTransactions change: attaching or detaching a
 // document (the transactions UI sends either alone) reads as such, anything
 // else as "N transactions updated".
@@ -32,7 +30,7 @@ function bulkEditLabel(request) {
   const many = n > 1 ? ` ${n} transactions` : "";
   if (ops.length > 0 && ops.every((c) => c === "attachDocument")) return `Document attached${many && ` to${many}`}`;
   if (ops.length > 0 && ops.every((c) => c === "detachDocument")) return `Document detached${many && ` from${many}`}`;
-  return count(n, "Transaction updated", "transactions updated");
+  return n === 1 ? "Transaction updated" : `${countLabel(n, "transaction")} updated`;
 }
 
 // uploadLabel names an UploadDocument change. Bytes already stored with

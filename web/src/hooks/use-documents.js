@@ -17,13 +17,21 @@ export function useDocuments(params = {}, { enabled = true } = {}) {
   });
 }
 
-// useDocumentLabels returns every label in use, sorted, for filter menus and
-// label suggestions. It lists all documents (metadata only, no bytes).
-export function useDocumentLabels() {
-  const { data } = useQuery({
+// useAllDocuments lists every document (metadata only, no bytes) with one
+// shared ListDocuments, the source for label menus and for resolving
+// attachment IDs.
+export function useAllDocuments({ enabled = true } = {}) {
+  return useQuery({
     queryKey: queryKeys.documents({}),
     queryFn: () => ledgerClient.listDocuments({}),
+    enabled,
   });
+}
+
+// useDocumentLabels returns every label in use, sorted, for filter menus and
+// label suggestions.
+export function useDocumentLabels() {
+  const { data } = useAllDocuments();
   const labels = new Set();
   for (const doc of data?.documents ?? []) for (const l of doc.labels) labels.add(l);
   return [...labels].sort((a, b) => a.localeCompare(b));
@@ -92,16 +100,12 @@ export function useLinkedTransactions(documentId, { enabled = true } = {}) {
 
 // useDocumentsByIds resolves document IDs (e.g. a transaction's
 // documentIds) to their metadata, in the given order: [{ id, document }],
-// with document null for an ID the server doesn't know. It reads the same
-// all-documents ListDocuments as useDocumentLabels (metadata only), so a
-// list of attachments costs one shared request and a deleted document just
-// drops out on the next refresh instead of failing a GetDocument.
+// with document null for an ID the server doesn't know. It reads
+// useAllDocuments, so a list of attachments costs one shared request and a
+// deleted document just drops out on the next refresh instead of failing a
+// GetDocument.
 export function useDocumentsByIds(ids, { enabled = true } = {}) {
-  const query = useQuery({
-    queryKey: queryKeys.documents({}),
-    queryFn: () => ledgerClient.listDocuments({}),
-    enabled: enabled && ids.length > 0,
-  });
+  const query = useAllDocuments({ enabled: enabled && ids.length > 0 });
   const byId = new Map((query.data?.documents ?? []).map((d) => [d.id, d]));
   const items = ids.map((id) => ({ id, document: byId.get(id) ?? null }));
   return { items, isLoading: query.isLoading, error: query.error, loaded: !!query.data };

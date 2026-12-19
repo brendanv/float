@@ -22,7 +22,8 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
 import { isNotFound, useDocument, useDocumentContent, useDocumentLabels } from "@/hooks/use-documents.js";
-import { countLabel, documentName, formatBytes, linkedCount } from "@/lib/documents.js";
+import { documentName, formatBytes, linkedCount } from "@/lib/documents.js";
+import { countLabel } from "@/format.js";
 
 const TYPE_LABEL = {
   "application/pdf": "PDF",

@@ -29,10 +29,10 @@ import { useDocumentsByIds } from "@/hooks/use-documents.js";
 import {
   attachDocumentOp,
   attachmentsLabel,
-  countLabel,
   detachDocumentOp,
   documentName,
 } from "@/lib/documents.js";
+import { countLabel } from "@/format.js";
 import { cn, ROW_ACTION } from "@/lib/utils";
 
 // Transaction attachments: the paperclip on transaction rows, the
