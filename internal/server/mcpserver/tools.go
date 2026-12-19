@@ -30,6 +30,7 @@ type tool struct {
 	readOnly    bool
 	destructive bool // may delete or overwrite existing data
 	idempotent  bool // repeating the call with the same arguments changes nothing more
+	maxResult   int  // result size cap in bytes; 0 means maxResultBytes
 	rpc         rpc
 }
 
@@ -240,6 +241,17 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 				"limit defaults to 50; page with offset (the response has total).",
 			readOnly: true,
 			rpc:      listDocuments(c),
+		},
+		{
+			name:  "get_document",
+			title: "Read a document",
+			description: "Read an uploaded document (statement, receipt) by id (from list_documents) so you can transcribe its transactions. " +
+				"The first block is its metadata (incl. linked_fids). Images come back as an image; PDFs as extracted text per page " +
+				"(plus the original file when small enough, for clients that pass PDFs to the model). " +
+				"Always cross-check totals (e.g. the statement closing balance) and follow the Documents workflows in the server instructions.",
+			readOnly:  true,
+			maxResult: getDocumentMaxResultBytes,
+			rpc:       getDocument(c),
 		},
 		{
 			name:  "update_document",

@@ -1,8 +1,15 @@
 package mcpserver_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -193,7 +200,7 @@ func TestListTools(t *testing.T) {
 		}
 	}
 	want := []string{
-		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "import_structured_transactions", "list_documents", "list_rules",
+		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "get_document", "import_structured_transactions", "list_documents", "list_rules",
 		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_document", "update_rule", "update_transaction",
 	}
 	if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, want) {
@@ -212,6 +219,7 @@ func TestListTools(t *testing.T) {
 		{"update_rule", false, true, true, true},
 		{"delete_rule", false, true, true, true},
 		{"list_documents", true, false, false, true},
+		{"get_document", true, false, false, true},
 		{"update_document", false, false, true, true},
 	} {
 		a := byName[tc.name].Annotations
@@ -633,6 +641,169 @@ func TestDocumentTools(t *testing.T) {
 		if fmt.Sprint(d["linked_fids"]) != "["+want+"]" {
 			t.Errorf("%s linked_fids = %v, want [%s]", d["id"], d["linked_fids"], want)
 		}
+	}
+}
+
+// seedFiles stores documents with the given content the way UploadDocument
+// would (content type sniffed from the bytes).
+type seedFile struct {
+	doc     documents.Document
+	content []byte
+}
+
+func seedFiles(t *testing.T, dir string, files ...seedFile) {
+	t.Helper()
+	var docs []documents.Document
+	for _, f := range files {
+		d, content := f.doc, f.content
+		ct, _, err := documents.Sniff(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(content)
+		d.ContentType, d.Size, d.SHA256 = ct, int64(len(content)), hex.EncodeToString(sum[:])
+		d.UploadedAt = time.Date(2026, 12, 1, 0, 0, len(docs), 0, time.UTC)
+		if err := documents.WriteBlob(dir, d, content); err != nil {
+			t.Fatal(err)
+		}
+		docs = append(docs, d)
+	}
+	if err := documents.Save(dir, docs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// getDocument calls get_document and returns its metadata block and the
+// content blocks after it.
+func getDocument(t *testing.T, s *mcp.ClientSession, id string) (map[string]any, []mcp.Content) {
+	t.Helper()
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_document", Arguments: map[string]any{"id": id}})
+	if err != nil {
+		t.Fatalf("get_document: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("get_document %s: tool error: %s", id, res.Content[0].(*mcp.TextContent).Text)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &meta); err != nil {
+		t.Fatalf("get_document metadata is not JSON: %v", err)
+	}
+	return meta, res.Content[1:]
+}
+
+func TestGetDocument(t *testing.T) {
+	endpoint, dir := startMCP(t, journalWith(2))
+	s := connectMCP(t, endpoint, testPassphrase)
+
+	img := image.NewRGBA(image.Rect(0, 0, 3000, 1000))
+	for x := range 3000 {
+		for y := range 1000 {
+			img.SetRGBA(x, y, color.RGBA{uint8(x), uint8(y), 128, 255})
+		}
+	}
+	var pngBytes bytes.Buffer
+	if err := png.Encode(&pngBytes, img); err != nil {
+		t.Fatal(err)
+	}
+	statement, err := os.ReadFile("../../documents/testdata/statement.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := os.ReadFile("../../documents/testdata/scan.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const receiptID, stmtID, scanID = "aaaa0001", "bbbb0002", "cccc0003"
+	seedFiles(t, dir,
+		seedFile{documents.Document{ID: receiptID, Filename: "receipt.png", Title: "Hardware store"}, pngBytes.Bytes()},
+		seedFile{documents.Document{ID: stmtID, Filename: "Nov statement.pdf"}, statement},
+		seedFile{documents.Document{ID: scanID, Filename: "scan.pdf"}, scan},
+	)
+
+	t.Run("image", func(t *testing.T) {
+		charge := mustCall(t, s, "import_structured_transactions", map[string]any{"transactions": []map[string]any{{
+			"date": "2026-01-22", "description": "Hardware store",
+			"postings": []map[string]any{{"account": "expenses:home", "quantity": "12.00", "commodity": "USD"}, {"account": "assets:checking"}},
+		}}})
+		fid := charge["fids"].([]any)[0].(string)
+		mustCall(t, s, "bulk_edit_transactions", map[string]any{
+			"fids": []string{fid}, "operations": []map[string]any{{"attach_document": map[string]any{"document_id": receiptID}}},
+		})
+
+		meta, blocks := getDocument(t, s, receiptID)
+		if meta["id"] != receiptID || meta["content_type"] != "image/png" || meta["title"] != "Hardware store" ||
+			meta["size"] != float64(pngBytes.Len()) || fmt.Sprint(meta["linked_fids"]) != "["+fid+"]" || meta["how_to_read"] == "" {
+			t.Fatalf("metadata = %v", meta)
+		}
+		if len(blocks) != 1 {
+			t.Fatalf("%d content blocks after metadata, want 1 image", len(blocks))
+		}
+		ic, ok := blocks[0].(*mcp.ImageContent)
+		if !ok || ic.MIMEType != "image/jpeg" {
+			t.Fatalf("block = %#v, want a JPEG ImageContent", blocks[0])
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(ic.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Width != documents.DefaultModelImageEdge || cfg.Height != 523 {
+			t.Fatalf("image is %dx%d, want %dx523", cfg.Width, cfg.Height, documents.DefaultModelImageEdge)
+		}
+	})
+
+	t.Run("statement PDF", func(t *testing.T) {
+		meta, blocks := getDocument(t, s, stmtID)
+		if meta["content_type"] != "application/pdf" || fmt.Sprint(meta["linked_fids"]) != "[]" {
+			t.Fatalf("metadata = %v", meta)
+		}
+		if len(blocks) != 2 {
+			t.Fatalf("%d content blocks after metadata, want text and resource", len(blocks))
+		}
+		text := blocks[0].(*mcp.TextContent).Text
+		if !strings.Contains(text, "--- page 1 ---") {
+			t.Errorf("text has no page marker:\n%s", text)
+		}
+		row := false
+		for line := range strings.SplitSeq(text, "\n") {
+			if strings.Contains(line, "2026-11-03") && strings.Contains(line, "-42.17") {
+				row = true
+			}
+		}
+		if !row {
+			t.Errorf("no line with 2026-11-03 and -42.17:\n%s", text)
+		}
+		res := blocks[1].(*mcp.EmbeddedResource).Resource
+		if res.MIMEType != "application/pdf" || !bytes.Equal(res.Blob, statement) || res.URI != "float://documents/"+stmtID+"/Nov%20statement.pdf" {
+			t.Fatalf("resource = %s %s %d bytes, want the original PDF", res.URI, res.MIMEType, len(res.Blob))
+		}
+	})
+
+	t.Run("scanned PDF", func(t *testing.T) {
+		_, blocks := getDocument(t, s, scanID)
+		if text := blocks[0].(*mcp.TextContent).Text; !strings.Contains(text, "no text layer") || !strings.Contains(text, "do not guess") {
+			t.Fatalf("scan text = %q, want the no-text-layer message", text)
+		}
+	})
+
+	for _, tc := range []struct{ name, id, want string }{
+		{"unknown id", "dddd0004", "not_found"},
+		{"invalid id", "nope", "invalid_argument"},
+		{"missing id", "", "invalid_argument"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, errText := call(t, s, "get_document", map[string]any{"id": tc.id}); !strings.HasPrefix(errText, tc.want) {
+				t.Fatalf("get_document %q error = %q, want %s", tc.id, errText, tc.want)
+			}
+		})
+	}
+}
+
+// TestResultCap checks that ordinary tools keep the generic result cap.
+func TestResultCap(t *testing.T) {
+	endpoint, _ := startMCP(t, journalWith(1500))
+	s := connectMCP(t, endpoint, testPassphrase)
+	if _, errText := call(t, s, "list_transactions", map[string]any{"limit": 1500}); !strings.HasPrefix(errText, "result too large") {
+		t.Fatalf("list_transactions of 1500 = %q, want result too large", errText)
 	}
 }
 

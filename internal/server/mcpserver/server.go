@@ -101,16 +101,45 @@ func (t tool) handle(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallTo
 		slog.DebugContext(ctx, "mcp tool call failed", "tool", t.name, "error", err)
 		return errorResult(err), nil
 	}
-	out, err := marshalResult(res)
+	result, size, err := toolResult(res)
 	if err != nil {
 		return nil, fmt.Errorf("marshal %s result: %w", t.name, err)
 	}
-	if len(out) > maxResultBytes {
-		return errorResult(fmt.Errorf(
-			"result too large (%d KiB, max %d KiB): narrow the query, set a smaller limit, or page with offset",
-			len(out)>>10, maxResultBytes>>10)), nil
+	if limit := t.resultLimit(); size > limit {
+		hint := "narrow the query, set a smaller limit, or page with offset"
+		if t.maxResult > 0 {
+			hint = "ask the user for the figures you need"
+		}
+		return errorResult(fmt.Errorf("result too large (%d KiB, max %d KiB): %s", size>>10, limit>>10, hint)), nil
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(out)}}}, nil
+	return result, nil
+}
+
+// resultLimit is the largest result t may return: maxResult if set, else
+// maxResultBytes.
+func (t tool) resultLimit() int {
+	if t.maxResult > 0 {
+		return t.maxResult
+	}
+	return maxResultBytes
+}
+
+// toolResult turns an rpc result into the tool result and its encoded size.
+// A *mcp.CallToolResult (custom content blocks, e.g. get_document's image)
+// is passed through; anything else becomes one JSON text block.
+func toolResult(res any) (*mcp.CallToolResult, int, error) {
+	if r, ok := res.(*mcp.CallToolResult); ok {
+		out, err := json.Marshal(r)
+		if err != nil {
+			return nil, 0, err
+		}
+		return r, len(out), nil
+	}
+	out, err := marshalResult(res)
+	if err != nil {
+		return nil, 0, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(out)}}}, len(out), nil
 }
 
 func marshalResult(res any) ([]byte, error) {
