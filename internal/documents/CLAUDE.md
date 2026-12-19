@@ -1,6 +1,6 @@
 # internal/documents
 
-Owns the on-disk format for uploaded documents (statements, receipts, any supporting file). Core package: no `gen/`, `internal/server` or connect imports. No PDF text extraction or image processing here.
+Owns the on-disk format for uploaded documents (statements, receipts, any supporting file). Core package: no `gen/`, `internal/server` or connect imports; pure Go (no `os/exec`). Also holds the pure helpers that present a document to an AI model (`text.go`, `preview.go`).
 
 ## Storage
 
@@ -37,3 +37,13 @@ IDs are **space-separated** (an hledger tag value ends at a comma), sorted, dedu
 - `ParseLinks(value)` / `FormatLinks(ids)` — tolerate extra whitespace, drop invalid IDs, sort, dedupe.
 - `Links(meta)` — linked IDs from a transaction's `FloatMeta`.
 - `AddLink(meta, id)` / `RemoveLink(meta, id)` — edit a `FloatMeta` map in place and report whether it changed; `RemoveLink` deletes the key when the list empties. `AddLink` needs a non-nil map. Write the result with `journal.ModifyFloatMeta` (inside txlock).
+
+## Presenting documents to a model
+
+Pure functions on the file bytes; inputs are untrusted, so both bound their work and never panic.
+
+- `ExtractPDFText(data) ([]PageText, error)` (`text.go`) — per-page text (`PageText{Number, Text}`, 1-based). Parsing via `github.com/ledongthuc/pdf`; the text operators are interpreted here (Tm/Td/TD/T*/TJ, `cm`, `q`/`Q`, form XObjects, simple and Type0/CID font widths) and laid out by position: lines top to bottom, runs left to right, one space for a word gap and up to four for wider gaps, so statement table rows stay on one line with columns apart. The library's `GetPlainText`/`GetTextByRow` lose spacing/rows; don't switch to them.
+  - A PDF with no text layer (scan) returns pages with empty `Text` and no error — callers must say so rather than guess.
+  - Caps: `MaxPDFPages` (200; the last page gets a note), `MaxPDFTextBytes` (1 MiB total; the page that crosses it is cut and gets a note, later pages are dropped), `MaxPDFPageContentBytes` (16 MiB decoded content per page, forms included; over it the page gets a note — compression bombs). Notes start with `PDFTruncatedMarker`. A page that fails to parse gets a bracketed note; error only when the file can't be opened or no page could be read. Encrypted PDFs work only with an empty user password; `%PDF-2.x` headers are accepted.
+  - Fixtures in `testdata/` (`statement.pdf`, `scan.pdf`, `truncated.pdf`) are built by `pdf_fixtures_test.go`; `TestPDFFixtures` fails on drift. Regenerate: `go test ./internal/documents -run TestPDFFixtures -update-fixtures`.
+- `ModelImage(data, maxEdge) ([]byte, error)` (`preview.go`) — JPEG/PNG/WebP/GIF (first frame) → JPEG (quality `ModelImageQuality` = 85) with long edge ≤ `maxEdge` (≤0 → `DefaultModelImageEdge` = 1568), never upscaled. Catmull-Rom downscaling (`golang.org/x/image/draw`), transparency composited onto white, JPEG EXIF orientation applied (small built-in parser), metadata not copied. Header dimensions over `MaxModelImagePixels` (50 MP) wrap `ErrImageTooLarge` before decoding; non-images wrap `ErrUnsupportedType`. `testdata/*.webp` come from `golang.org/x/image/testdata`.

@@ -1,0 +1,42 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600] >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Length 346 >>
+stream
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+1 beginbfrange
+<0020> <007E> <0020>
+endbfrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+endstream
+endobj
+4 0 obj
+<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ExampleSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 500 /W [32 [278] 44 46 278 48 57 556] >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /ExampleSans /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 3 0 R >>
+endobj
+6 0 obj
+<< /Length 900 >>
+stream
+BT /F2 14 Tf 72 740 Td (First Example Bank) Tj ET
+BT /F1 10 Tf 72 720 Td (Statement period: 2026-11-01 to 2026-11-30) Tj 0 -14 Td (Account: Checking ****1234) Tj ET
+BT /F1 10 Tf 72 680 Td (Opening balance) Tj 328 0 Td (1,250.00) Tj ET
+BT /F2 10 Tf 1 0 0 1 72 660 Tm (Date) Tj 1 0 0 1 160 660 Tm (Description) Tj 1 0 0 1 400 660 Tm (Amount) Tj

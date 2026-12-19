@@ -1,0 +1,98 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600] >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Length 346 >>
+stream
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+1 beginbfrange
+<0020> <007E> <0020>
+endbfrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+endstream
+endobj
+4 0 obj
+<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ExampleSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 500 /W [32 [278] 44 46 278 48 57 556] >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /ExampleSans /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 3 0 R >>
+endobj
+6 0 obj
+<< /Length 900 >>
+stream
+BT /F2 14 Tf 72 740 Td (First Example Bank) Tj ET
+BT /F1 10 Tf 72 720 Td (Statement period: 2026-11-01 to 2026-11-30) Tj 0 -14 Td (Account: Checking ****1234) Tj ET
+BT /F1 10 Tf 72 680 Td (Opening balance) Tj 328 0 Td (1,250.00) Tj ET
+BT /F2 10 Tf 1 0 0 1 72 660 Tm (Date) Tj 1 0 0 1 160 660 Tm (Description) Tj 1 0 0 1 400 660 Tm (Amount) Tj ET
+0.5 G 72 655 m 540 655 l S
+BT /F1 10 Tf
+1 0 0 1 424 640 Tm (-42.17) Tj
+1 0 0 1 412 626 Tm (2,500.00) Tj
+1 0 0 1 418 612 Tm (-118.36) Tj
+1 0 0 1 424 598 Tm (-89.04) Tj
+1 0 0 1 418 584 Tm (-500.00) Tj
+ET
+BT /F1 10 Tf 72 640 Td (2026-11-03) Tj 0 -14 Td (2026-11-07) Tj 0 -14 Td (2026-11-12) Tj 0 -14 Td (2026-11-20) Tj 0 -14 Td (2026-11-28) Tj ET
+BT /F1 10 Tf 14 TL 160 640 Td [(COFFEE) -600 (ROASTERS)] TJ T* (PAYROLL DEPOSIT) Tj T* [(GR) 30 (OCERY MART)] TJ T* (ELECTRIC UTILITY) Tj T* (TRANSFER TO SAVINGS) Tj ET
+BT /F1 8 Tf 72 72 Td (Page 1 of 2) Tj ET
+
+endstream
+endobj
+7 0 obj
+<< /Length 393 >>
+stream
+q 1 0 0 1 72 700 cm
+BT /F3 10 Tf 0 0 Td [<0043006C006F00730069006E0067> -600 <00620061006C0061006E00630065>] TJ 328 0 Td <0033002C003000300030002E00340033> Tj ET
+BT /F3 10 Tf 0 -20 Td <005100750065007300740069006F006E0073003F002000430061006C006C00200031002D003800300030002D003500350035002D0030003100300030002E> Tj ET
+Q
+BT /F3 8 Tf 72 72 Td <0050006100670065002000320020006F006600200032> Tj ET
+
+endstream
+endobj
+8 0 obj
+<< /Type /Pages /Kids [9 0 R 10 0 R] /Count 2 >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 5 0 R >> >> /Contents 6 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+11 0 obj
+<< /Type /Catalog /Pages 8 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000528 00000 n 
+0000000630 00000 n 
+0000001027 00000 n 
+0000001222 00000 n 
+0000001358 00000 n 
+0000002309 00000 n 
+0000002753 00000 n 
+0000002817 00000 n 
+0000002963 00000 n 
+0000003110 00000 n 
+trailer
+<< /Size 12 /Root 11 0 R >>
+startxref
+3160
+%%EOF
