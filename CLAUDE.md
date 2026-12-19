@@ -79,6 +79,8 @@ data/
 ├── rules/                # hledger CSV rules files per bank profile
 ├── rules.json            # float categorization rules (post-import / bulk apply)
 ├── templates.json        # saved transaction templates for quick entry (auto-created)
+├── documents.json        # metadata for uploaded documents (statements, receipts, ...)
+├── documents/            # document file bytes, <id>.<ext> (committed by gitsnap)
 ├── 2026/01.journal       # transactions grouped by month
 └── config.toml           # server, bank profiles, Stripe, Alpha Vantage, AI, transfers account, timezone
 ```
@@ -93,6 +95,7 @@ ConnectRPC powers all clients. Protobufs live in `proto/float/v1/` and generated
 - Mutations: add/update/delete transactions, status/date changes, bulk edit/delete, account declarations, account rename, close/reopen accounts (`float-closed` account tag), prices, Alpha Vantage price backfill, snapshots (forward restore or hard reset), and undo: undoable mutations return their snapshot in the `Float-Snapshot` trailer and `UndoSnapshot` reverts it while it is still the newest snapshot (see `internal/server/ledger/CLAUDE.md`).
 - Imports/rules: bank profile CRUD, CSV preview/import with import batches and original file storage, structured (JSON) transaction import for scripts/agents (`ImportStructuredTransactions`), categorization rule CRUD, preview/apply rules.
 - Templates: saved transaction shapes (CRUD) stored in `templates.json` for quick recurring-transaction entry.
+- Documents: upload (PDF/JPEG/PNG/WebP/GIF, 25 MiB, deduped by sha256, optional attach to transactions in the same write), list/filter, get metadata or bytes, update metadata, delete (unlink optional). Files live in `documents/` with metadata in `documents.json` (`internal/documents`); links live on the transaction as the hidden `float-docs` tag.
 - Integrations/settings/debug: Stripe Financial Connections, daily Stripe auto-import toggles, AI helper RPCs via OpenRouter, Alpha Vantage API key, timezone, raw hledger query, server log stream.
 
 ### MCP Endpoint (`internal/server/mcpserver/`)
@@ -111,7 +114,7 @@ A single shared passphrase (no per-user accounts) supplied via the `FLOAT_AUTH_P
 
 ### Scripted / Agent Writes
 
-Agents should normally connect through the MCP endpoint (`/mcp`) rather than raw RPCs. Automated clients that turn an export into transactions should use `ImportStructuredTransactions` (`import_structured_transactions` over MCP), not repeated `AddTransaction` calls: it validates the whole batch through hledger (errors name the offending index), supports `dry_run`, skips transactions already on disk by fingerprint (so re-sending is safe), optionally applies categorization rules, writes everything under one `txlock` call as a single import batch (undo with `GetImportedTransactions` + `BulkDeleteTransactions`), and leaves transactions Unmarked so they show up for review. `source` labels the batch (default `"api"`). `AddTransaction` defaults to `Cleared` for the web UI's manual entry; automated callers should send `status: ""`.
+Agents should normally connect through the MCP endpoint (`/mcp`) rather than raw RPCs. Automated clients that turn an export into transactions should use `ImportStructuredTransactions` (`import_structured_transactions` over MCP), not repeated `AddTransaction` calls: it validates the whole batch through hledger (errors name the offending index), supports `dry_run`, skips transactions already on disk by fingerprint (so re-sending is safe), optionally applies categorization rules, writes everything under one `txlock` call as a single import batch (undo with `GetImportedTransactions` + `BulkDeleteTransactions`), and leaves transactions Unmarked so they show up for review. `source` labels the batch (default `"api"`). `document_id` links every written transaction to a document the user already uploaded (find it with `ListDocuments`, e.g. `link_filter` UNLINKED); agents can't upload files themselves. `AddTransaction` defaults to `Cleared` for the web UI's manual entry; automated callers should send `status: ""`.
 
 ### Web UI
 

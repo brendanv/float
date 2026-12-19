@@ -194,6 +194,24 @@ const (
 	// LedgerServiceDeleteTemplateProcedure is the fully-qualified name of the LedgerService's
 	// DeleteTemplate RPC.
 	LedgerServiceDeleteTemplateProcedure = "/float.v1.LedgerService/DeleteTemplate"
+	// LedgerServiceUploadDocumentProcedure is the fully-qualified name of the LedgerService's
+	// UploadDocument RPC.
+	LedgerServiceUploadDocumentProcedure = "/float.v1.LedgerService/UploadDocument"
+	// LedgerServiceListDocumentsProcedure is the fully-qualified name of the LedgerService's
+	// ListDocuments RPC.
+	LedgerServiceListDocumentsProcedure = "/float.v1.LedgerService/ListDocuments"
+	// LedgerServiceGetDocumentProcedure is the fully-qualified name of the LedgerService's GetDocument
+	// RPC.
+	LedgerServiceGetDocumentProcedure = "/float.v1.LedgerService/GetDocument"
+	// LedgerServiceGetDocumentContentProcedure is the fully-qualified name of the LedgerService's
+	// GetDocumentContent RPC.
+	LedgerServiceGetDocumentContentProcedure = "/float.v1.LedgerService/GetDocumentContent"
+	// LedgerServiceUpdateDocumentProcedure is the fully-qualified name of the LedgerService's
+	// UpdateDocument RPC.
+	LedgerServiceUpdateDocumentProcedure = "/float.v1.LedgerService/UpdateDocument"
+	// LedgerServiceDeleteDocumentProcedure is the fully-qualified name of the LedgerService's
+	// DeleteDocument RPC.
+	LedgerServiceDeleteDocumentProcedure = "/float.v1.LedgerService/DeleteDocument"
 	// LedgerServiceGetStripeConfigProcedure is the fully-qualified name of the LedgerService's
 	// GetStripeConfig RPC.
 	LedgerServiceGetStripeConfigProcedure = "/float.v1.LedgerService/GetStripeConfig"
@@ -348,6 +366,20 @@ type LedgerServiceClient interface {
 	AddTemplate(context.Context, *connect.Request[v1.AddTemplateRequest]) (*connect.Response[v1.TransactionTemplate], error)
 	UpdateTemplate(context.Context, *connect.Request[v1.UpdateTemplateRequest]) (*connect.Response[v1.TransactionTemplate], error)
 	DeleteTemplate(context.Context, *connect.Request[v1.DeleteTemplateRequest]) (*connect.Response[v1.DeleteTemplateResponse], error)
+	// Documents
+	// Stores a statement, receipt or other supporting file; identical bytes
+	// return the existing document. Can link transactions in the same write.
+	UploadDocument(context.Context, *connect.Request[v1.UploadDocumentRequest]) (*connect.Response[v1.UploadDocumentResponse], error)
+	// Lists document metadata (not content), newest first.
+	ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error)
+	// Returns one document's metadata, including its linked transactions.
+	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error)
+	// Returns a document's raw bytes.
+	GetDocumentContent(context.Context, *connect.Request[v1.GetDocumentContentRequest]) (*connect.Response[v1.GetDocumentContentResponse], error)
+	// Edits a document's title, date, notes and labels.
+	UpdateDocument(context.Context, *connect.Request[v1.UpdateDocumentRequest]) (*connect.Response[v1.UpdateDocumentResponse], error)
+	// Deletes a document; refused while linked unless unlink is set.
+	DeleteDocument(context.Context, *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error)
 	// Stripe Financial Connections
 	GetStripeConfig(context.Context, *connect.Request[v1.GetStripeConfigRequest]) (*connect.Response[v1.GetStripeConfigResponse], error)
 	CreateStripeLinkSession(context.Context, *connect.Request[v1.CreateStripeLinkSessionRequest]) (*connect.Response[v1.CreateStripeLinkSessionResponse], error)
@@ -728,6 +760,42 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ledgerServiceMethods.ByName("DeleteTemplate")),
 			connect.WithClientOptions(opts...),
 		),
+		uploadDocument: connect.NewClient[v1.UploadDocumentRequest, v1.UploadDocumentResponse](
+			httpClient,
+			baseURL+LedgerServiceUploadDocumentProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("UploadDocument")),
+			connect.WithClientOptions(opts...),
+		),
+		listDocuments: connect.NewClient[v1.ListDocumentsRequest, v1.ListDocumentsResponse](
+			httpClient,
+			baseURL+LedgerServiceListDocumentsProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("ListDocuments")),
+			connect.WithClientOptions(opts...),
+		),
+		getDocument: connect.NewClient[v1.GetDocumentRequest, v1.GetDocumentResponse](
+			httpClient,
+			baseURL+LedgerServiceGetDocumentProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("GetDocument")),
+			connect.WithClientOptions(opts...),
+		),
+		getDocumentContent: connect.NewClient[v1.GetDocumentContentRequest, v1.GetDocumentContentResponse](
+			httpClient,
+			baseURL+LedgerServiceGetDocumentContentProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("GetDocumentContent")),
+			connect.WithClientOptions(opts...),
+		),
+		updateDocument: connect.NewClient[v1.UpdateDocumentRequest, v1.UpdateDocumentResponse](
+			httpClient,
+			baseURL+LedgerServiceUpdateDocumentProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("UpdateDocument")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteDocument: connect.NewClient[v1.DeleteDocumentRequest, v1.DeleteDocumentResponse](
+			httpClient,
+			baseURL+LedgerServiceDeleteDocumentProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("DeleteDocument")),
+			connect.WithClientOptions(opts...),
+		),
 		getStripeConfig: connect.NewClient[v1.GetStripeConfigRequest, v1.GetStripeConfigResponse](
 			httpClient,
 			baseURL+LedgerServiceGetStripeConfigProcedure,
@@ -974,6 +1042,12 @@ type ledgerServiceClient struct {
 	addTemplate                  *connect.Client[v1.AddTemplateRequest, v1.TransactionTemplate]
 	updateTemplate               *connect.Client[v1.UpdateTemplateRequest, v1.TransactionTemplate]
 	deleteTemplate               *connect.Client[v1.DeleteTemplateRequest, v1.DeleteTemplateResponse]
+	uploadDocument               *connect.Client[v1.UploadDocumentRequest, v1.UploadDocumentResponse]
+	listDocuments                *connect.Client[v1.ListDocumentsRequest, v1.ListDocumentsResponse]
+	getDocument                  *connect.Client[v1.GetDocumentRequest, v1.GetDocumentResponse]
+	getDocumentContent           *connect.Client[v1.GetDocumentContentRequest, v1.GetDocumentContentResponse]
+	updateDocument               *connect.Client[v1.UpdateDocumentRequest, v1.UpdateDocumentResponse]
+	deleteDocument               *connect.Client[v1.DeleteDocumentRequest, v1.DeleteDocumentResponse]
 	getStripeConfig              *connect.Client[v1.GetStripeConfigRequest, v1.GetStripeConfigResponse]
 	createStripeLinkSession      *connect.Client[v1.CreateStripeLinkSessionRequest, v1.CreateStripeLinkSessionResponse]
 	completeStripeLinking        *connect.Client[v1.CompleteStripeLinkingRequest, v1.CompleteStripeLinkingResponse]
@@ -1282,6 +1356,36 @@ func (c *ledgerServiceClient) DeleteTemplate(ctx context.Context, req *connect.R
 	return c.deleteTemplate.CallUnary(ctx, req)
 }
 
+// UploadDocument calls float.v1.LedgerService.UploadDocument.
+func (c *ledgerServiceClient) UploadDocument(ctx context.Context, req *connect.Request[v1.UploadDocumentRequest]) (*connect.Response[v1.UploadDocumentResponse], error) {
+	return c.uploadDocument.CallUnary(ctx, req)
+}
+
+// ListDocuments calls float.v1.LedgerService.ListDocuments.
+func (c *ledgerServiceClient) ListDocuments(ctx context.Context, req *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error) {
+	return c.listDocuments.CallUnary(ctx, req)
+}
+
+// GetDocument calls float.v1.LedgerService.GetDocument.
+func (c *ledgerServiceClient) GetDocument(ctx context.Context, req *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error) {
+	return c.getDocument.CallUnary(ctx, req)
+}
+
+// GetDocumentContent calls float.v1.LedgerService.GetDocumentContent.
+func (c *ledgerServiceClient) GetDocumentContent(ctx context.Context, req *connect.Request[v1.GetDocumentContentRequest]) (*connect.Response[v1.GetDocumentContentResponse], error) {
+	return c.getDocumentContent.CallUnary(ctx, req)
+}
+
+// UpdateDocument calls float.v1.LedgerService.UpdateDocument.
+func (c *ledgerServiceClient) UpdateDocument(ctx context.Context, req *connect.Request[v1.UpdateDocumentRequest]) (*connect.Response[v1.UpdateDocumentResponse], error) {
+	return c.updateDocument.CallUnary(ctx, req)
+}
+
+// DeleteDocument calls float.v1.LedgerService.DeleteDocument.
+func (c *ledgerServiceClient) DeleteDocument(ctx context.Context, req *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error) {
+	return c.deleteDocument.CallUnary(ctx, req)
+}
+
 // GetStripeConfig calls float.v1.LedgerService.GetStripeConfig.
 func (c *ledgerServiceClient) GetStripeConfig(ctx context.Context, req *connect.Request[v1.GetStripeConfigRequest]) (*connect.Response[v1.GetStripeConfigResponse], error) {
 	return c.getStripeConfig.CallUnary(ctx, req)
@@ -1497,6 +1601,20 @@ type LedgerServiceHandler interface {
 	AddTemplate(context.Context, *connect.Request[v1.AddTemplateRequest]) (*connect.Response[v1.TransactionTemplate], error)
 	UpdateTemplate(context.Context, *connect.Request[v1.UpdateTemplateRequest]) (*connect.Response[v1.TransactionTemplate], error)
 	DeleteTemplate(context.Context, *connect.Request[v1.DeleteTemplateRequest]) (*connect.Response[v1.DeleteTemplateResponse], error)
+	// Documents
+	// Stores a statement, receipt or other supporting file; identical bytes
+	// return the existing document. Can link transactions in the same write.
+	UploadDocument(context.Context, *connect.Request[v1.UploadDocumentRequest]) (*connect.Response[v1.UploadDocumentResponse], error)
+	// Lists document metadata (not content), newest first.
+	ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error)
+	// Returns one document's metadata, including its linked transactions.
+	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error)
+	// Returns a document's raw bytes.
+	GetDocumentContent(context.Context, *connect.Request[v1.GetDocumentContentRequest]) (*connect.Response[v1.GetDocumentContentResponse], error)
+	// Edits a document's title, date, notes and labels.
+	UpdateDocument(context.Context, *connect.Request[v1.UpdateDocumentRequest]) (*connect.Response[v1.UpdateDocumentResponse], error)
+	// Deletes a document; refused while linked unless unlink is set.
+	DeleteDocument(context.Context, *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error)
 	// Stripe Financial Connections
 	GetStripeConfig(context.Context, *connect.Request[v1.GetStripeConfigRequest]) (*connect.Response[v1.GetStripeConfigResponse], error)
 	CreateStripeLinkSession(context.Context, *connect.Request[v1.CreateStripeLinkSessionRequest]) (*connect.Response[v1.CreateStripeLinkSessionResponse], error)
@@ -1873,6 +1991,42 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(ledgerServiceMethods.ByName("DeleteTemplate")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ledgerServiceUploadDocumentHandler := connect.NewUnaryHandler(
+		LedgerServiceUploadDocumentProcedure,
+		svc.UploadDocument,
+		connect.WithSchema(ledgerServiceMethods.ByName("UploadDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceListDocumentsHandler := connect.NewUnaryHandler(
+		LedgerServiceListDocumentsProcedure,
+		svc.ListDocuments,
+		connect.WithSchema(ledgerServiceMethods.ByName("ListDocuments")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceGetDocumentHandler := connect.NewUnaryHandler(
+		LedgerServiceGetDocumentProcedure,
+		svc.GetDocument,
+		connect.WithSchema(ledgerServiceMethods.ByName("GetDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceGetDocumentContentHandler := connect.NewUnaryHandler(
+		LedgerServiceGetDocumentContentProcedure,
+		svc.GetDocumentContent,
+		connect.WithSchema(ledgerServiceMethods.ByName("GetDocumentContent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceUpdateDocumentHandler := connect.NewUnaryHandler(
+		LedgerServiceUpdateDocumentProcedure,
+		svc.UpdateDocument,
+		connect.WithSchema(ledgerServiceMethods.ByName("UpdateDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceDeleteDocumentHandler := connect.NewUnaryHandler(
+		LedgerServiceDeleteDocumentProcedure,
+		svc.DeleteDocument,
+		connect.WithSchema(ledgerServiceMethods.ByName("DeleteDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ledgerServiceGetStripeConfigHandler := connect.NewUnaryHandler(
 		LedgerServiceGetStripeConfigProcedure,
 		svc.GetStripeConfig,
@@ -2171,6 +2325,18 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceUpdateTemplateHandler.ServeHTTP(w, r)
 		case LedgerServiceDeleteTemplateProcedure:
 			ledgerServiceDeleteTemplateHandler.ServeHTTP(w, r)
+		case LedgerServiceUploadDocumentProcedure:
+			ledgerServiceUploadDocumentHandler.ServeHTTP(w, r)
+		case LedgerServiceListDocumentsProcedure:
+			ledgerServiceListDocumentsHandler.ServeHTTP(w, r)
+		case LedgerServiceGetDocumentProcedure:
+			ledgerServiceGetDocumentHandler.ServeHTTP(w, r)
+		case LedgerServiceGetDocumentContentProcedure:
+			ledgerServiceGetDocumentContentHandler.ServeHTTP(w, r)
+		case LedgerServiceUpdateDocumentProcedure:
+			ledgerServiceUpdateDocumentHandler.ServeHTTP(w, r)
+		case LedgerServiceDeleteDocumentProcedure:
+			ledgerServiceDeleteDocumentHandler.ServeHTTP(w, r)
 		case LedgerServiceGetStripeConfigProcedure:
 			ledgerServiceGetStripeConfigHandler.ServeHTTP(w, r)
 		case LedgerServiceCreateStripeLinkSessionProcedure:
@@ -2460,6 +2626,30 @@ func (UnimplementedLedgerServiceHandler) UpdateTemplate(context.Context, *connec
 
 func (UnimplementedLedgerServiceHandler) DeleteTemplate(context.Context, *connect.Request[v1.DeleteTemplateRequest]) (*connect.Response[v1.DeleteTemplateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.DeleteTemplate is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) UploadDocument(context.Context, *connect.Request[v1.UploadDocumentRequest]) (*connect.Response[v1.UploadDocumentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.UploadDocument is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.ListDocuments is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetDocument is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) GetDocumentContent(context.Context, *connect.Request[v1.GetDocumentContentRequest]) (*connect.Response[v1.GetDocumentContentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetDocumentContent is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) UpdateDocument(context.Context, *connect.Request[v1.UpdateDocumentRequest]) (*connect.Response[v1.UpdateDocumentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.UpdateDocument is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) DeleteDocument(context.Context, *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.DeleteDocument is not implemented"))
 }
 
 func (UnimplementedLedgerServiceHandler) GetStripeConfig(context.Context, *connect.Request[v1.GetStripeConfigRequest]) (*connect.Response[v1.GetStripeConfigResponse], error) {

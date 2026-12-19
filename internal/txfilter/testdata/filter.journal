@@ -24,3 +24,9 @@ account income:salary
 2026/02/05 (ee005500) PAYROLL DIRECT DEPOSIT
     assets:checking     $3500.00
     income:salary
+
+2026/02/10 (ff006600) Hardware Store
+    ; linked to two documents via the hidden space-separated float-docs tag
+    ; float-docs:aaaa1111 bbbb2222
+    expenses:shopping   $30.00
+    assets:checking

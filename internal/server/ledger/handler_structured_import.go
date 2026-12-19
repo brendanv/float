@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
 	"github.com/brendanv/float/internal/rules"
@@ -40,6 +41,14 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 	source, err := normalizeImportSource(msg.Source)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	// Validate document_id up front, dry runs included, so an agent's
+	// preview catches a bad ID before it imports. Re-checked under the lock.
+	docID := msg.DocumentId
+	if docID != "" {
+		if err := requireDocument(h.dataDir, docID); err != nil {
+			return nil, documentErr(ctx, err, "check document failed", "document_id", docID)
+		}
 	}
 
 	var rulesList []rules.Rule
@@ -82,6 +91,19 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 			MatchedRuleId: matchedRules[i],
 		}
 	}
+	// markCandidate records whether candidate i duplicates an existing
+	// transaction and, when it is (or would be) written, shows the document
+	// link it gets. A skipped duplicate is not written, so it is not linked.
+	markCandidate := func(i int, dup bool) (write bool) {
+		candidates[i].IsDuplicate = dup
+		write = !dup || msg.IncludeDuplicates
+		if write && docID != "" {
+			candidates[i].Transaction.DocumentIds = []string{docID}
+		} else {
+			candidates[i].Transaction.DocumentIds = nil
+		}
+		return write
+	}
 
 	if msg.DryRun {
 		existing, err := cachedTransactions(ctx, h.cache, h.hl, nil)
@@ -90,7 +112,7 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 		}
 		fpSet := fingerprintSet(existing)
 		for i := range candidates {
-			candidates[i].IsDuplicate = fpSet[fingerprints[i]]
+			markCandidate(i, fpSet[fingerprints[i]])
 		}
 		return connect.NewResponse(&floatv1.ImportStructuredTransactionsResponse{Candidates: candidates}), nil
 	}
@@ -99,23 +121,31 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 	var importedFIDs []string
 	var skipped int32
 	err = h.lock.Do(ctx, fmt.Sprintf("import %d structured transactions (batch %s)", len(inputs), batchID), func() error {
+		if docID != "" {
+			if err := requireDocument(h.dataDir, docID); err != nil {
+				return err
+			}
+		}
 		// Fingerprint against the on-disk journal inside the lock rather than
 		// the cache, which can be stale after external edits (see ImportTransactions).
+		// TxnFingerprint ignores hidden meta, so a re-send with document_id
+		// still dedupes against the earlier import.
 		onDisk, fpErr := h.hl.Transactions(ctx)
 		if fpErr != nil {
 			return fmt.Errorf("re-read transactions for dedup: %w", fpErr)
 		}
 		fpSet := fingerprintSet(onDisk)
 		for i, in := range inputs {
-			dup := fpSet[fingerprints[i]]
-			candidates[i].IsDuplicate = dup
-			if dup && !msg.IncludeDuplicates {
+			if !markCandidate(i, fpSet[fingerprints[i]]) {
 				skipped++
 				continue
 			}
 			in.FloatMeta = map[string]string{
 				"float-import":      batchID,
 				importSourceMetaKey: source,
+			}
+			if docID != "" {
+				in.FloatMeta[documents.LinkMetaKey] = docID
 			}
 			fid, writeErr := journal.AppendTransaction(ctx, h.hl, h.dataDir, in)
 			if writeErr != nil {
@@ -129,7 +159,7 @@ func (h *Handler) ImportStructuredTransactions(ctx context.Context, req *connect
 		return nil
 	})
 	if err != nil {
-		return nil, rpcErr(ctx, err, "import structured transactions failed")
+		return nil, documentErr(ctx, err, "import structured transactions failed")
 	}
 
 	resp := &floatv1.ImportStructuredTransactionsResponse{
