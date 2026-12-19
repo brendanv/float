@@ -22,6 +22,10 @@ type importSummary struct {
 	// written transactions carry the link (0 on dry runs).
 	DocumentID  string `json:"document_id,omitempty"`
 	LinkedCount int    `json:"linked_count,omitempty"`
+	// UncheckedAssertions lists the duplicates (input indices) that carried
+	// a balance_assertion: they were skipped, so the assertion was never
+	// written or checked even though the import succeeded.
+	UncheckedAssertions []int `json:"unchecked_assertions,omitempty"`
 }
 
 type ruleEffect struct {
@@ -70,6 +74,9 @@ func summarizeImport(req *floatv1.ImportStructuredTransactionsRequest, resp *flo
 	for i, cand := range resp.Candidates {
 		if cand.IsDuplicate {
 			s.Duplicates = append(s.Duplicates, i)
+			if !req.IncludeDuplicates && i < len(req.Transactions) && hasBalanceAssertion(req.Transactions[i]) {
+				s.UncheckedAssertions = append(s.UncheckedAssertions, i)
+			}
 		}
 		if !req.DryRun && (!cand.IsDuplicate || req.IncludeDuplicates) {
 			written = append(written, i)
@@ -85,6 +92,10 @@ func summarizeImport(req *floatv1.ImportStructuredTransactionsRequest, resp *flo
 		}
 	}
 	return s
+}
+
+func hasBalanceAssertion(t *floatv1.StructuredTransaction) bool {
+	return slices.ContainsFunc(t.GetPostings(), func(p *floatv1.PostingInput) bool { return p.GetBalanceAssertion() != nil })
 }
 
 func ruleEffectOf(i int, cand *floatv1.ImportCandidate, in *floatv1.StructuredTransaction) ruleEffect {

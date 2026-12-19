@@ -156,6 +156,7 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 				"New transactions are Unmarked so the user can review them. Use this for any new transactions, even one. " +
 				"Set document_id (from list_documents) to link every written transaction to the uploaded statement or receipt they were read from. " +
 				"The result is a compact summary, not the transactions: counts, import_batch_id, fids (one per input, in order; \"\" for skipped duplicates), duplicates (input indices), rule_matches (what a rule changed, by input index) " +
+				"unchecked_assertions (duplicates carrying a balance_assertion, which was therefore not checked), " +
 				"and, with document_id, document_id and linked_count (transactions written with the link). " +
 				"To see what was written, list_transactions with query [\"tag:float-import=<import_batch_id>\"].",
 			idempotent: true,
@@ -259,8 +260,9 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 			description: "Set a document's title, date, notes or labels by id, after reading it: e.g. add_labels [\"statement\"], title \"Chase Sapphire 2026-11\", date = the statement end date (or the receipt date). " +
 				"Omitted fields stay unchanged; \"\" clears title, date or notes. Never changes the file or its transaction links: " +
 				"link with import_structured_transactions document_id or bulk_edit_transactions attach_document.",
-			idempotent: true,
-			rpc:        unary(c.UpdateDocument),
+			destructive: true, // overwrites or clears the user's title, date and notes
+			idempotent:  true,
+			rpc:         unary(c.UpdateDocument),
 		},
 	}
 }

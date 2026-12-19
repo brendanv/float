@@ -220,7 +220,7 @@ func TestListTools(t *testing.T) {
 		{"delete_rule", false, true, true, true},
 		{"list_documents", true, false, false, true},
 		{"get_document", true, false, false, true},
-		{"update_document", false, false, true, true},
+		{"update_document", false, true, true, true},
 	} {
 		a := byName[tc.name].Annotations
 		if a.ReadOnlyHint != tc.readOnly {
@@ -605,7 +605,22 @@ func TestDocumentTools(t *testing.T) {
 	if res["document_id"] != stmt || res["linked_count"] != float64(1) {
 		t.Fatalf("import summary = %v, want document_id %s and linked_count 1", res, stmt)
 	}
+	if res["unchecked_assertions"] != nil {
+		t.Fatalf("import summary = %v, want no unchecked_assertions", res)
+	}
 	fid := res["fids"].([]any)[0].(string)
+
+	// Re-sending the statement skips the asserting transaction as a
+	// duplicate, so even a wrong closing balance "succeeds": the summary
+	// must say the assertion was not checked.
+	resent := mustCall(t, s, "import_structured_transactions", statementImport("-999.00"))
+	if fmt.Sprint(resent["duplicates"]) != "[0]" || fmt.Sprint(resent["unchecked_assertions"]) != "[0]" {
+		t.Fatalf("re-import summary = %v, want duplicates and unchecked_assertions [0]", resent)
+	}
+	if strings.Contains(readJournals(t, dir), "-999.00") {
+		t.Fatal("skipped duplicate's assertion was written")
+	}
+
 	linked := mustCall(t, s, "list_transactions", map[string]any{"query": []string{"tag:float-docs=" + stmt}})
 	if txns := linked["transactions"].([]any); len(txns) != 1 || txns[0].(map[string]any)["fid"] != fid {
 		t.Fatalf("tag:float-docs=%s = %v, want only %s", stmt, linked, fid)
