@@ -245,3 +245,50 @@ func TestPresentDocumentBadImage(t *testing.T) {
 		t.Fatalf("err = %v, want an image preparation error", err)
 	}
 }
+
+// An import's original CSV comes back as text, cut at csvTextBudget with a
+// note, and carries its import batch in the metadata.
+func TestPresentDocumentCSV(t *testing.T) {
+	small := []byte("date,description,amount\n2026-01-15,COFFEE,-4.50\n")
+	big := bytes.Repeat([]byte("2026-01-15,COFFEE SHOP DOWNTOWN,-4.50\n"), csvTextBudget/20)
+	tests := []struct {
+		name      string
+		data      []byte
+		truncated bool
+	}{
+		{"small", small, false},
+		{"over budget", big, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := &floatv1.Document{Id: "abcd0009", Filename: "bank-2026-01-15-a1b2c3d4.csv", ContentType: documents.ContentTypeCSV,
+				Size: int64(len(tt.data)), ImportBatchId: "bank/2026-01-15-a1b2c3d4"}
+			res, err := presentDocument(t.Context(), d, tt.data, pageRange{first: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Content) != 2 {
+				t.Fatalf("got %d blocks, want 2", len(res.Content))
+			}
+			meta, text, _ := decodeResult(t, res)
+			if meta.ImportBatchID != "bank/2026-01-15-a1b2c3d4" || meta.HowToRead == "" {
+				t.Errorf("metadata = %+v", meta)
+			}
+			if !tt.truncated {
+				if text != string(tt.data) {
+					t.Errorf("text = %q, want the file", text)
+				}
+				return
+			}
+			if !strings.HasPrefix(text, string(tt.data[:1000])) || !strings.Contains(text, "[truncated: showing the first") {
+				t.Errorf("truncated text tail = %q", text[max(len(text)-200, 0):])
+			}
+			if len(text) > csvTextBudget+200 {
+				t.Errorf("text is %d bytes, want about %d", len(text), csvTextBudget)
+			}
+		})
+	}
+	if _, err := presentDocument(t.Context(), &floatv1.Document{Id: "abcd0009", ContentType: documents.ContentTypeCSV}, small, pageRange{first: 2}); err == nil {
+		t.Error("first_page on a CSV: want error")
+	}
+}

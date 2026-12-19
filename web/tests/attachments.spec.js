@@ -6,6 +6,7 @@ import {
   mockAccountRegisterRows,
   mockDocumentContent,
   mockLedgerApi,
+  MOCK_IMPORT_CSV_FIDS,
   MOCK_RECEIPT_ID,
   MOCK_STATEMENT_FIDS,
   MOCK_STATEMENT_ID,
@@ -62,7 +63,13 @@ test.describe("desktop", () => {
       await expect(clip(row(page, fid))).toHaveAccessibleName("1 document attached");
       await expect(clip(row(page, fid))).toBeVisible();
     }
-    await expect(page.locator("tbody [data-slot=attachment-indicator]")).toHaveCount(MOCK_STATEMENT_FIDS.length);
+    // The statement's transactions, and the imported ones linked to their CSV.
+    for (const fid of MOCK_IMPORT_CSV_FIDS) {
+      await expect(clip(row(page, fid))).toHaveAccessibleName("1 document attached");
+    }
+    await expect(page.locator("tbody [data-slot=attachment-indicator]")).toHaveCount(
+      MOCK_STATEMENT_FIDS.length + MOCK_IMPORT_CSV_FIDS.length,
+    );
     await expect(clip(row(page, COSTCO))).toHaveCount(0);
   });
 
@@ -113,8 +120,8 @@ test.describe("desktop", () => {
 
     const dialog = page.getByRole("dialog", { name: "Attach a document" });
     const picker = dialog.locator("[data-slot=document-picker]");
-    // Already attached documents aren't offered.
-    await expect(picker.locator("[data-slot=document-row]")).toHaveCount(1);
+    // Already attached documents aren't offered (the receipt and the CSV are).
+    await expect(picker.locator("[data-slot=document-row]")).toHaveCount(2);
     await picker.locator("[data-slot=document-row]").filter({ hasText: RECEIPT }).click();
 
     await expect(dialog).toBeHidden();
@@ -311,7 +318,8 @@ test.describe("account register", () => {
     await page.goto("/#/transactions?account=liabilities:creditcard");
     const paperclip = clip(row(page, WHOLE_FOODS));
     await expect(paperclip).toHaveAccessibleName("1 document attached");
-    await expect(page.locator("tbody [data-slot=attachment-indicator]")).toHaveCount(1);
+    // That row, and the imported row linked to its CSV (c3d4e5f8).
+    await expect(page.locator("tbody [data-slot=attachment-indicator]")).toHaveCount(2);
     await paperclip.click();
     await expect(page.getByRole("dialog").getByRole("heading", { name: STATEMENT })).toBeVisible();
   });

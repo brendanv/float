@@ -233,4 +233,4 @@ descriptions.
 3. **`update_document` MCP tool:** yes. It's a third new tool (10 → 13), so the agent
    can title, date and label documents after reading them. It edits metadata only,
    is idempotent, and wraps `UpdateDocument`.
-4. **CSV import originals:** out of scope. `uploads/<batch>.csv` stays as it is.
+4. **CSV import originals:** done later: each CSV import now stores its original file as a `text/csv` document linked to the batch, and legacy `uploads/<batch>.csv` files are migrated into documents at floatd startup (`documents.PlanUploadsMigration`).

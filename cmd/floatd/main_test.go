@@ -39,6 +39,7 @@ const smokeJournal = `2026-01-05 * Paycheck
     income:salary
 
 2026-01-10 * Grocery store
+    ; float-import:bank/2026-01-10-aaaaaaaa
     expenses:food              45.50 USD
     assets:checking
 `
@@ -160,6 +161,14 @@ func usdBalance(t *testing.T, resp *floatv1.GetBalancesResponse, account string)
 
 func TestServerSmoke(t *testing.T) {
 	dataDir := writeDataDir(t, smokeJournal)
+	// A legacy uploads/ import file, migrated into a document at startup.
+	legacyUpload := filepath.Join(dataDir, "uploads", "bank", "2026-01-10-aaaaaaaa.csv")
+	if err := os.MkdirAll(filepath.Dir(legacyUpload), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyUpload, []byte("date,desc,amount\n2026-01-10,Grocery,-45.50\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	base := startServer(t, dataDir)
 	ctx := t.Context()
 
@@ -386,6 +395,25 @@ func TestServerSmoke(t *testing.T) {
 		}
 		if string(got.Msg.Content) != string(pdf) || got.Msg.ContentType != "application/pdf" {
 			t.Fatalf("GetDocumentContent = %q (%s), want the uploaded PDF", got.Msg.Content, got.Msg.ContentType)
+		}
+	})
+
+	t.Run("legacy uploads are migrated to a linked document at startup", func(t *testing.T) {
+		if _, err := os.Stat(filepath.Join(dataDir, "uploads")); !os.IsNotExist(err) {
+			t.Fatalf("uploads dir still exists after startup (%v)", err)
+		}
+		got, err := client.GetImportFile(ctx, connect.NewRequest(&floatv1.GetImportFileRequest{ImportBatchId: "bank/2026-01-10-aaaaaaaa"}))
+		if err != nil {
+			t.Fatalf("GetImportFile: %v", err)
+		}
+		doc, err := client.GetDocument(ctx, connect.NewRequest(&floatv1.GetDocumentRequest{Id: got.Msg.DocumentId}))
+		if err != nil {
+			t.Fatalf("GetDocument(%q): %v", got.Msg.DocumentId, err)
+		}
+		if d := doc.Msg.Document; d.ContentType != "text/csv" || d.ImportBatchId != "bank/2026-01-10-aaaaaaaa" {
+			// Linking is covered by internal/documents tests; this fixture's
+			// main.journal transactions have no codes to link by.
+			t.Fatalf("migrated document = %+v, want a text/csv document for the batch", d)
 		}
 	})
 

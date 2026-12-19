@@ -36,7 +36,7 @@ Use `DoWith` whenever `fn` writes files other than `*.journal` files. Pass the a
 - `rules.json` writes: `rules.FilePath(h.dataDir)`
 - `templates.json` writes: `templates.FilePath(h.dataDir)`
 - `rules/*.rules` writes: `filepath.Join(h.dataDir, profile.RulesFile)`
-- `uploads/*.csv` writes: the upload file path computed before the lock
+- legacy `uploads/**/*.csv` removals (uploads migration): `documents.UploadsMigration.Paths()` from the pre-lock plan
 - `documents.json` writes: `documents.FilePath(h.dataDir)`
 - `documents/<id><ext>` writes/removals: `documents.BlobPath(h.dataDir, doc)` computed before the lock (an upload mints its ID from a pre-lock read and re-checks it inside)
 
@@ -47,4 +47,4 @@ Paths that do not exist before `fn` are tracked as absent: if `fn` creates them,
 - `hledger check` is the validation gate; do not duplicate hledger accounting validation in callers.
 - Revert covers files only, never memory. A callback must not publish in-memory state derived from its writes (e.g. a handler's cached config): with `Do`/`DoWith`, a later check failure reverts the files and leaves memory stale. Return a publish func from `DoWithPublish`/`DoConfigPublish` instead, so the state changes only once the write has committed and before any other writer can take the lock.
 - Keep `fn` small and deterministic. Do network calls before acquiring txlock when possible, then re-check deduplication/state inside the lock before writing.
-- Callers that write both journal files and non-journal files (e.g. CSV imports that also save uploaded files) must use `DoWith` so all touched files are covered by the snapshot.
+- Callers that write both journal files and non-journal files (e.g. CSV imports that also store the original file as a document) must use `DoWith` so all touched files are covered by the snapshot.

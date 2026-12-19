@@ -32,6 +32,9 @@ const (
 	// Longer documents are paged with first_page; one page longer than this
 	// is cut with a note.
 	pdfTextBudget = 64 << 10
+	// csvTextBudget is the most of an import CSV get_document returns as
+	// text; longer files are cut with a note.
+	csvTextBudget = 64 << 10
 	// extractTimeout bounds PDF text extraction per call (it is also bounded
 	// by work limits in documents.ExtractPDFText; this is the wall-clock
 	// backstop). When hit, the text so far is returned with a note.
@@ -54,6 +57,8 @@ type documentInfo struct {
 	Notes       string   `json:"notes,omitempty"`
 	Labels      []string `json:"labels,omitempty"`
 	LinkedFIDs  []string `json:"linked_fids"`
+	// CSV import originals: the import batch (float-import tag) it came from.
+	ImportBatchID string `json:"import_batch_id,omitempty"`
 	// PDFs: pages of extracted text (a note on the last says if the file
 	// has more that couldn't be extracted), and where the next call should
 	// start when this one stopped early.
@@ -111,6 +116,8 @@ func presentDocument(ctx context.Context, d *floatv1.Document, data []byte, pr p
 		Notes:       d.GetNotes(),
 		Labels:      d.GetLabels(),
 		LinkedFIDs:  d.GetLinkedFids(),
+
+		ImportBatchID: d.GetImportBatchId(),
 	}
 	if info.LinkedFIDs == nil {
 		info.LinkedFIDs = []string{}
@@ -131,6 +138,14 @@ func presentDocument(ctx context.Context, d *floatv1.Document, data []byte, pr p
 		blocks = append(blocks, &mcp.ImageContent{Data: img, MIMEType: "image/jpeg"})
 	case ct == "application/pdf":
 		return presentPDF(ctx, info, data, pr)
+	case ct == documents.ContentTypeCSV:
+		text := truncateUTF8(string(data), csvTextBudget)
+		info.HowToRead = "The next block is the original CSV file of an import (its transactions are already in the ledger; see import_batch_id)."
+		if shown := len(text); shown < len(data) {
+			text += fmt.Sprintf("\n[truncated: showing the first %d of %d bytes]\n", shown, len(data))
+			info.HowToRead += fmt.Sprintf(" It is cut at %d of %d bytes; the rest is not shown.", shown, len(data))
+		}
+		blocks = append(blocks, &mcp.TextContent{Text: text})
 	default:
 		info.HowToRead = fmt.Sprintf("float cannot present %q documents to a model; ask the user for the figures you need.", ct)
 	}

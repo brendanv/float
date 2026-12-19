@@ -118,6 +118,17 @@ const STATEMENT_PDF = textPdf([
 
 const RECEIPT_PNG = receiptPng(0);
 
+// The original file of a CSV import (batch MOCK_IMPORT_BATCH_ID), as floatd
+// stores it: a document labelled csv/import, linked to the batch's
+// transactions.
+export const MOCK_IMPORT_CSV = Buffer.from(
+  "Date,Description,Amount\n" +
+    "2026-03-22,CHIPOTLE 1234,-14.75\n" +
+    "2026-03-22,STARBUCKS #4821,-6.50\n" +
+    "2026-03-22,METRO TRANSIT,-3.25\n",
+  "utf8",
+);
+
 // ── fixture ───────────────────────────────────────────────────────────────
 
 function sha256(buf) {
@@ -126,6 +137,13 @@ function sha256(buf) {
 
 export const MOCK_STATEMENT_ID = "d0c5a1b2";
 export const MOCK_RECEIPT_ID = "d0c5e3f4";
+export const MOCK_IMPORT_CSV_ID = "d0c5c5f6";
+
+// The import batch whose CSV is MOCK_IMPORT_CSV_ID (mockImports in
+// mock-api.js reports the document on it) and that batch's transactions in
+// mockTransactions, which the document is linked to.
+export const MOCK_IMPORT_BATCH_ID = "2026-02-28-c3d4e5f6";
+export const MOCK_IMPORT_CSV_FIDS = ["c3d4e5f6", "c3d4e5f7", "c3d4e5f8"];
 
 // Transactions in mockTransactions that link the statement (their
 // documentIds say so too).
@@ -158,11 +176,25 @@ export const mockDocuments = [
     notes: "",
     labels: ["receipt"],
   },
+  {
+    id: MOCK_IMPORT_CSV_ID,
+    filename: "chase-checking-2026-02-28-c3d4e5f6.csv",
+    contentType: "text/csv",
+    size: String(MOCK_IMPORT_CSV.length),
+    sha256: sha256(MOCK_IMPORT_CSV),
+    uploadedAt: "2026-02-28T20:05:00Z",
+    title: "",
+    date: "2026-02-28",
+    notes: "",
+    labels: ["csv", "import"],
+    importBatchId: MOCK_IMPORT_BATCH_ID,
+  },
 ];
 
 export const mockDocumentContent = {
   [MOCK_STATEMENT_ID]: STATEMENT_PDF,
   [MOCK_RECEIPT_ID]: RECEIPT_PNG,
+  [MOCK_IMPORT_CSV_ID]: MOCK_IMPORT_CSV,
 };
 
 const MAX_SIZE = 25 << 20;
@@ -221,6 +253,8 @@ export function createDocumentStore(transactions) {
   for (const tx of transactions) {
     for (const id of tx.documentIds ?? []) if (links.has(id)) link(id, tx.fid);
   }
+  // Like an import, the CSV document is linked to its batch's transactions.
+  for (const fid of MOCK_IMPORT_CSV_FIDS) if (knownFids.has(fid)) link(MOCK_IMPORT_CSV_ID, fid);
   let uploads = 0;
 
   // capture / restore copy the whole store (it is a handful of documents).
