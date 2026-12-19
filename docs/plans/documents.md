@@ -166,7 +166,8 @@ descriptions.
     `accept="image/*,application/pdf"` so the camera is offered
   - a list or grid with an image thumbnail or PDF icon, labels, date and link count
   - filters: label, linked/unlinked, search
-  - a detail drawer: inline viewer (blob URL → `<img>` or `<iframe>` for PDF),
+  - a detail drawer: inline viewer (blob URL → `<img>`, or `<object>` for PDF,
+    since a sandboxed `<iframe>` disables Chrome's built-in PDF viewer),
     editable metadata, linked transactions (`ListTransactions` with
     `tag:float-docs=<id>`), download, and delete (with an unlink confirm when
     linked)
