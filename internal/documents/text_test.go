@@ -2,6 +2,7 @@ package documents
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"math/rand/v2"
 	"regexp"
@@ -10,7 +11,7 @@ import (
 )
 
 func TestExtractPDFTextStatement(t *testing.T) {
-	pages, err := ExtractPDFText(readFixture(t, "statement.pdf"))
+	pages, err := ExtractPDFText(t.Context(), readFixture(t, "statement.pdf"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestExtractPDFTextStatement(t *testing.T) {
 }
 
 func TestExtractPDFTextNoTextLayer(t *testing.T) {
-	pages, err := ExtractPDFText(readFixture(t, "scan.pdf"))
+	pages, err := ExtractPDFText(t.Context(), readFixture(t, "scan.pdf"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestExtractPDFTextErrors(t *testing.T) {
 	}
 	for name, data := range tests {
 		t.Run(name, func(t *testing.T) {
-			pages, err := ExtractPDFText(data)
+			pages, err := ExtractPDFText(t.Context(), data)
 			if err == nil {
 				t.Fatalf("want error, got %+v", pages)
 			}
@@ -127,7 +128,7 @@ func TestExtractPDFTextCorruptNoPanic(t *testing.T) {
 				data[j] = byte('0' + rng.IntN(10))
 			}
 		}
-		_, _ = ExtractPDFText(data) // must not panic
+		_, _ = ExtractPDFText(t.Context(), data) // must not panic
 	}
 }
 
@@ -145,7 +146,7 @@ func TestExtractPDFTextPageCap(t *testing.T) {
 		c := b.stream("", fmt.Appendf(nil, "BT /F1 10 Tf 72 700 Td (page %d) Tj ET", i+1))
 		bodies[i] = textPage(font, c)
 	}
-	pages, err := ExtractPDFText(b.finish(bodies...))
+	pages, err := ExtractPDFText(t.Context(), b.finish(bodies...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +174,7 @@ func TestExtractPDFTextOutputCap(t *testing.T) {
 	for range 5 {
 		bodies = append(bodies, textPage(font, b.flateStream(t, "", []byte(content.String()))))
 	}
-	pages, err := ExtractPDFText(b.finish(bodies...))
+	pages, err := ExtractPDFText(t.Context(), b.finish(bodies...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestExtractPDFTextCompressionBomb(t *testing.T) {
 	if len(data) > 100<<10 {
 		t.Fatalf("bomb fixture is %d bytes; expected it to compress well", len(data))
 	}
-	pages, err := ExtractPDFText(data)
+	pages, err := ExtractPDFText(t.Context(), data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestExtractPDFTextCompressionBomb(t *testing.T) {
 	b = &pdfBuilder{}
 	font = b.courierFont()
 	bomb = b.flateStream(t, "", bytes.Repeat([]byte(" "), MaxPDFPageContentBytes+1024))
-	if _, err := ExtractPDFText(b.finish(textPage(font, bomb))); err == nil {
+	if _, err := ExtractPDFText(t.Context(), b.finish(textPage(font, bomb))); err == nil {
 		t.Fatal("want error when no page can be read")
 	}
 }
@@ -230,12 +231,61 @@ func TestExtractPDFTextFormXObjectAndPDF2(t *testing.T) {
 	data := b.finish(fmt.Sprintf("<< /Type /Page /Parent %%[1]d 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 %d 0 R >> /XObject << /Fm1 %d 0 R >> >> /Contents %d 0 R >>", font, form, content))
 	data = bytes.Replace(data, []byte("%PDF-1.4"), []byte("%PDF-2.0"), 1)
 
-	pages, err := ExtractPDFText(data)
+	pages, err := ExtractPDFText(t.Context(), data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := regexp.MustCompile(`^top line\n\n?inside form\s+-1\.00$`); len(pages) != 1 || !want.MatchString(pages[0].Text) {
 		t.Fatalf("pages = %+v", pages)
+	}
+}
+
+// helveticaWidths adds a simple font with Helvetica's proportional widths
+// for the glyphs the tests use (narrow l, i, f), so repeated narrow glyphs
+// sit closer together than the old fake-bold threshold.
+func (b *pdfBuilder) helveticaWidths() int {
+	w := map[byte]int{' ': 278, 'C': 722, 'W': 944, 'a': 556, 'e': 556, 'f': 278, 'i': 222, 'l': 222, 'm': 833, 'o': 556, 's': 500, 'B': 667, 'n': 556, 'k': 500}
+	var ws []string
+	for c := byte(32); c <= 126; c++ {
+		ws = append(ws, fmt.Sprint(cmp.Or(w[c], 556)))
+	}
+	return b.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [" + strings.Join(ws, " ") + "] >>")
+}
+
+// Producers that emit one glyph per string must not lose repeated narrow
+// letters to the fake-bold dedupe ("Williams Coffee", not "Wil iams Cof ee"),
+// while real fake bold (the same text redrawn ~0.02 em to the right) still
+// collapses to one copy.
+func TestExtractPDFTextRepeatedGlyphs(t *testing.T) {
+	const phrase = "Williams Coffee"
+	var tj, tjs strings.Builder
+	for _, c := range phrase {
+		fmt.Fprintf(&tj, "(%c) ", c)
+		fmt.Fprintf(&tjs, "(%c) Tj ", c)
+	}
+	tests := map[string]struct{ content, want string }{
+		"TJ array, one glyph per string": {"BT /F1 10 Tf 72 700 Td [" + tj.String() + "] TJ ET", phrase},
+		"Tj per glyph":                   {"BT /F1 10 Tf 72 700 Td " + tjs.String() + "ET", phrase},
+		"fake bold word": {
+			"BT /F1 10 Tf 72 700 Td (Bank) Tj ET BT /F1 10 Tf 72.2 700 Td (Bank) Tj ET", "Bank",
+		},
+		"fake bold per glyph": {
+			"BT /F1 10 Tf 72 700 Td " + tjs.String() + "ET BT /F1 10 Tf 72.2 700 Td " + tjs.String() + "ET", phrase,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			b := &pdfBuilder{}
+			font := b.helveticaWidths()
+			c := b.stream("", []byte(tt.content))
+			pages, err := ExtractPDFText(t.Context(), b.finish(textPage(font, c)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(pages) != 1 || pages[0].Text != tt.want {
+				t.Fatalf("pages = %+v, want %q", pages, tt.want)
+			}
+		})
 	}
 }
 
@@ -269,6 +319,16 @@ func TestLayoutRuns(t *testing.T) {
 			"fake bold dedupe",
 			[]textRun{{x: 10, y: 700, end: 50, size: 10, text: "Bank"}, {x: 10.4, y: 700, end: 50.4, size: 10, text: "Bank"}},
 			"Bank",
+		},
+		{
+			"fake bold of one narrow glyph dedupes",
+			[]textRun{{x: 10, y: 700, end: 12.22, size: 10, text: "l"}, {x: 10.2, y: 700, end: 12.42, size: 10, text: "l"}},
+			"l",
+		},
+		{
+			"narrow glyph repeated next to itself stays",
+			[]textRun{{x: 10, y: 700, end: 12.22, size: 10, text: "l"}, {x: 12.22, y: 700, end: 14.44, size: 10, text: "l"}},
+			"ll",
 		},
 		{
 			"existing space not doubled",

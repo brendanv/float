@@ -15,7 +15,7 @@ import (
 // original is left out, within get_document's cap.
 func TestPresentDocumentBrokenLargePDF(t *testing.T) {
 	data := append([]byte("%PDF-1.4\n"), bytes.Repeat([]byte("x"), maxEmbeddedPDFBytes)...)
-	res, err := presentDocument(&floatv1.Document{Id: "abcd0001", Filename: "big.pdf", ContentType: "application/pdf", Size: int64(len(data))}, data)
+	res, err := presentDocument(t.Context(), &floatv1.Document{Id: "abcd0001", Filename: "big.pdf", ContentType: "application/pdf", Size: int64(len(data))}, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestPresentDocumentBrokenLargePDF(t *testing.T) {
 }
 
 func TestPresentDocumentBadImage(t *testing.T) {
-	_, err := presentDocument(&floatv1.Document{Id: "abcd0002", ContentType: "image/png"}, []byte("not a png"))
+	_, err := presentDocument(t.Context(), &floatv1.Document{Id: "abcd0002", ContentType: "image/png"}, []byte("not a png"))
 	if err == nil || !strings.Contains(err.Error(), "could not be prepared as an image") {
 		t.Fatalf("err = %v, want an image preparation error", err)
 	}

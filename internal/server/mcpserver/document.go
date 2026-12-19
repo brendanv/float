@@ -70,12 +70,12 @@ func getDocument(c floatv1connect.LedgerServiceClient) rpc {
 			if err != nil {
 				return nil, err
 			}
-			return presentDocument(meta.Msg.GetDocument(), content.Msg.Content)
+			return presentDocument(ctx, meta.Msg.GetDocument(), content.Msg.Content)
 		},
 	}
 }
 
-func presentDocument(d *floatv1.Document, data []byte) (*mcp.CallToolResult, error) {
+func presentDocument(ctx context.Context, d *floatv1.Document, data []byte) (*mcp.CallToolResult, error) {
 	info := documentInfo{
 		ID:          d.GetId(),
 		Filename:    d.GetFilename(),
@@ -103,7 +103,7 @@ func presentDocument(d *floatv1.Document, data []byte) (*mcp.CallToolResult, err
 			"Read the figures from it; if any are illegible, ask the user rather than guessing.", ct, documents.DefaultModelImageEdge)
 		blocks = append(blocks, &mcp.ImageContent{Data: img, MIMEType: "image/jpeg"})
 	case ct == "application/pdf":
-		text, hasText := pdfText(data)
+		text, hasText := pdfText(ctx, data)
 		embed := len(data) <= maxEmbeddedPDFBytes &&
 			base64.StdEncoding.EncodedLen(len(data))+2*len(text)+resultOverhead <= getDocumentMaxResultBytes
 		switch {
@@ -139,8 +139,8 @@ func presentDocument(d *floatv1.Document, data []byte) (*mcp.CallToolResult, err
 
 // pdfText returns the PDF's text with page markers, or an explanation when
 // there is none; ok reports whether any page had text.
-func pdfText(data []byte) (text string, ok bool) {
-	pages, err := documents.ExtractPDFText(data)
+func pdfText(ctx context.Context, data []byte) (text string, ok bool) {
+	pages, err := documents.ExtractPDFText(ctx, data)
 	if err != nil {
 		return fmt.Sprintf("Text could not be extracted from this PDF (%v). It may be password-protected or damaged. "+
 			"Ask the user for the figures you need, or to upload images of the pages instead — do not guess.", err), false

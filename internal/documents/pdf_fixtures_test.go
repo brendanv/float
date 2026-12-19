@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ledongthuc/pdf"
 )
 
 var updateFixtures = flag.Bool("update-fixtures", false, "rewrite testdata/*.pdf from the builders")
@@ -250,4 +252,13 @@ func readFixture(t *testing.T, name string) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func openPDF(t *testing.T, data []byte) *pdf.Reader {
+	t.Helper()
+	rd, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rd
 }
