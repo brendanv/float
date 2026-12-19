@@ -30,12 +30,30 @@ export const queryKeys = {
   templates:            () => ["templates"],
   unreviewedCount:      () => ["unreviewedCount"],
   newestUnreviewed:     (count) => ["newestUnreviewed", count],
+  // Documents: ListDocuments results per filter set (all start with
+  // "documents"), one document's metadata, and its bytes.
+  documents:            (params) => ["documents", params],
+  document:             (id) => ["document", id],
+  documentContent:      (id) => ["documentContent", id],
 };
 
 // Every successful floatd write bumps its cache generation, so any ledger-derived
 // query (balances, registers, payees, timeseries, portfolio, ...) may now be
 // stale. Mirror that after a mutation: invalidate everything, so active queries
-// refetch now and inactive ones refetch on their next mount.
+// refetch now and inactive ones refetch on their next mount. The one exception
+// is a document's bytes: they never change for an ID (edits touch metadata
+// only), so an open viewer doesn't download the file again after each write.
 export function invalidateLedgerQueries(queryClient) {
-  return queryClient.invalidateQueries();
+  return queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey[0] !== "documentContent",
+  });
+}
+
+// invalidateDocumentQueries is the refresh after any document change (upload,
+// metadata edit, delete) and after attaching or detaching a document:
+// documents carry their linked transactions and transactions carry their
+// document IDs, so both sides (and anything else derived from the journal)
+// are refetched. It is invalidateLedgerQueries under a name that says so.
+export function invalidateDocumentQueries(queryClient) {
+  return invalidateLedgerQueries(queryClient);
 }

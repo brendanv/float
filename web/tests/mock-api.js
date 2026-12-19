@@ -4,6 +4,17 @@
 // must go through fulfillStream, which validates each message.
 import { fromJson } from "@bufbuild/protobuf";
 import { LedgerService } from "../src/gen/float/v1/ledger_pb.js";
+import { createDocumentStore, MOCK_STATEMENT_ID } from "./mock-documents.js";
+
+export {
+  mockDocuments,
+  mockDocumentContent,
+  MOCK_RECEIPT_ID,
+  MOCK_STATEMENT_FIDS,
+  MOCK_STATEMENT_ID,
+  receiptPng,
+  textPdf,
+} from "./mock-documents.js";
 
 const rpcMethods = new Map(LedgerService.methods.map((m) => [m.name, m]));
 
@@ -160,6 +171,8 @@ export const mockTransactions = [
       },
     ],
     tags: { reimbursable: "" },
+
+    documentIds: [MOCK_STATEMENT_ID],
   },
   {
     fid: "a1b2c3e0",
@@ -207,6 +220,8 @@ export const mockTransactions = [
       },
     ],
     tags: { project: "home-office", reimbursable: "" },
+
+    documentIds: [MOCK_STATEMENT_ID],
   },
   {
     fid: "b2c3d4e5",
@@ -1680,6 +1695,9 @@ export const UNDOABLE_METHODS = new Set([
   "DeleteAccountDeclaration",
   "SetAccountClosed",
   "RestoreSnapshot",
+  "UploadDocument",
+  "UpdateDocument",
+  "DeleteDocument",
 ]);
 
 // mockSnapshotHash returns the nth fake 40-hex snapshot hash.
@@ -1764,6 +1782,10 @@ export async function mockLedgerApi(
     accounts = mockAccounts,
   } = {},
 ) {
+  // Documents live in per-page state, so uploads, edits and deletes show up
+  // in later calls.
+  const documentStore = createDocumentStore(transactionsOverride ?? mockTransactions);
+
   await page.route("**/float.v1.LedgerService/**", async (route) => {
     const url = route.request().url();
     const method = url.split("/").pop();
@@ -1774,6 +1796,28 @@ export async function mockLedgerApi(
     try {
       reqBody = JSON.parse(route.request().postData() || "{}");
     } catch (_) {}
+
+    let documentResult;
+    try {
+      documentResult = documentStore.handle(method, reqBody);
+    } catch (err) {
+      if (!err.rpcError) throw err;
+      const { status, code, message } = err.rpcError;
+      await route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ code, message }) });
+      return;
+    }
+    if (documentResult) {
+      // Like floatd, a call that saved nothing (an upload of a file already
+      // stored) gets no snapshot trailer.
+      const headers = documentResult.undoable ? { "trailer-float-snapshot": nextSnapshot(page) } : {};
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers,
+        body: JSON.stringify(documentResult.body),
+      });
+      return;
+    }
 
     switch (method) {
       case "ListAccounts":
@@ -1901,6 +1945,9 @@ export async function mockLedgerApi(
             // hledger treats the value as a case-insensitive regex.
             const payeeRe = new RegExp(token.slice("payee:".length), "i");
             txs = txs.filter((tx) => tx.payee && payeeRe.test(tx.payee));
+          } else if (token.startsWith("tag:float-docs=")) {
+            const linked = documentStore.linkedFor(token.slice("tag:float-docs=".length));
+            txs = txs.filter((tx) => linked.has(tx.fid));
           } else if (token.startsWith("code:")) {
             const fidFilter = token.slice("code:".length).toLowerCase();
             txs = txs.filter(

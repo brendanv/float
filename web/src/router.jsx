@@ -42,6 +42,7 @@ const HledgerQueryPage = lazyPage(() => import("./pages/hledger-query.jsx"), "Hl
 const ConnectionsPage = lazyPage(() => import("./pages/connections.jsx"), "ConnectionsPage");
 const LogsPage = lazyPage(() => import("./pages/logs.jsx"), "LogsPage");
 const TemplatesPage = lazyPage(() => import("./pages/templates.jsx"), "TemplatesPage");
+const DocumentsPage = lazyPage(() => import("./pages/documents.jsx"), "DocumentsPage");
 const LoginPage = lazyPage(() => import("./pages/login.jsx"), "LoginPage");
 
 const rootRoute = createRootRoute({
@@ -204,6 +205,12 @@ const templatesRoute = createRoute({
   component: TemplatesPage,
 });
 
+const documentsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/documents",
+  component: DocumentsPage,
+});
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
@@ -232,6 +239,7 @@ const routeTree = rootRoute.addChildren([
   connectionsRoute,
   logsRoute,
   templatesRoute,
+  documentsRoute,
   loginRoute,
 ]);
 

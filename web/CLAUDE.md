@@ -40,11 +40,14 @@ src/
 ├── style.css          # Global styles + Tailwind base/theme
 ├── components/
 │   ├── ui/            # shadcn/ui components
+│   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions
 │   └── *.jsx          # shared app components and tables/forms
 ├── hooks/
-│   └── use-mobile.js  # responsive breakpoint detection
+│   ├── use-mobile.js  # responsive breakpoint detection
+│   └── use-documents.js # document queries (list, labels, metadata, bytes, blob URL, linked transactions)
 ├── lib/
 │   ├── utils.js       # cn() helper (clsx + tailwind-merge)
+│   ├── documents.js   # document helpers: size cap, accepted types, inline-safe type checks, names/dates
 │   └── pwa.js         # service worker registration (prod only), install prompt, theme-color sync
 └── pages/             # one file per route
 ```
@@ -70,6 +73,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | `/connections` | `ConnectionsPage` | Bring in › Connections | Stripe Financial Connections linking, refresh, fetch, import |
 | `/import` | `ImportPage` | Bring in › Import › Import | CSV import wizard and bank profiles |
 | `/imports` | `ImportsHistoryPage` | Bring in › Import › History | Import batches (a row, or its Source link, opens `/transactions?importBatchId=`) and original CSVs |
+| `/documents` | `DocumentsPage` | Bring in › Documents | Upload (drop zone), filter (link status, label, search) and page through documents; a row opens the detail dialog (viewer, metadata, linked transactions, download, delete) |
 | `/settings` | `SettingsPage` | Settings › General | Timezone, export, Alpha Vantage, Stripe, AI |
 | `/assertions` | `BalanceAssertionsPage` | Settings › Assertions | Balance assertion drift status; unmatched transfers grouped by route (`FindUnmatchedTransfers`, shown only when non-empty) |
 | `/snapshots` | `SnapshotsPage` | Settings › Snapshots | Git snapshots and diffs; Restore (saved as a new snapshot, or a hard reset that discards later history) on every row but the newest |
@@ -129,6 +133,8 @@ const { data } = useQuery({
 Undo: a transport interceptor in `client.js` reads the `float-snapshot` trailer that floatd sets on undoable mutations (unary and streaming) and reports it through `src/lib/undo.js`; `components/undo-toaster.jsx` (mounted by the app shell, built on `sonner`) shows "<change> · Undo", calls `UndoSnapshot`, invalidates all queries and then offers Redo. Only the newest change is undoable, so there is one toast at a time. Because of this, single deletes (transaction, template, rule, price, account declaration) don't ask for confirmation; bulk delete still does. Add new undoable methods to `undoLabel` in `lib/undo.js`. In mocked tests, `mock-api.js` sends a fake snapshot trailer for every method in `UNDOABLE_METHODS` and answers `UndoSnapshot`.
 
 After any ledger mutation call `invalidateLedgerQueries(queryClient)` from `query-keys.js`: floatd bumps its cache generation on every write, so any ledger-derived query may be stale, and a hand-picked key list misses pages (with `staleTime: 30s` they would show old data). Keep query-key construction centralized in `query-keys.js`.
+
+Documents: after uploading, editing, deleting, attaching or detaching a document call `invalidateDocumentQueries(queryClient)` (documents list their linked transactions and transactions their document IDs, so both refresh). A document's bytes (`queryKeys.documentContent`) never change for an ID, so invalidation skips them. Render bytes only through `DocumentViewer`/`useBlobUrl`, which show PDFs and the allowed image types inline and offer anything else as a download. Single deletes of an unlinked document don't confirm (undo covers it); a linked one asks first because it also changes those transactions (`unlink: true`).
 
 Build hledger query tokens from UI values with `src/lib/hledger-query.js`: `payee:`/`desc:`/`tag:` values are regexes, so literal names must go through `escapeRegex`/`exactRegex` (e.g. `SQ *COFFEE`), and `dateRangeQuery` handles open-ended ranges. `isHledgerQuery` decides whether search text is a raw hledger query (sent as tokens, shown in mono) or literal description text.
 
