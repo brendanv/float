@@ -25,6 +25,12 @@ const (
 	// a small file can declare a huge canvas and decoding allocates it all.
 	// 50 MP covers any phone camera.
 	MaxModelImagePixels = 50_000_000
+	// MaxModelImageSide is the largest width or height ModelImage will decode:
+	// the JPEG and GIF format limit (WebP's is 16383). Only PNG can declare
+	// more, and a 50 MP image a million pixels wide is no photo or scan; the
+	// cap keeps the resampler's per-axis buffers (filter weights, one source
+	// row) small however lopsided the image is.
+	MaxModelImageSide = 1<<16 - 1
 	// MaxModelImageDecodedBytes caps the memory decoding allocates: pixels
 	// times bytes per pixel of the header's color model (8 for a 16-bit
 	// RGBA PNG, so a 50 MP one would need 400 MB).
@@ -34,7 +40,7 @@ const (
 )
 
 // ErrImageTooLarge is returned by ModelImage for images over
-// MaxModelImagePixels or MaxModelImageDecodedBytes.
+// MaxModelImagePixels, MaxModelImageSide or MaxModelImageDecodedBytes.
 var ErrImageTooLarge = errors.New("image too large")
 
 // modelImageFormats are the image.DecodeConfig format names ModelImage accepts.
@@ -50,10 +56,13 @@ var modelImageFormats = map[string]bool{"jpeg": true, "png": true, "gif": true, 
 // wraps ErrUnsupportedType; an image over MaxModelImagePixels wraps
 // ErrImageTooLarge.
 //
-// Downscaling uses Catmull-Rom: x/image/draw widens the kernel when
-// shrinking, so fine print on receipts stays legible instead of aliasing as it
+// Downscaling uses Catmull-Rom, widened when shrinking (as x/image/draw
+// does), so fine print on receipts stays legible instead of aliasing as it
 // does with ApproxBiLinear. It is slower, but runs once per request on at most
-// MaxModelImagePixels.
+// MaxModelImagePixels. The resampler is scaleCatmullRom rather than
+// draw.CatmullRom.Scale, whose scratch buffer (32 bytes × output width ×
+// source height, ~350 MB for a 50 MP photo) the decode budget doesn't cover;
+// scaleCatmullRom streams rows and needs a few MB beyond the output image.
 func ModelImage(data []byte, maxEdge int) ([]byte, error) {
 	if maxEdge <= 0 {
 		maxEdge = DefaultModelImageEdge
@@ -83,7 +92,7 @@ func ModelImage(data []byte, maxEdge int) ([]byte, error) {
 	if w == sb.Dx() && h == sb.Dy() {
 		draw.Draw(dst, dst.Bounds(), src, sb.Min, draw.Over)
 	} else {
-		draw.CatmullRom.Scale(dst, dst.Bounds(), src, sb, draw.Over, nil)
+		scaleCatmullRom(dst, src)
 	}
 
 	out := dst
@@ -98,9 +107,12 @@ func ModelImage(data []byte, maxEdge int) ([]byte, error) {
 }
 
 // checkDecodeSize refuses images whose header promises more than
-// MaxModelImagePixels or MaxModelImageDecodedBytes, before decoding
-// allocates them.
+// MaxModelImagePixels, MaxModelImageSide or MaxModelImageDecodedBytes, before
+// decoding allocates them.
 func checkDecodeSize(cfg image.Config) error {
+	if cfg.Width > MaxModelImageSide || cfg.Height > MaxModelImageSide {
+		return fmt.Errorf("%dx%d: %w (max %d pixels per side)", cfg.Width, cfg.Height, ErrImageTooLarge, MaxModelImageSide)
+	}
 	pixels := int64(cfg.Width) * int64(cfg.Height)
 	if pixels > MaxModelImagePixels {
 		return fmt.Errorf("%dx%d: %w (max %d pixels)", cfg.Width, cfg.Height, ErrImageTooLarge, MaxModelImagePixels)

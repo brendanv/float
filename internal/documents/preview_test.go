@@ -331,6 +331,9 @@ func TestModelImageDecodedBytes(t *testing.T) {
 		{"unknown model 30 MP", 6000, 5000, color.ModelFunc(func(c color.Color) color.Color { return c }), true},
 		{"unknown model 40 MP", 8000, 5000, color.ModelFunc(func(c color.Color) color.Color { return c }), false},
 		{"8-bit RGBA 51 MP", 10000, 5100, color.NRGBAModel, false},
+		{"widest side", MaxModelImageSide, 700, color.NRGBAModel, true},
+		{"wider than MaxModelImageSide", MaxModelImageSide + 1, 10, color.GrayModel, false},
+		{"taller than MaxModelImageSide", 1, 1_000_000, color.GrayModel, false},
 	}
 	for _, tt := range tests {
 		err := checkDecodeSize(image.Config{Width: tt.w, Height: tt.h, ColorModel: tt.model})
