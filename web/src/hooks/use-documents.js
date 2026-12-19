@@ -80,3 +80,20 @@ export function useLinkedTransactions(documentId, { enabled = true } = {}) {
     enabled: enabled && !!documentId,
   });
 }
+
+// useDocumentsByIds resolves document IDs (e.g. a transaction's
+// documentIds) to their metadata, in the given order: [{ id, document }],
+// with document null for an ID the server doesn't know. It reads the same
+// all-documents ListDocuments as useDocumentLabels (metadata only), so a
+// list of attachments costs one shared request and a deleted document just
+// drops out on the next refresh instead of failing a GetDocument.
+export function useDocumentsByIds(ids, { enabled = true } = {}) {
+  const query = useQuery({
+    queryKey: queryKeys.documents({}),
+    queryFn: () => ledgerClient.listDocuments({}),
+    enabled: enabled && ids.length > 0,
+  });
+  const byId = new Map((query.data?.documents ?? []).map((d) => [d.id, d]));
+  const items = ids.map((id) => ({ id, document: byId.get(id) ?? null }));
+  return { items, isLoading: query.isLoading, error: query.error, loaded: !!query.data };
+}

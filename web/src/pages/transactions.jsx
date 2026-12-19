@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearch, useRouter, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, X, ArrowLeft, Trash2, Upload } from "lucide-react";
+import { Check, X, ArrowLeft, Paperclip, Trash2, Upload } from "lucide-react";
 import { ledgerClient } from "../client.js";
 import { queryKeys, invalidateLedgerQueries } from "../query-keys.js";
 import { dateRangeQuery, escapeRegex, exactRegex, isHledgerQuery } from "../lib/hledger-query.js";
@@ -16,6 +16,7 @@ import { ErrorBanner } from "../components/error-banner.jsx";
 import { inlineEditKeyHandler } from "../components/inline-edit.jsx";
 import { AccountInput } from "../components/posting-fields.jsx";
 import { Page } from "../components/page.jsx";
+import { AttachDocumentDialog } from "../components/documents/transaction-attachments.jsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,6 +33,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 function BulkActionBar({ selectedFids, transactions, accounts, focusedAccount, onActionComplete, onClearSelection }) {
   const [mode, setMode] = useState("idle"); // 'idle' | 'add-tag' | 'remove-tag' | 'set-payee' | 'set-unknown-account'
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [tagKey, setTagKey] = useState("");
   const [tagValue, setTagValue] = useState("");
@@ -180,6 +182,20 @@ function BulkActionBar({ selectedFids, transactions, accounts, focusedAccount, o
               Update unknown account
             </Button>
           )}
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={working}
+            onClick={() => setAttachOpen(true)}
+          >
+            <Paperclip className="size-3" data-icon="inline-start" /> Attach document
+          </Button>
+          <AttachDocumentDialog
+            open={attachOpen}
+            onOpenChange={setAttachOpen}
+            fids={fids}
+            onAttached={onActionComplete}
+          />
           <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
             <DialogTrigger
               render={<Button variant="destructive-ghost" size="xs" disabled={working} />}

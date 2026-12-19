@@ -1785,6 +1785,12 @@ export async function mockLedgerApi(
   // Documents live in per-page state, so uploads, edits and deletes show up
   // in later calls.
   const documentStore = createDocumentStore(transactionsOverride ?? mockTransactions);
+  // Transactions and register rows report their documentIds from the store,
+  // so attaching, detaching and uploading with attachFids show up on rows.
+  const withDocumentIds = (tx) => {
+    const documentIds = tx.fid ? documentStore.documentIdsFor(tx.fid) : [];
+    return documentIds.length > 0 || tx.documentIds ? { ...tx, documentIds } : tx;
+  };
 
   await page.route("**/float.v1.LedgerService/**", async (route) => {
     const url = route.request().url();
@@ -1978,7 +1984,7 @@ export async function mockLedgerApi(
         const offset = reqBody.offset || 0;
         const limit = reqBody.limit || 0;
         txs = txs.slice(offset, limit > 0 ? offset + limit : undefined);
-        body = { transactions: txs, total, hasNext: limit > 0 && offset + limit < total };
+        body = { transactions: txs.map(withDocumentIds), total, hasNext: limit > 0 && offset + limit < total };
         break;
       }
       case "ListLots":
@@ -1986,7 +1992,7 @@ export async function mockLedgerApi(
         break;
       case "GetAccountRegister":
         body = {
-          rows: accountRegisterRows ?? mockAccountRegisterRows,
+          rows: (accountRegisterRows ?? mockAccountRegisterRows).map(withDocumentIds),
           total: (accountRegisterRows ?? mockAccountRegisterRows).length,
           hasNext: false,
         };
@@ -2009,9 +2015,21 @@ export async function mockLedgerApi(
       case "ModifyTags":
         body = {};
         break;
-      case "BulkEditTransactions":
-        body = { transactions: [] };
+      case "BulkEditTransactions": {
+        // Document links are applied (so rows and documents reflect them);
+        // other operations are accepted without changing the mock data.
+        try {
+          documentStore.bulkEdit(reqBody);
+        } catch (err) {
+          if (!err.rpcError) throw err;
+          const { status, code, message } = err.rpcError;
+          await route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ code, message }) });
+          return;
+        }
+        const fids = new Set(reqBody.fids ?? []);
+        body = { transactions: (transactionsOverride ?? mockTransactions).filter((tx) => fids.has(tx.fid)).map(withDocumentIds) };
         break;
+      }
       case "ListBankProfiles":
         body = { profiles: mockBankProfiles };
         break;

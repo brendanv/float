@@ -1454,8 +1454,11 @@ type AccountRegisterRow struct {
 	RunningTotal        []*Amount              `protobuf:"bytes,9,rep,name=running_total,json=runningTotal,proto3" json:"running_total,omitempty"`                                        // Running balance of the focused account after this row
 	Tags                map[string]string      `protobuf:"bytes,10,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // Non-float-* tags on the transaction
 	StripeTransactionId *string                `protobuf:"bytes,11,opt,name=stripe_transaction_id,json=stripeTransactionId,proto3,oneof" json:"stripe_transaction_id,omitempty"`          // Stripe Financial Connections transaction ID; nil if not a Stripe import
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// IDs of documents (statements, receipts, ...) linked to the transaction,
+	// as in Transaction.document_ids.
+	DocumentIds   []string `protobuf:"bytes,12,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountRegisterRow) Reset() {
@@ -1563,6 +1566,13 @@ func (x *AccountRegisterRow) GetStripeTransactionId() string {
 		return *x.StripeTransactionId
 	}
 	return ""
+}
+
+func (x *AccountRegisterRow) GetDocumentIds() []string {
+	if x != nil {
+		return x.DocumentIds
+	}
+	return nil
 }
 
 type GetAccountRegisterRequest struct {
@@ -13332,7 +13342,7 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x05value\x18\x03 \x01(\tR\x05value\x12\x12\n" +
 	"\x04tree\x18\x04 \x01(\bR\x04tree\"F\n" +
 	"\x13GetBalancesResponse\x12/\n" +
-	"\x06report\x18\x01 \x01(\v2\x17.float.v1.BalanceReportR\x06report\"\x8b\x04\n" +
+	"\x06report\x18\x01 \x01(\v2\x17.float.v1.BalanceReportR\x06report\"\xae\x04\n" +
 	"\x12AccountRegisterRow\x12\x10\n" +
 	"\x03fid\x18\x01 \x01(\tR\x03fid\x12\x12\n" +
 	"\x04date\x18\x02 \x01(\tR\x04date\x12 \n" +
@@ -13345,7 +13355,8 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\rrunning_total\x18\t \x03(\v2\x10.float.v1.AmountR\frunningTotal\x12:\n" +
 	"\x04tags\x18\n" +
 	" \x03(\v2&.float.v1.AccountRegisterRow.TagsEntryR\x04tags\x127\n" +
-	"\x15stripe_transaction_id\x18\v \x01(\tH\x02R\x13stripeTransactionId\x88\x01\x01\x1a7\n" +
+	"\x15stripe_transaction_id\x18\v \x01(\tH\x02R\x13stripeTransactionId\x88\x01\x01\x12!\n" +
+	"\fdocument_ids\x18\f \x03(\tR\vdocumentIds\x1a7\n" +
 	"\tTagsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +

@@ -193,13 +193,25 @@ function docDate(d) {
 // req), which answers a document RPC with { body, undoable } or throws
 // { rpcError: { status, code, message } }; it returns null for other
 // methods. linkedFor(id) is the set of FIDs linked to a document, for the
-// ListTransactions tag:float-docs= filter.
+// ListTransactions tag:float-docs= filter; documentIdsFor(fid) is a
+// transaction's documentIds (in link order, like the float-docs tag), and
+// bulkEdit(req) applies BulkEditTransactions' attach/detach operations.
 export function createDocumentStore(transactions) {
   const docs = mockDocuments.map((d) => ({ ...d, labels: [...d.labels] }));
   const content = new Map(Object.entries(mockDocumentContent));
   const links = new Map(docs.map((d) => [d.id, new Set()]));
+  const txDocs = new Map(); // fid → document IDs, in link order
+  const link = (id, fid) => {
+    links.get(id).add(fid);
+    const ids = txDocs.get(fid) ?? [];
+    if (!ids.includes(id)) txDocs.set(fid, [...ids, id]);
+  };
+  const unlink = (id, fid) => {
+    links.get(id)?.delete(fid);
+    txDocs.set(fid, (txDocs.get(fid) ?? []).filter((x) => x !== id));
+  };
   for (const tx of transactions) {
-    for (const id of tx.documentIds ?? []) links.get(id)?.add(tx.fid);
+    for (const id of tx.documentIds ?? []) if (links.has(id)) link(id, tx.fid);
   }
   let uploads = 0;
 
@@ -240,7 +252,7 @@ export function createDocumentStore(transactions) {
     const existing = docs.find((d) => d.sha256 === hash);
     const fids = req.attachFids ?? [];
     if (existing) {
-      for (const fid of fids) links.get(existing.id).add(fid);
+      for (const fid of fids) link(existing.id, fid);
       return { body: { document: withLinks(existing), alreadyExisted: true }, undoable: fids.length > 0 };
     }
     uploads++;
@@ -258,7 +270,8 @@ export function createDocumentStore(transactions) {
     };
     docs.push(doc);
     content.set(doc.id, buf);
-    links.set(doc.id, new Set(fids));
+    links.set(doc.id, new Set());
+    for (const fid of fids) link(doc.id, fid);
     return { body: { document: withLinks(doc) }, undoable: true };
   }
 
@@ -280,6 +293,7 @@ export function createDocumentStore(transactions) {
     if (linked.length > 0 && !req.unlink) {
       throw rpcError(400, "failed_precondition", `document ${d.id} is linked to ${linked.join(", ")}; set unlink to delete it anyway`);
     }
+    for (const fid of linked) unlink(d.id, fid);
     docs.splice(docs.indexOf(d), 1);
     content.delete(d.id);
     links.delete(d.id);
@@ -310,5 +324,24 @@ export function createDocumentStore(transactions) {
     }
   }
 
-  return { handle, linkedFor: (id) => links.get(id) ?? new Set() };
+  // bulkEdit applies the attach/detach operations of a BulkEditTransactions
+  // request (proto JSON: { attachDocument: { documentId } }); like floatd,
+  // attaching an unknown document fails the whole request and writes nothing.
+  function bulkEdit(req) {
+    const ops = req.operations ?? [];
+    for (const op of ops) if (op.attachDocument) find(op.attachDocument.documentId);
+    for (const op of ops) {
+      for (const fid of req.fids ?? []) {
+        if (op.attachDocument) link(op.attachDocument.documentId, fid);
+        if (op.detachDocument) unlink(op.detachDocument.documentId, fid);
+      }
+    }
+  }
+
+  return {
+    handle,
+    bulkEdit,
+    linkedFor: (id) => links.get(id) ?? new Set(),
+    documentIdsFor: (fid) => txDocs.get(fid) ?? [],
+  };
 }

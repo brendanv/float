@@ -69,3 +69,19 @@ export function linkedTransactionsQuery(documentId) {
 export function countLabel(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+// attachDocumentOp / detachDocumentOp are BulkEditTransactions operations
+// that link or unlink a document on every listed transaction.
+export function attachDocumentOp(documentId) {
+  return { operation: { case: "attachDocument", value: { documentId } } };
+}
+
+export function detachDocumentOp(documentId) {
+  return { operation: { case: "detachDocument", value: { documentId } } };
+}
+
+// attachmentsLabel is the accessible name of a row's paperclip, e.g.
+// "2 documents attached".
+export function attachmentsLabel(n) {
+  return `${countLabel(n, "document")} attached`;
+}

@@ -40,7 +40,7 @@ src/
 ├── style.css          # Global styles + Tailwind base/theme
 ├── components/
 │   ├── ui/            # shadcn/ui components
-│   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions
+│   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions, transaction attachments
 │   └── *.jsx          # shared app components and tables/forms
 ├── hooks/
 │   ├── use-mobile.js  # responsive breakpoint detection
@@ -59,7 +59,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | Route | Component | Nav (group › tab) | Description |
 |-------|-----------|-------------------|-------------|
 | `/` | `HomePage` | Overview | Net worth hero + sparkline, assets/liabilities waterline, accounts list, month spending, review and missing-transfer notices |
-| `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit |
+| `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit (incl. Attach document), paperclip on rows with documents |
 | `/add` | `AddTransactionPage` | Transactions | Full-page add transaction form |
 | `/trends` | `TrendsPage` | Reports › Net worth | Net worth hero, chart and spending by category |
 | `/monthly` | `MonthlyDashboardPage` | Reports › Income & spending | Income statement matrix (sticky account column, pinned Avg/Total) |
@@ -135,6 +135,8 @@ Undo: a transport interceptor in `client.js` reads the `float-snapshot` trailer 
 After any ledger mutation call `invalidateLedgerQueries(queryClient)` from `query-keys.js`: floatd bumps its cache generation on every write, so any ledger-derived query may be stale, and a hand-picked key list misses pages (with `staleTime: 30s` they would show old data). Keep query-key construction centralized in `query-keys.js`.
 
 Documents: after uploading, editing, deleting, attaching or detaching a document call `invalidateDocumentQueries(queryClient)` (documents list their linked transactions and transactions their document IDs, so both refresh). A document's bytes (`queryKeys.documentContent`) never change for an ID, so invalidation skips them. Render bytes only through `DocumentViewer`/`useBlobUrl`, which show PDFs and the allowed image types inline and offer anything else as a download. Single deletes of an unlinked document don't confirm (undo covers it); a linked one asks first because it also changes those transactions (`unlink: true`).
+
+Transaction attachments live in `components/documents/transaction-attachments.jsx`: `AttachmentIndicator` (the paperclip in a row's description cell on desktop and next to the amount on phone cards; a button that opens the document, or a menu of them when there are several, except on phone rows that open the editor on tap, where it is a labelled glyph), `TransactionAttachments` (the editor's Attachments section, rendered by `EditableDetailRow` after its form because it saves at once: open, detach, Attach existing, Upload & attach) and `AttachDocumentDialog` (DocumentPicker → one `BulkEditTransactions` `attachDocument`, also the bulk bar's Attach document). The add-transaction form has no attachments (links need a saved FID); attach from the editor after saving. Register rows carry `documentIds` too. Attach/detach are bulk edits, labelled "Document attached/detached" by `undoLabel`; the `BulkEditTransactions` mock applies them to the document store, and mocked transactions and register rows report `documentIds` from it.
 
 Build hledger query tokens from UI values with `src/lib/hledger-query.js`: `payee:`/`desc:`/`tag:` values are regexes, so literal names must go through `escapeRegex`/`exactRegex` (e.g. `SQ *COFFEE`), and `dateRangeQuery` handles open-ended ranges. `isHledgerQuery` decides whether search text is a raw hledger query (sent as tokens, shown in mono) or literal description text.
 

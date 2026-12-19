@@ -159,6 +159,7 @@ func toProtoAccountRegisterRow(r hledger.AregisterRow) *floatv1.AccountRegisterR
 		RunningTotal:        balance,
 		Tags:                tags,
 		StripeTransactionId: stripeTxnID,
+		DocumentIds:         documents.Links(r.Transaction.FloatMeta),
 	}
 	row.Payee = r.Transaction.Payee
 	row.Note = r.Transaction.Note
