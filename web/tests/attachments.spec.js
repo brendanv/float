@@ -164,6 +164,61 @@ test.describe("desktop", () => {
     await expect(section.locator("[data-slot=attachment]")).toHaveCount(2);
     await expect(section.locator(`[data-slot=attachment][data-id=${MOCK_RECEIPT_ID}]`)).toContainText(RECEIPT);
     await expect(clip(row(page, COSTCO))).toHaveAccessibleName("2 documents attached");
+    // Nothing was uploaded this time, only a link added.
+    await expect(toast(page)).toHaveText(/^Document attached/);
+  });
+
+  test("Enter in the description saves the transaction, not an attachment", async ({ page }) => {
+    const updates = captureRpc(page, "UpdateTransaction");
+    const edits = captureRpc(page, "BulkEditTransactions");
+    const uploads = captureRpc(page, "UploadDocument");
+    await page.goto("/#/transactions");
+    await openEditor(page, WHOLE_FOODS);
+    const description = page.getByLabel("Description", { exact: true });
+    await description.fill("Whole Foods Market | weekly shop");
+    await description.press("Enter");
+
+    await expect.poll(() => updates.length).toBe(1);
+    expect(updates[0]).toMatchObject({ fid: WHOLE_FOODS, description: "Whole Foods Market | weekly shop" });
+    await expect(toast(page)).toContainText("Transaction saved");
+    expect(edits).toEqual([]);
+    expect(uploads).toEqual([]);
+  });
+
+  test("undo and redo of a detach and an attach restore the links", async ({ page }) => {
+    const undos = captureRpc(page, "UndoSnapshot");
+    await page.goto("/#/transactions");
+    const section = await openEditor(page, WHOLE_FOODS);
+    const attachments = section.locator("[data-slot=attachment]");
+
+    await section.getByRole("button", { name: `Detach ${STATEMENT}` }).click();
+    await expect(section.getByText("No documents attached.")).toBeVisible();
+    await expect(clip(row(page, WHOLE_FOODS))).toHaveCount(0);
+
+    // Undo puts the link back, on the row and in the editor.
+    await toast(page).getByRole("button", { name: "Undo" }).click();
+    await expect(toast(page)).toContainText("Change undone");
+    await expect(attachments).toHaveCount(1);
+    await expect(attachments.first()).toContainText(STATEMENT);
+    await expect(clip(row(page, WHOLE_FOODS))).toHaveAccessibleName("1 document attached");
+    expect(undos).toHaveLength(1);
+
+    // Redo detaches again.
+    await toast(page).getByRole("button", { name: "Redo" }).click();
+    await expect(section.getByText("No documents attached.")).toBeVisible();
+    await expect(clip(row(page, WHOLE_FOODS))).toHaveCount(0);
+
+    // Attaching, then undoing, leaves it unattached.
+    await section.getByRole("button", { name: "Attach existing" }).click();
+    const dialog = page.getByRole("dialog", { name: "Attach a document" });
+    await dialog.locator("[data-slot=document-row]").filter({ hasText: RECEIPT }).click();
+    await expect(dialog).toBeHidden();
+    await expect(attachments).toHaveCount(1);
+    await expect(toast(page)).toContainText("Document attached");
+    await toast(page).getByRole("button", { name: "Undo" }).click();
+    await expect(toast(page)).toContainText("Change undone");
+    await expect(section.getByText("No documents attached.")).toBeVisible();
+    await expect(clip(row(page, WHOLE_FOODS))).toHaveCount(0);
   });
 
   test("bulk attaches a document to the selected transactions", async ({ page }) => {
@@ -283,5 +338,37 @@ test.describe("phone", () => {
         .map((n) => n.getAttribute("data-slot") || n.tagName);
     });
     expect(overflow).toEqual([]);
+  });
+
+  test("closing a document opened from the editor leaves the editor usable", async ({ page }) => {
+    await mockLedgerApi(page);
+    const updates = captureRpc(page, "UpdateTransaction");
+    await page.goto("/#/transactions");
+    await card(page, WHOLE_FOODS).click();
+    const editor = page.locator("[data-slot=drawer-content]").filter({ hasText: "Edit Transaction" });
+    const section = editor.getByRole("region", { name: "Attachments" });
+    await section.scrollIntoViewIfNeeded();
+
+    // Open the attached statement in a nested drawer, then close it.
+    await section.locator("[data-slot=attachment] [data-slot=document-row]").first().click();
+    const viewer = page.locator("[data-slot=drawer-content]").filter({ has: page.locator("[data-slot=document-detail]") });
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole("heading", { name: STATEMENT })).toBeVisible();
+    await viewer.getByRole("button", { name: "Close" }).click();
+    await expect(viewer).toBeHidden();
+
+    // The editor still scrolls, takes focus and typing, and saves on tap.
+    await expect(editor).toBeVisible();
+    const description = editor.getByLabel("Description", { exact: true });
+    await description.scrollIntoViewIfNeeded();
+    await description.tap();
+    await expect(description).toBeFocused();
+    await description.fill("Whole Foods Market | groceries");
+    const save = editor.getByRole("button", { name: "Save" });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport();
+    await save.tap();
+    await expect.poll(() => updates.length).toBe(1);
+    expect(updates[0]).toMatchObject({ fid: WHOLE_FOODS, description: "Whole Foods Market | groceries" });
   });
 });

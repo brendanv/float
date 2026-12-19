@@ -29,7 +29,7 @@ const reportUndoableChanges = (next) => async (req) => {
   const method = req.method.name;
   if (!res.stream) {
     const hash = res.trailer.get(SNAPSHOT_TRAILER);
-    if (hash) reportUndoable({ method, hash, request: req.message });
+    if (hash) reportUndoable({ method, hash, request: req.message, response: res.message });
     return res;
   }
   const messages = res.message;

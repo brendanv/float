@@ -190,12 +190,19 @@ function docDate(d) {
 }
 
 // createDocumentStore returns per-page document state and handle(method,
-// req), which answers a document RPC with { body, undoable } or throws
-// { rpcError: { status, code, message } }; it returns null for other
+// req), which answers a document RPC with { body, undoable, before } or
+// throws { rpcError: { status, code, message } }; it returns null for other
 // methods. linkedFor(id) is the set of FIDs linked to a document, for the
 // ListTransactions tag:float-docs= filter; documentIdsFor(fid) is a
 // transaction's documentIds (in link order, like the float-docs tag), and
-// bulkEdit(req) applies BulkEditTransactions' attach/detach operations.
+// bulkEdit(req) applies BulkEditTransactions' attach/detach operations and
+// returns `before`. `transactions` are every row the mock serves (their
+// FIDs are the ones that exist, for attachFids).
+//
+// Undo: `before` is the state a write started from; remember(hash, before)
+// files it under the snapshot hash the response carried, and undo(hash,
+// newHash) restores it (keeping the state it replaced under newHash, so
+// undoing the undo redoes). A hash the store never saw changes nothing.
 export function createDocumentStore(transactions) {
   const docs = mockDocuments.map((d) => ({ ...d, labels: [...d.labels] }));
   const content = new Map(Object.entries(mockDocumentContent));
@@ -210,10 +217,28 @@ export function createDocumentStore(transactions) {
     links.get(id)?.delete(fid);
     txDocs.set(fid, (txDocs.get(fid) ?? []).filter((x) => x !== id));
   };
+  const knownFids = new Set(transactions.map((tx) => tx.fid).filter(Boolean));
   for (const tx of transactions) {
     for (const id of tx.documentIds ?? []) if (links.has(id)) link(id, tx.fid);
   }
   let uploads = 0;
+
+  // capture / restore copy the whole store (it is a handful of documents).
+  const capture = () => ({
+    docs: docs.map((d) => ({ ...d, labels: [...d.labels] })),
+    content: new Map(content),
+    links: new Map([...links].map(([id, fids]) => [id, new Set(fids)])),
+    txDocs: new Map([...txDocs].map(([fid, ids]) => [fid, [...ids]])),
+  });
+  // restore takes over a captured state (undo uses each one once).
+  const restore = (state) => {
+    docs.splice(0, docs.length, ...state.docs);
+    for (const [map, from] of [[content, state.content], [links, state.links], [txDocs, state.txDocs]]) {
+      map.clear();
+      for (const [k, v] of from) map.set(k, v);
+    }
+  };
+  const snapshots = new Map(); // snapshot hash → state before that write
 
   const withLinks = (d) => ({ ...d, linkedFids: [...(links.get(d.id) ?? [])].sort() });
   const find = (id) => {
@@ -250,10 +275,17 @@ export function createDocumentStore(transactions) {
     const contentType = sniff(buf);
     const hash = sha256(buf);
     const existing = docs.find((d) => d.sha256 === hash);
-    const fids = req.attachFids ?? [];
+    const fids = [...new Set(req.attachFids ?? [])];
+    // Like floatd, an unknown fid fails the whole upload and writes nothing.
+    for (const fid of fids) {
+      if (!knownFids.has(fid)) throw rpcError(404, "not_found", `transaction ${fid}: not found`);
+    }
+    const before = capture();
     if (existing) {
-      for (const fid of fids) link(existing.id, fid);
-      return { body: { document: withLinks(existing), alreadyExisted: true }, undoable: fids.length > 0 };
+      // Only new links are a change; nothing new means no snapshot.
+      const added = fids.filter((fid) => !links.get(existing.id).has(fid));
+      for (const fid of added) link(existing.id, fid);
+      return { body: { document: withLinks(existing), alreadyExisted: true }, undoable: added.length > 0, before };
     }
     uploads++;
     const doc = {
@@ -272,11 +304,12 @@ export function createDocumentStore(transactions) {
     content.set(doc.id, buf);
     links.set(doc.id, new Set());
     for (const fid of fids) link(doc.id, fid);
-    return { body: { document: withLinks(doc) }, undoable: true };
+    return { body: { document: withLinks(doc) }, undoable: true, before };
   }
 
   function update(req) {
     const d = find(req.id);
+    const before = capture();
     if (req.title !== undefined) d.title = req.title;
     if (req.date !== undefined) d.date = req.date;
     if (req.notes !== undefined) d.notes = req.notes;
@@ -284,7 +317,7 @@ export function createDocumentStore(transactions) {
     for (const l of req.addLabels ?? []) labels.add(l);
     for (const l of req.removeLabels ?? []) labels.delete(l);
     d.labels = [...labels].sort();
-    return { body: { document: withLinks(d) }, undoable: true };
+    return { body: { document: withLinks(d) }, undoable: true, before };
   }
 
   function remove(req) {
@@ -293,11 +326,12 @@ export function createDocumentStore(transactions) {
     if (linked.length > 0 && !req.unlink) {
       throw rpcError(400, "failed_precondition", `document ${d.id} is linked to ${linked.join(", ")}; set unlink to delete it anyway`);
     }
+    const before = capture();
     for (const fid of linked) unlink(d.id, fid);
     docs.splice(docs.indexOf(d), 1);
     content.delete(d.id);
     links.delete(d.id);
-    return { body: req.unlink ? { unlinkedFids: linked } : {}, undoable: true };
+    return { body: req.unlink ? { unlinkedFids: linked } : {}, undoable: true, before };
   }
 
   function handle(method, req) {
@@ -330,17 +364,31 @@ export function createDocumentStore(transactions) {
   function bulkEdit(req) {
     const ops = req.operations ?? [];
     for (const op of ops) if (op.attachDocument) find(op.attachDocument.documentId);
+    const before = capture();
     for (const op of ops) {
       for (const fid of req.fids ?? []) {
         if (op.attachDocument) link(op.attachDocument.documentId, fid);
         if (op.detachDocument) unlink(op.detachDocument.documentId, fid);
       }
     }
+    return before;
+  }
+
+  function undo(hash, newHash) {
+    const state = snapshots.get(hash);
+    if (!state) return;
+    snapshots.delete(hash);
+    snapshots.set(newHash, capture());
+    restore(state);
   }
 
   return {
     handle,
     bulkEdit,
+    remember: (hash, before) => {
+      if (before) snapshots.set(hash, before);
+    },
+    undo,
     linkedFor: (id) => links.get(id) ?? new Set(),
     documentIdsFor: (fid) => txDocs.get(fid) ?? [],
   };

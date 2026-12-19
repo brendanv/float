@@ -1784,7 +1784,10 @@ export async function mockLedgerApi(
 ) {
   // Documents live in per-page state, so uploads, edits and deletes show up
   // in later calls.
-  const documentStore = createDocumentStore(transactionsOverride ?? mockTransactions);
+  const documentStore = createDocumentStore([
+    ...(transactionsOverride ?? mockTransactions),
+    ...(accountRegisterRows ?? mockAccountRegisterRows),
+  ]);
   // Transactions and register rows report their documentIds from the store,
   // so attaching, detaching and uploading with attachFids show up on rows.
   const withDocumentIds = (tx) => {
@@ -1797,6 +1800,9 @@ export async function mockLedgerApi(
     const method = url.split("/").pop();
 
     let body = {};
+    // The document-store state a write started from, filed under the
+    // response's snapshot hash so UndoSnapshot can restore it.
+    let documentsBefore = null;
 
     let reqBody = {};
     try {
@@ -1815,7 +1821,11 @@ export async function mockLedgerApi(
     if (documentResult) {
       // Like floatd, a call that saved nothing (an upload of a file already
       // stored) gets no snapshot trailer.
-      const headers = documentResult.undoable ? { "trailer-float-snapshot": nextSnapshot(page) } : {};
+      const headers = {};
+      if (documentResult.undoable) {
+        headers["trailer-float-snapshot"] = nextSnapshot(page);
+        documentStore.remember(headers["trailer-float-snapshot"], documentResult.before);
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -2019,7 +2029,7 @@ export async function mockLedgerApi(
         // Document links are applied (so rows and documents reflect them);
         // other operations are accepted without changing the mock data.
         try {
-          documentStore.bulkEdit(reqBody);
+          documentsBefore = documentStore.bulkEdit(reqBody);
         } catch (err) {
           if (!err.rpcError) throw err;
           const { status, code, message } = err.rpcError;
@@ -2389,9 +2399,14 @@ export async function mockLedgerApi(
       case "RestoreSnapshot":
         body = {};
         break;
-      case "UndoSnapshot":
-        body = { snapshot: nextSnapshot(page), message: "undo: mocked change" };
+      case "UndoSnapshot": {
+        // Document changes are really reverted (and redone); anything else
+        // only gets a new snapshot.
+        const snapshot = nextSnapshot(page);
+        documentStore.undo(reqBody.hash, snapshot);
+        body = { snapshot, message: "undo: mocked change" };
         break;
+      }
       case "BulkDeleteTransactions":
         await fulfillStream(route, page, method, [{ progress: { deleted: 1, total: 1 } }, { result: { deletedCount: 1 } }]);
         return;
@@ -2426,6 +2441,7 @@ export async function mockLedgerApi(
     }
     // Connect unary trailers travel as "trailer-" prefixed headers.
     const headers = UNDOABLE_METHODS.has(method) ? { "trailer-float-snapshot": nextSnapshot(page) } : {};
+    if (headers["trailer-float-snapshot"]) documentStore.remember(headers["trailer-float-snapshot"], documentsBefore);
     await route.fulfill({
       status: 200,
       contentType: "application/json",

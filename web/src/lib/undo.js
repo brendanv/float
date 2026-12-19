@@ -7,9 +7,9 @@ export const SNAPSHOT_TRAILER = "float-snapshot";
 
 const listeners = new Set();
 
-// onUndoable subscribes fn({ method, hash, request }) and returns an
-// unsubscribe function. request is the unary request message (undefined for
-// streaming calls).
+// onUndoable subscribes fn({ method, hash, request, response }) and returns
+// an unsubscribe function. request and response are the unary messages
+// (undefined for streaming calls).
 export function onUndoable(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -35,8 +35,15 @@ function bulkEditLabel(request) {
   return count(n, "Transaction updated", "transactions updated");
 }
 
+// uploadLabel names an UploadDocument change. Bytes already stored with
+// attachFids only add links (floatd sends no trailer when nothing changed).
+function uploadLabel(request, response) {
+  if (!request?.attachFids?.length) return "Document uploaded";
+  return response?.alreadyExisted ? "Document attached" : "Document uploaded and attached";
+}
+
 // undoLabel describes a change in its toast, e.g. "Transaction deleted".
-export function undoLabel({ method, request }) {
+export function undoLabel({ method, request, response }) {
   switch (method) {
     case "DeleteTransaction":
       return "Transaction deleted";
@@ -64,7 +71,7 @@ export function undoLabel({ method, request }) {
     case "RestoreSnapshot":
       return "Snapshot restored";
     case "UploadDocument":
-      return request?.attachFids?.length ? "Document uploaded and attached" : "Document uploaded";
+      return uploadLabel(request, response);
     case "UpdateDocument":
       return "Document updated";
     case "DeleteDocument":
