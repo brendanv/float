@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	_ "image/gif" // decoder registration; image.Decode returns a GIF's first frame
 	"image/jpeg"
 	_ "image/png" // decoder registration
@@ -24,11 +25,16 @@ const (
 	// a small file can declare a huge canvas and decoding allocates it all.
 	// 50 MP covers any phone camera.
 	MaxModelImagePixels = 50_000_000
+	// MaxModelImageDecodedBytes caps the memory decoding allocates: pixels
+	// times bytes per pixel of the header's color model (8 for a 16-bit
+	// RGBA PNG, so a 50 MP one would need 400 MB).
+	MaxModelImageDecodedBytes = 256 << 20
 	// ModelImageQuality is the JPEG quality of ModelImage output.
 	ModelImageQuality = 85
 )
 
-// ErrImageTooLarge is returned by ModelImage for images over MaxModelImagePixels.
+// ErrImageTooLarge is returned by ModelImage for images over
+// MaxModelImagePixels or MaxModelImageDecodedBytes.
 var ErrImageTooLarge = errors.New("image too large")
 
 // modelImageFormats are the image.DecodeConfig format names ModelImage accepts.
@@ -62,8 +68,8 @@ func ModelImage(data []byte, maxEdge int) ([]byte, error) {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return nil, fmt.Errorf("documents: model image: invalid dimensions %dx%d", cfg.Width, cfg.Height)
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > MaxModelImagePixels {
-		return nil, fmt.Errorf("documents: model image: %dx%d: %w (max %d pixels)", cfg.Width, cfg.Height, ErrImageTooLarge, MaxModelImagePixels)
+	if err := checkDecodeSize(cfg); err != nil {
+		return nil, fmt.Errorf("documents: model image: %w", err)
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -89,6 +95,44 @@ func ModelImage(data []byte, maxEdge int) ([]byte, error) {
 		return nil, fmt.Errorf("documents: model image: encode: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// checkDecodeSize refuses images whose header promises more than
+// MaxModelImagePixels or MaxModelImageDecodedBytes, before decoding
+// allocates them.
+func checkDecodeSize(cfg image.Config) error {
+	pixels := int64(cfg.Width) * int64(cfg.Height)
+	if pixels > MaxModelImagePixels {
+		return fmt.Errorf("%dx%d: %w (max %d pixels)", cfg.Width, cfg.Height, ErrImageTooLarge, MaxModelImagePixels)
+	}
+	if decoded := pixels * decodedBytesPerPixel(cfg.ColorModel) / 2; decoded > MaxModelImageDecodedBytes {
+		return fmt.Errorf("%dx%d: %w (decodes to %d MiB, max %d MiB)", cfg.Width, cfg.Height, ErrImageTooLarge, decoded>>20, MaxModelImageDecodedBytes>>20)
+	}
+	return nil
+}
+
+// decodedBytesPerPixel is twice the bytes per pixel the decoder allocates
+// for an image of color model m (twice, so 4:2:0 YCbCr's 1.5 is whole).
+// Models it doesn't know count as the widest, 16-bit RGBA.
+func decodedBytesPerPixel(m color.Model) int64 {
+	switch m {
+	case color.GrayModel, color.AlphaModel:
+		return 2
+	case color.Gray16Model, color.Alpha16Model:
+		return 4
+	case color.YCbCrModel:
+		// JPEG and lossy WebP decode to YCbCr: 3 bytes per pixel at 4:4:4,
+		// 1.5 at the usual 4:2:0. The header doesn't say which, so assume 4:4:4.
+		return 6
+	case color.RGBAModel, color.NRGBAModel, color.CMYKModel, color.NYCbCrAModel:
+		return 8
+	case color.RGBA64Model, color.NRGBA64Model:
+		return 16
+	}
+	if _, ok := m.(color.Palette); ok {
+		return 2
+	}
+	return 16
 }
 
 // fitWithin scales w×h so the long edge is at most maxEdge, keeping the aspect

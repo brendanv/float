@@ -10,6 +10,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -289,6 +290,53 @@ func TestModelImageErrors(t *testing.T) {
 	pngData := pngBytes(t, 10, 10)
 	if _, err := ModelImage(pngData[:len(pngData)-20], 0); err == nil {
 		t.Error("corrupt png: want error")
+	}
+}
+
+// setPNGFormat rewrites a PNG's IHDR bit depth and color type (and CRC).
+func setPNGFormat(t *testing.T, data []byte, depth, colorType byte) []byte {
+	t.Helper()
+	out := bytes.Clone(data)
+	out[24], out[25] = depth, colorType
+	binary.BigEndian.PutUint32(out[29:], crc32.ChecksumIEEE(out[12:29]))
+	return out
+}
+
+// The decode budget counts bytes per pixel: a 16-bit RGBA PNG under the
+// pixel cap still decodes to far more memory than an 8-bit one.
+func TestModelImageDecodedBytes(t *testing.T) {
+	// 7000×7000 = 49 MP: under MaxModelImagePixels, but 392 MB at 16-bit
+	// RGBA. Refused from the header alone, before any allocation.
+	big := setPNGFormat(t, setPNGSize(t, pngBytes(t, 4, 4), 7000, 7000), 16, 6)
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(big))
+	if err != nil || cfg.ColorModel != color.NRGBA64Model {
+		t.Fatalf("fixture header: %v, %v", cfg.ColorModel, err)
+	}
+	if _, err := ModelImage(big, 0); !errors.Is(err, ErrImageTooLarge) || !strings.Contains(err.Error(), "decodes to") {
+		t.Errorf("16-bit 49 MP: err = %v, want ErrImageTooLarge (decoded bytes)", err)
+	}
+
+	tests := []struct {
+		name  string
+		w, h  int
+		model color.Model
+		ok    bool
+	}{
+		{"8-bit RGBA 49 MP", 7000, 7000, color.NRGBAModel, true},
+		{"16-bit RGBA 49 MP", 7000, 7000, color.NRGBA64Model, false},
+		{"16-bit RGBA 30 MP", 6000, 5000, color.RGBA64Model, true},
+		{"16-bit gray 49 MP", 7000, 7000, color.Gray16Model, true},
+		{"YCbCr 48 MP", 8000, 6000, color.YCbCrModel, true},
+		{"paletted 49 MP", 7000, 7000, color.Palette{color.Black, color.White}, true},
+		{"unknown model 30 MP", 6000, 5000, color.ModelFunc(func(c color.Color) color.Color { return c }), true},
+		{"unknown model 40 MP", 8000, 5000, color.ModelFunc(func(c color.Color) color.Color { return c }), false},
+		{"8-bit RGBA 51 MP", 10000, 5100, color.NRGBAModel, false},
+	}
+	for _, tt := range tests {
+		err := checkDecodeSize(image.Config{Width: tt.w, Height: tt.h, ColorModel: tt.model})
+		if tt.ok != (err == nil) || err != nil && !errors.Is(err, ErrImageTooLarge) {
+			t.Errorf("%s: err = %v, want ok=%v", tt.name, err, tt.ok)
+		}
 	}
 }
 
