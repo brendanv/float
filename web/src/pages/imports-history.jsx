@@ -14,6 +14,7 @@ import { ledgerClient } from "../client.js";
 import { queryKeys } from "../query-keys.js";
 import { Loading } from "../components/loading.jsx";
 import { ErrorBanner } from "../components/error-banner.jsx";
+import { DocumentDetailDialog } from "../components/documents/document-detail.jsx";
 import { EmptyState } from "../components/empty-state.jsx";
 import { TableSortHeader } from "../components/table-sort-header.jsx";
 import { TablePagination } from "../components/table-pagination.jsx";
@@ -29,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { downloadBlob } from "@/lib/download";
+import { importTransactionsSearch } from "@/lib/documents.js";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +39,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+// ImportFileDialog shows a CSV batch's original file read with GetImportFile.
+// Batches whose file is a document (ImportSummary.documentId) open
+// DocumentDetailDialog instead; this covers CSV batches without one, whose
+// file the server still finds in the legacy uploads/ directory.
 function ImportFileDialog({ importBatchId, open, onOpenChange }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["importFile", importBatchId],
@@ -88,9 +94,10 @@ function sourceLabel(source) {
   return SOURCE_LABEL[source] ?? source;
 }
 
-// importSearch is the /transactions search that lists one import batch.
-function importSearch(importBatchId) {
-  return { importBatchId, account: "", payee: "" };
+// hasFile reports whether a batch has an original file to show: a document,
+// or (CSV batches from before documents) a file GetImportFile may find.
+function hasFile(imp) {
+  return !!imp.documentId || imp.source === "csv";
 }
 
 const colHelper = createColumnHelper();
@@ -117,7 +124,7 @@ const importColumns = [
     cell: ({ getValue, row }) => (
       <Link
         to="/transactions"
-        search={importSearch(row.original.importBatchId)}
+        search={importTransactionsSearch(row.original.importBatchId)}
         onClick={(e) => e.stopPropagation()}
         className="touch-target font-medium text-foreground hover:underline"
       >
@@ -150,14 +157,14 @@ const importColumns = [
       const imp = row.original;
       return (
         <div className="flex items-center justify-end gap-1">
-          {imp.source === "csv" && (
+          {hasFile(imp) && (
             <Button
               variant="ghost"
               size="xs"
               className="text-muted-foreground"
               onClick={(e) => {
                 e.stopPropagation();
-                onViewFile(imp.importBatchId);
+                onViewFile(imp);
               }}
               aria-label="View file"
             >
@@ -215,7 +222,7 @@ function ImportsTable({ imports, onViewFile }) {
                 className="cursor-pointer"
                 title="Show these transactions"
                 onClick={() =>
-                  router.navigate({ to: "/transactions", search: importSearch(row.original.importBatchId) })
+                  router.navigate({ to: "/transactions", search: importTransactionsSearch(row.original.importBatchId) })
                 }
               >
                 {row.getVisibleCells().map((cell) => (
@@ -234,7 +241,15 @@ function ImportsTable({ imports, onViewFile }) {
 }
 
 export function ImportsHistoryPage() {
+  // The batch whose legacy file is open in ImportFileDialog, and the
+  // document open in DocumentDetailDialog.
   const [viewingBatchId, setViewingBatchId] = useState(null);
+  const [viewingDocumentId, setViewingDocumentId] = useState(null);
+
+  function viewFile(imp) {
+    if (imp.documentId) setViewingDocumentId(imp.documentId);
+    else setViewingBatchId(imp.importBatchId);
+  }
 
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.imports(),
@@ -258,7 +273,7 @@ export function ImportsHistoryPage() {
         {imports.length > 0 && (
           <ImportsTable
             imports={imports}
-            onViewFile={setViewingBatchId}
+            onViewFile={viewFile}
           />
         )}
       </Section>
@@ -268,6 +283,13 @@ export function ImportsHistoryPage() {
         open={viewingBatchId !== null}
         onOpenChange={(open) => {
           if (!open) setViewingBatchId(null);
+        }}
+      />
+      <DocumentDetailDialog
+        documentId={viewingDocumentId}
+        open={viewingDocumentId !== null}
+        onOpenChange={(open) => {
+          if (!open) setViewingDocumentId(null);
         }}
       />
     </Page>

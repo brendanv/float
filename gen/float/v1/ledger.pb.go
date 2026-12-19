@@ -6275,8 +6275,12 @@ type ImportSummary struct {
 	Date             string                 `protobuf:"bytes,2,opt,name=date,proto3" json:"date,omitempty"`                                          // "YYYY-MM-DD" extracted from batch ID
 	TransactionCount int32                  `protobuf:"varint,3,opt,name=transaction_count,json=transactionCount,proto3" json:"transaction_count,omitempty"`
 	Source           string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"` // "csv", "stripe", or the source label of an ImportStructuredTransactions batch (e.g. "api", "agent")
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// ID of the document holding the batch's original CSV file (see
+	// Document.import_batch_id), or empty when the batch has none (Stripe and
+	// structured imports, or a CSV batch whose file was deleted).
+	DocumentId    string `protobuf:"bytes,5,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ImportSummary) Reset() {
@@ -6333,6 +6337,13 @@ func (x *ImportSummary) GetTransactionCount() int32 {
 func (x *ImportSummary) GetSource() string {
 	if x != nil {
 		return x.Source
+	}
+	return ""
+}
+
+func (x *ImportSummary) GetDocumentId() string {
+	if x != nil {
+		return x.DocumentId
 	}
 	return ""
 }
@@ -6740,9 +6751,12 @@ func (x *GetImportFileRequest) GetImportBatchId() string {
 }
 
 type GetImportFileResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CsvContent    []byte                 `protobuf:"bytes,1,opt,name=csv_content,json=csvContent,proto3" json:"csv_content,omitempty"`
-	Filename      string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	CsvContent []byte                 `protobuf:"bytes,1,opt,name=csv_content,json=csvContent,proto3" json:"csv_content,omitempty"`
+	Filename   string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
+	// ID of the document holding the file; empty when it was read from the
+	// legacy uploads/ directory.
+	DocumentId    string `protobuf:"bytes,3,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6787,6 +6801,13 @@ func (x *GetImportFileResponse) GetCsvContent() []byte {
 func (x *GetImportFileResponse) GetFilename() string {
 	if x != nil {
 		return x.Filename
+	}
+	return ""
+}
+
+func (x *GetImportFileResponse) GetDocumentId() string {
+	if x != nil {
+		return x.DocumentId
 	}
 	return ""
 }
@@ -8684,7 +8705,8 @@ type Document struct {
 	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`             // 8 lowercase hex chars
 	Filename string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"` // original filename as uploaded; display only
 	// Detected from the file's bytes: "application/pdf", "image/jpeg",
-	// "image/png", "image/webp" or "image/gif".
+	// "image/png", "image/webp" or "image/gif". "text/csv" for the original
+	// file of a CSV import (only created by imports; uploads can't be CSV).
 	ContentType string `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Size        int64  `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`                              // size in bytes
 	Sha256      string `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`                           // hex SHA-256 of the content; uploading identical bytes again returns this document
@@ -8692,10 +8714,13 @@ type Document struct {
 	Title       string `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"`                             // optional human-readable title, e.g. "Chase checking, March 2026"
 	// "YYYY-MM-DD" date the document refers to (e.g. a statement's end date or
 	// a receipt's purchase date), or empty if unknown.
-	Date          string   `protobuf:"bytes,8,opt,name=date,proto3" json:"date,omitempty"`
-	Notes         string   `protobuf:"bytes,9,opt,name=notes,proto3" json:"notes,omitempty"`                              // optional free-form notes
-	Labels        []string `protobuf:"bytes,10,rep,name=labels,proto3" json:"labels,omitempty"`                           // free-form labels for filtering, e.g. "statement", "receipt"
-	LinkedFids    []string `protobuf:"bytes,11,rep,name=linked_fids,json=linkedFids,proto3" json:"linked_fids,omitempty"` // FIDs of the transactions linked to this document
+	Date       string   `protobuf:"bytes,8,opt,name=date,proto3" json:"date,omitempty"`
+	Notes      string   `protobuf:"bytes,9,opt,name=notes,proto3" json:"notes,omitempty"`                              // optional free-form notes
+	Labels     []string `protobuf:"bytes,10,rep,name=labels,proto3" json:"labels,omitempty"`                           // free-form labels for filtering, e.g. "statement", "receipt"
+	LinkedFids []string `protobuf:"bytes,11,rep,name=linked_fids,json=linkedFids,proto3" json:"linked_fids,omitempty"` // FIDs of the transactions linked to this document
+	// For the original file of a CSV import: the import batch it came from
+	// (the transactions' float-import tag). Set by the import; read-only.
+	ImportBatchId string `protobuf:"bytes,12,opt,name=import_batch_id,json=importBatchId,proto3" json:"import_batch_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8805,6 +8830,13 @@ func (x *Document) GetLinkedFids() []string {
 		return x.LinkedFids
 	}
 	return nil
+}
+
+func (x *Document) GetImportBatchId() string {
+	if x != nil {
+		return x.ImportBatchId
+	}
+	return ""
 }
 
 // UploadDocumentRequest stores a new document, sent as raw bytes by the web UI
@@ -13648,12 +13680,14 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x1eGetImportedTransactionsRequest\x12&\n" +
 	"\x0fimport_batch_id\x18\x01 \x01(\tR\rimportBatchId\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06offset\x18\x03 \x01(\x05R\x06offset\"\x90\x01\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\"\xb1\x01\n" +
 	"\rImportSummary\x12&\n" +
 	"\x0fimport_batch_id\x18\x01 \x01(\tR\rimportBatchId\x12\x12\n" +
 	"\x04date\x18\x02 \x01(\tR\x04date\x12+\n" +
 	"\x11transaction_count\x18\x03 \x01(\x05R\x10transactionCount\x12\x16\n" +
-	"\x06source\x18\x04 \x01(\tR\x06source\"\xc1\x02\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x12\x1f\n" +
+	"\vdocument_id\x18\x05 \x01(\tR\n" +
+	"documentId\"\xc1\x02\n" +
 	"\x15StructuredTransaction\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x14\n" +
@@ -13686,11 +13720,13 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x13ListImportsResponse\x121\n" +
 	"\aimports\x18\x01 \x03(\v2\x17.float.v1.ImportSummaryR\aimports\">\n" +
 	"\x14GetImportFileRequest\x12&\n" +
-	"\x0fimport_batch_id\x18\x01 \x01(\tR\rimportBatchId\"T\n" +
+	"\x0fimport_batch_id\x18\x01 \x01(\tR\rimportBatchId\"u\n" +
 	"\x15GetImportFileResponse\x12\x1f\n" +
 	"\vcsv_content\x18\x01 \x01(\fR\n" +
 	"csvContent\x12\x1a\n" +
-	"\bfilename\x18\x02 \x01(\tR\bfilename\"\xc3\x02\n" +
+	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x1f\n" +
+	"\vdocument_id\x18\x03 \x01(\tR\n" +
+	"documentId\"\xc3\x02\n" +
 	"\x0fTransactionRule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\apattern\x18\x02 \x01(\tR\apattern\x12\x14\n" +
@@ -13843,7 +13879,7 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\n" +
 	"cost_basis\x18\x03 \x01(\v2\x10.float.v1.AmountR\tcostBasis\"e\n" +
 	"\x1eGetPortfolioTimeseriesResponse\x12C\n" +
-	"\tsnapshots\x18\x01 \x03(\v2%.float.v1.PortfolioTimeseriesSnapshotR\tsnapshots\"\x9f\x02\n" +
+	"\tsnapshots\x18\x01 \x03(\v2%.float.v1.PortfolioTimeseriesSnapshotR\tsnapshots\"\xc7\x02\n" +
 	"\bDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12!\n" +
@@ -13858,7 +13894,8 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x06labels\x18\n" +
 	" \x03(\tR\x06labels\x12\x1f\n" +
 	"\vlinked_fids\x18\v \x03(\tR\n" +
-	"linkedFids\"\xc6\x01\n" +
+	"linkedFids\x12&\n" +
+	"\x0fimport_batch_id\x18\f \x01(\tR\rimportBatchId\"\xc6\x01\n" +
 	"\x15UploadDocumentRequest\x12\x1a\n" +
 	"\bfilename\x18\x01 \x01(\tR\bfilename\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\fR\acontent\x12\x14\n" +

@@ -26,17 +26,18 @@ const dateLayout = "2006-01-02"
 
 func toProtoDocument(d documents.Document, linkedFids []string) *floatv1.Document {
 	return &floatv1.Document{
-		Id:          d.ID,
-		Filename:    d.Filename,
-		ContentType: d.ContentType,
-		Size:        d.Size,
-		Sha256:      d.SHA256,
-		UploadedAt:  d.UploadedAt.UTC().Format(time.RFC3339),
-		Title:       d.Title,
-		Date:        d.Date,
-		Notes:       d.Notes,
-		Labels:      slices.Clone(d.Labels),
-		LinkedFids:  slices.Clone(linkedFids),
+		Id:            d.ID,
+		Filename:      d.Filename,
+		ContentType:   d.ContentType,
+		Size:          d.Size,
+		Sha256:        d.SHA256,
+		UploadedAt:    d.UploadedAt.UTC().Format(time.RFC3339),
+		Title:         d.Title,
+		Date:          d.Date,
+		Notes:         d.Notes,
+		Labels:        slices.Clone(d.Labels),
+		LinkedFids:    slices.Clone(linkedFids),
+		ImportBatchId: d.ImportBatchID,
 	}
 }
 

@@ -4,11 +4,15 @@
 // must go through fulfillStream, which validates each message.
 import { fromJson } from "@bufbuild/protobuf";
 import { LedgerService } from "../src/gen/float/v1/ledger_pb.js";
-import { createDocumentStore, MOCK_STATEMENT_ID } from "./mock-documents.js";
+import { createDocumentStore, MOCK_IMPORT_CSV_ID, MOCK_STATEMENT_ID } from "./mock-documents.js";
 
 export {
   mockDocuments,
   mockDocumentContent,
+  MOCK_IMPORT_BATCH_ID,
+  MOCK_IMPORT_CSV,
+  MOCK_IMPORT_CSV_FIDS,
+  MOCK_IMPORT_CSV_ID,
   MOCK_RECEIPT_ID,
   MOCK_STATEMENT_FIDS,
   MOCK_STATEMENT_ID,
@@ -1307,7 +1311,10 @@ export const mockImports = [
     importBatchId: "2026-02-28-c3d4e5f6",
     date: "2026-02-28",
     source: "csv",
-    transactionCount: 8,
+    transactionCount: 3,
+    // Its original file is a document (MOCK_IMPORT_CSV_ID); the other CSV
+    // batches predate documents and are read with GetImportFile.
+    documentId: MOCK_IMPORT_CSV_ID,
   },
   {
     importBatchId: "2026-01-31-d4e5f6a7",
@@ -2085,7 +2092,20 @@ export async function mockLedgerApi(
           hasNext: false,
         };
         break;
-      case "GetImportFile":
+      case "GetImportFile": {
+        // A batch whose file is a document is read from it (as floatd does);
+        // the others stand in for files in the legacy uploads/ directory.
+        const documentId = mockImports.find((imp) => imp.importBatchId === reqBody.importBatchId)?.documentId;
+        let doc = null;
+        try {
+          if (documentId) doc = documentStore.handle("GetDocumentContent", { id: documentId }).body;
+        } catch (_) {
+          // Deleted: fall back to the legacy file below.
+        }
+        if (doc) {
+          body = { csvContent: doc.content, filename: doc.filename, documentId };
+          break;
+        }
         body = {
           csvContent: btoa(
             "Date,Description,Amount\n2026-03-28,AMAZON.COM PURCHASE,-42.99\n2026-03-28,STARBUCKS #4821,-6.75\n2026-03-27,MONTHLY GAS BILL,-84.00\n",
@@ -2093,6 +2113,7 @@ export async function mockLedgerApi(
           filename: (reqBody.importBatchId || "2026-03-28-a1b2c3d4") + ".csv",
         };
         break;
+      }
       case "ListRules":
         body = { rules: mockRules };
         break;

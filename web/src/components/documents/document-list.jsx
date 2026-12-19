@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { FileImage, FileText, Link2 } from "lucide-react";
+import { FileImage, FileSpreadsheet, FileText, Link2 } from "lucide-react";
 import { TagChip } from "../tag-editor.jsx";
 import { useBlobUrl, useDocumentContent } from "@/hooks/use-documents.js";
 import {
   documentDate,
   documentName,
   formatBytes,
+  isCsvType,
   isImageType,
   linkedCount,
 } from "@/lib/documents.js";
@@ -53,10 +54,10 @@ function ImageThumbnail({ document: doc }) {
 }
 
 // DocumentThumbnail is a document's square list glyph: a lazy image
-// thumbnail for small images, else a PDF or image icon.
+// thumbnail for small images, else a PDF, image or spreadsheet (CSV) icon.
 export function DocumentThumbnail({ document: doc, className }) {
   const image = isImageType(doc.contentType);
-  const Icon = image ? FileImage : FileText;
+  const Icon = image ? FileImage : isCsvType(doc.contentType) ? FileSpreadsheet : FileText;
   return (
     <span
       data-slot="document-thumbnail"
@@ -129,6 +130,11 @@ export function DocumentListItem({ document: doc, onSelect, selected = false, tr
           <span className="tabular-nums sm:hidden">{date}</span>
           <span className="tabular-nums sm:hidden">{formatBytes(doc.size)}</span>
           {showFilename && <span className="min-w-0 max-w-full truncate">{doc.filename}</span>}
+          {doc.importBatchId && (
+            <span data-slot="document-import" className="min-w-0 max-w-full truncate">
+              From import <span className="font-mono">{doc.importBatchId}</span>
+            </span>
+          )}
           <DocumentLabels labels={doc.labels} />
         </span>
       </span>

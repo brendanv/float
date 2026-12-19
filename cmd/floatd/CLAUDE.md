@@ -18,6 +18,7 @@ The main float server binary. It serves ConnectRPC/gRPC/gRPC-Web on an h2c HTTP 
    - `journal.MigrateStripeTxnTag` to rename old `stripe-txn` tags to `float-stripe-txn`.
    - `journal.EnsureCommodityDirective(..., "USD")`.
    - account declaration bootstrap: ensure `accounts.journal`, ensure its include, and append currently undeclared accounts.
+   - Then, in a separate `lock.DoWith` (it needs the fids assigned above, and its paths must be declared up front): `documents.PlanUploadsMigration` moves legacy `uploads/**/*.csv` import files into documents linked from their batch's transactions; `Apply` runs only when the plan has files, with `plan.Paths()` declared. A no-op plan writes nothing; otherwise the startup `hledger check` is that write's check.
 9. Read `FLOAT_AUTH_PASSPHRASE` into `internal/auth` (auth disabled when unset) and log the auth state.
 10. Create the generation-aware cache, `LedgerService` handler, logging + auth interceptors, gRPC reflection handlers, `/api/auth`, `/api/login`, `/api/logout` endpoints, h2c mux, and embedded web UI handler.
 11. Create an `internal/warm.Warmer` over `handler.WarmEntries` and register it as a `lock.OnCommit` hook, so every successful write schedules a debounced (500ms) cache-warming pass. Also register a second `lock.OnCommit` hook (`newStatsLogger`) that diffs `cache.Cache.Stats()` and `hledger.Client.Invocations()` against the previous generation and logs the delta at Info level (reaches `StreamLogs` via the broadcast handler) — the target steady state is zero hledger invocations between writes.
