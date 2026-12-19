@@ -10,6 +10,7 @@ float is a self-hostable personal finance manager built on top of [hledger](http
 - Automatic snapshots of your data after every change, stored as commits in a git repository inside your data directory. Browse, diff, and restore old versions right from the UI.
 - Import CSVs from your bank with reusable per-bank profiles, preview everything before it hits your journal, and skip duplicates automatically.
   - Plus, optionally connect your bank accounts via Stripe Financial Connections and have new transactions pulled in daily.
+- Keep statements and receipts with your books. Upload PDFs and photos, attach them to transactions, and find them again from either side.
 - Categorization rules automatically clean up payees and assign accounts and tags as transactions come in, or retroactively across your whole history.
 - Reports for net worth over time and monthly income and spending.
 - Investment tracking with lots, cost basis, returns, and allocation.
@@ -26,6 +27,7 @@ float is a self-hostable personal finance manager built on top of [hledger](http
 |---|---|
 | ![Transactions](docs/screenshots/transactions.png) | ![Reports](docs/screenshots/reports.png) |
 | ![Investments](docs/screenshots/investments.png) | ![Import](docs/screenshots/import.png) |
+| ![Documents](docs/screenshots/documents.png) | ![Document detail](docs/screenshots/document-detail.png) |
 
 # Installation
 
@@ -105,7 +107,7 @@ If you're writing a script (or pointing an agent at float) to turn some export i
 
 ## Connecting an agent (MCP)
 
-floatd serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` (streamable HTTP), so agents like Claude Code can read and edit your ledger through a small set of tools: listing transactions, running read-only hledger reports, importing transactions (with dry runs), editing and deleting them, and categorization rules. With auth on, the endpoint takes the same passphrase as a bearer token (the web UI's cookie isn't accepted):
+floatd serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` (streamable HTTP), so agents like Claude Code can read and edit your ledger through a small set of tools: listing transactions, running read-only hledger reports, importing transactions (with dry runs), editing and deleting them, categorization rules, and the statements and receipts you've uploaded (an agent can read a PDF or photo, import its transactions, and link them to it). With auth on, the endpoint takes the same passphrase as a bearer token (the web UI's cookie isn't accepted):
 
 ```bash
 claude mcp add --transport http float http://localhost:8080/mcp \
