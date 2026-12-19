@@ -18,6 +18,10 @@ type importSummary struct {
 	Duplicates            []int        `json:"duplicates,omitempty"`
 	FIDs                  []string     `json:"fids,omitempty"`
 	RuleMatches           []ruleEffect `json:"rule_matches,omitempty"`
+	// DocumentID echoes the request's document_id; LinkedCount is how many
+	// written transactions carry the link (0 on dry runs).
+	DocumentID  string `json:"document_id,omitempty"`
+	LinkedCount int    `json:"linked_count,omitempty"`
 }
 
 type ruleEffect struct {
@@ -53,6 +57,14 @@ func summarizeImport(req *floatv1.ImportStructuredTransactionsRequest, resp *flo
 		Count:                 len(resp.Candidates),
 		ImportedCount:         resp.ImportedCount,
 		SkippedDuplicateCount: resp.SkippedDuplicateCount,
+		DocumentID:            req.DocumentId,
+	}
+	if req.DocumentId != "" {
+		for _, t := range resp.Transactions {
+			if slices.Contains(t.DocumentIds, req.DocumentId) {
+				s.LinkedCount++
+			}
+		}
 	}
 	var written []int
 	for i, cand := range resp.Candidates {

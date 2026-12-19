@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,6 +19,7 @@ import (
 	"github.com/brendanv/float/gen/float/v1/floatv1connect"
 	"github.com/brendanv/float/internal/auth"
 	"github.com/brendanv/float/internal/config"
+	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/gitsnap"
 	"github.com/brendanv/float/internal/hledger"
 	serverledger "github.com/brendanv/float/internal/server/ledger"
@@ -191,8 +193,8 @@ func TestListTools(t *testing.T) {
 		}
 	}
 	want := []string{
-		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "import_structured_transactions", "list_rules",
-		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_rule", "update_transaction",
+		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "import_structured_transactions", "list_documents", "list_rules",
+		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_document", "update_rule", "update_transaction",
 	}
 	if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, want) {
 		t.Fatalf("tools = %v, want %v", got, want)
@@ -202,16 +204,22 @@ func TestListTools(t *testing.T) {
 		name                   string
 		readOnly, destructive  bool
 		destructiveHintPresent bool
+		idempotent             bool
 	}{
-		{"list_transactions", true, false, false},
-		{"import_structured_transactions", false, false, true},
-		{"bulk_edit_transactions", false, true, true},
-		{"update_rule", false, true, true},
-		{"delete_rule", false, true, true},
+		{"list_transactions", true, false, false, true},
+		{"import_structured_transactions", false, false, true, true},
+		{"bulk_edit_transactions", false, true, true, false},
+		{"update_rule", false, true, true, true},
+		{"delete_rule", false, true, true, true},
+		{"list_documents", true, false, false, true},
+		{"update_document", false, false, true, true},
 	} {
 		a := byName[tc.name].Annotations
 		if a.ReadOnlyHint != tc.readOnly {
 			t.Errorf("%s readOnlyHint = %v, want %v", tc.name, a.ReadOnlyHint, tc.readOnly)
+		}
+		if a.IdempotentHint != tc.idempotent {
+			t.Errorf("%s idempotentHint = %v, want %v", tc.name, a.IdempotentHint, tc.idempotent)
 		}
 		if (a.DestructiveHint != nil) != tc.destructiveHintPresent || (a.DestructiveHint != nil && *a.DestructiveHint != tc.destructive) {
 			t.Errorf("%s destructiveHint = %v, want present=%v value=%v", tc.name, a.DestructiveHint, tc.destructiveHintPresent, tc.destructive)
@@ -486,6 +494,145 @@ func TestImportSummaryLargeBatch(t *testing.T) {
 	got := mustCall(t, s, "list_transactions", map[string]any{"query": []string{"code:" + sum.FIDs[42]}})
 	if d := got["transactions"].([]any)[0].(map[string]any)["description"]; d != "Shop 42" {
 		t.Fatalf("fid 42 is %v, want Shop 42", d)
+	}
+}
+
+// seedDocuments stores docs (with a small PDF blob each) in dir the way
+// UploadDocument would.
+func seedDocuments(t *testing.T, dir string, docs ...documents.Document) {
+	t.Helper()
+	content := []byte("%PDF-1.4\n%seed\n")
+	for i := range docs {
+		docs[i].ContentType = "application/pdf"
+		docs[i].Size = int64(len(content))
+		docs[i].SHA256 = fmt.Sprintf("%064x", i+1)
+		if docs[i].UploadedAt.IsZero() {
+			docs[i].UploadedAt = time.Date(2026, 12, 1, 0, 0, i, 0, time.UTC)
+		}
+		if err := documents.WriteBlob(dir, docs[i], content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := documents.Save(dir, docs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func documentIDs(out map[string]any) []string {
+	var ids []string
+	docs, _ := out["documents"].([]any)
+	for _, d := range docs {
+		ids = append(ids, d.(map[string]any)["id"].(string))
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func TestDocumentTools(t *testing.T) {
+	endpoint, dir := startMCP(t, journalWith(2)) // assets:checking ends at -3.00 USD
+	s := connectMCP(t, endpoint, testPassphrase)
+
+	const stmt, receipt = "aaaa0001", "bbbb0002"
+	docs := []documents.Document{{ID: stmt, Filename: "statement.pdf"}, {ID: receipt, Filename: "receipt.pdf"}}
+	for i := range 53 {
+		docs = append(docs, documents.Document{ID: fmt.Sprintf("cccc%04d", i), Filename: "old.pdf", Labels: []string{"archive"}})
+	}
+	seedDocuments(t, dir, docs...)
+
+	t.Run("list_documents defaults to a page of 50", func(t *testing.T) {
+		out := mustCall(t, s, "list_documents", nil)
+		if n := len(out["documents"].([]any)); n != 50 || out["total"] != float64(55) {
+			t.Fatalf("got %d documents, total %v; want 50 of 55", n, out["total"])
+		}
+		out = mustCall(t, s, "list_documents", map[string]any{"limit": 100})
+		if n := len(out["documents"].([]any)); n != 55 {
+			t.Fatalf("limit 100: got %d documents, want 55", n)
+		}
+	})
+
+	updated := mustCall(t, s, "update_document", map[string]any{
+		"id": stmt, "title": "Chase Sapphire 2026-01", "date": "2026-01-31", "add_labels": []string{"statement"},
+	})["document"].(map[string]any)
+	if updated["title"] != "Chase Sapphire 2026-01" || updated["date"] != "2026-01-31" || fmt.Sprint(updated["labels"]) != "[statement]" {
+		t.Fatalf("update_document = %v", updated)
+	}
+	listed := mustCall(t, s, "list_documents", map[string]any{"labels": []string{"statement"}})
+	if got := listed["documents"].([]any); len(got) != 1 || got[0].(map[string]any)["title"] != "Chase Sapphire 2026-01" {
+		t.Fatalf("list_documents by label = %v, want the updated statement", listed)
+	}
+	if _, errText := call(t, s, "update_document", map[string]any{"id": "dddd0000", "title": "x"}); !strings.Contains(errText, "not_found") {
+		t.Fatalf("update_document unknown id error = %q, want not_found", errText)
+	}
+
+	statementImport := func(asserted string) map[string]any {
+		return map[string]any{
+			"source":      "agent",
+			"document_id": stmt,
+			"transactions": []map[string]any{{
+				"date":        "2026-01-20",
+				"description": "Coffee shop",
+				"postings": []map[string]any{
+					{"account": "expenses:coffee", "quantity": "4.50", "commodity": "USD"},
+					{"account": "assets:checking", "quantity": "-4.50", "commodity": "USD",
+						"balance_assertion": map[string]any{"amount": map[string]any{"quantity": asserted, "commodity": "USD"}}},
+				},
+			}},
+		}
+	}
+
+	dry := mustCall(t, s, "import_structured_transactions", withArg(statementImport("-7.50"), "dry_run", true))
+	if dry["document_id"] != stmt || dry["linked_count"] != nil {
+		t.Fatalf("dry run summary = %v, want document_id and no linked_count", dry)
+	}
+
+	// A wrong closing balance fails hledger check and writes nothing.
+	if _, errText := call(t, s, "import_structured_transactions", statementImport("-7.00")); !strings.Contains(errText, "Balance assertion failed") {
+		t.Fatalf("import with a wrong balance assertion: error = %q, want the hledger assertion failure", errText)
+	}
+	if strings.Contains(readJournals(t, dir), "Coffee shop") {
+		t.Fatal("failed import left the transaction in the journal")
+	}
+
+	res := mustCall(t, s, "import_structured_transactions", statementImport("-7.50"))
+	if res["document_id"] != stmt || res["linked_count"] != float64(1) {
+		t.Fatalf("import summary = %v, want document_id %s and linked_count 1", res, stmt)
+	}
+	fid := res["fids"].([]any)[0].(string)
+	linked := mustCall(t, s, "list_transactions", map[string]any{"query": []string{"tag:float-docs=" + stmt}})
+	if txns := linked["transactions"].([]any); len(txns) != 1 || txns[0].(map[string]any)["fid"] != fid {
+		t.Fatalf("tag:float-docs=%s = %v, want only %s", stmt, linked, fid)
+	}
+
+	// Receipt: link an existing charge.
+	charge := mustCall(t, s, "import_structured_transactions", map[string]any{"transactions": []map[string]any{{
+		"date": "2026-01-22", "description": "Hardware store",
+		"postings": []map[string]any{{"account": "expenses:home", "quantity": "12.00", "commodity": "USD"}, {"account": "assets:checking"}},
+	}}})
+	if charge["document_id"] != nil || charge["linked_count"] != nil {
+		t.Fatalf("import without document_id = %v, want no document fields", charge)
+	}
+	charged := charge["fids"].([]any)[0].(string)
+	edited := mustCall(t, s, "bulk_edit_transactions", map[string]any{
+		"fids": []string{charged}, "operations": []map[string]any{{"attach_document": map[string]any{"document_id": receipt}}},
+	})
+	if ids := edited["transactions"].([]any)[0].(map[string]any)["document_ids"]; fmt.Sprint(ids) != "["+receipt+"]" {
+		t.Fatalf("bulk edit document_ids = %v, want [%s]", ids, receipt)
+	}
+
+	unlinked := mustCall(t, s, "list_documents", map[string]any{"link_filter": "DOCUMENT_LINK_FILTER_UNLINKED", "limit": 100})
+	if got := documentIDs(unlinked); slices.Contains(got, stmt) || slices.Contains(got, receipt) || len(got) != 53 {
+		t.Fatalf("unlinked documents = %v, want only the 53 archive documents", got)
+	}
+	got := mustCall(t, s, "list_documents", map[string]any{"link_filter": "DOCUMENT_LINK_FILTER_LINKED"})
+	if ids := documentIDs(got); !slices.Equal(ids, []string{stmt, receipt}) || got["total"] != float64(2) {
+		t.Fatalf("linked documents = %v, want %s and %s", got, stmt, receipt)
+	}
+	for _, d := range got["documents"].([]any) {
+		d := d.(map[string]any)
+		want := map[string]string{stmt: fid, receipt: charged}[d["id"].(string)]
+		if fmt.Sprint(d["linked_fids"]) != "["+want+"]" {
+			t.Errorf("%s linked_fids = %v, want [%s]", d["id"], d["linked_fids"], want)
+		}
 	}
 }
 

@@ -17,6 +17,11 @@ import (
 // transaction list can run to megabytes, far past what an agent can read.
 const defaultPageSize = 100
 
+// defaultDocumentPageSize is the limit list_documents applies when the caller
+// leaves it at 0 ("no limit" at the RPC level). Document rows are small, but
+// a years-long archive of statements and receipts should still be paged.
+const defaultDocumentPageSize = 50
+
 // tool is one LedgerService RPC exposed over MCP.
 type tool struct {
 	name        string
@@ -107,11 +112,22 @@ func listTransactions(c floatv1connect.LedgerServiceClient) rpc {
 	})
 }
 
+// listDocuments applies defaultDocumentPageSize to ListDocuments.
+func listDocuments(c floatv1connect.LedgerServiceClient) rpc {
+	return unary(func(ctx context.Context, req *connect.Request[floatv1.ListDocumentsRequest]) (*connect.Response[floatv1.ListDocumentsResponse], error) {
+		if req.Msg.Limit == 0 {
+			req.Msg.Limit = defaultDocumentPageSize
+		}
+		return c.ListDocuments(ctx, req)
+	})
+}
+
 // tools returns the tool set: find transactions, report on them, write them,
-// and categorize them. Everything report-shaped (balances, income statement,
-// net worth, registers, account/payee/tag lists) goes through
-// run_hledger_query rather than a tool per report; UI-only RPCs (settings,
-// Stripe, CSV upload, snapshots, templates) are left out.
+// categorize them, and organize the documents they came from. Everything
+// report-shaped (balances, income statement, net worth, registers,
+// account/payee/tag lists) goes through run_hledger_query rather than a tool
+// per report; UI-only RPCs (settings, Stripe, CSV upload, document upload and
+// delete, snapshots, templates) are left out.
 func tools(c floatv1connect.LedgerServiceClient) []tool {
 	return []tool{
 		{
@@ -137,7 +153,9 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 			description: "Add transactions as one import batch. Validates the whole batch with hledger first (errors name the transaction index); dry_run previews without writing. " +
 				"Transactions already in the ledger are skipped as duplicates, so re-sending is safe. apply_rules categorizes with float rules. " +
 				"New transactions are Unmarked so the user can review them. Use this for any new transactions, even one. " +
-				"The result is a compact summary, not the transactions: counts, import_batch_id, fids (one per input, in order; \"\" for skipped duplicates), duplicates (input indices) and rule_matches (what a rule changed, by input index). " +
+				"Set document_id (from list_documents) to link every written transaction to the uploaded statement or receipt they were read from. " +
+				"The result is a compact summary, not the transactions: counts, import_batch_id, fids (one per input, in order; \"\" for skipped duplicates), duplicates (input indices), rule_matches (what a rule changed, by input index) " +
+				"and, with document_id, document_id and linked_count (transactions written with the link). " +
 				"To see what was written, list_transactions with query [\"tag:float-import=<import_batch_id>\"].",
 			idempotent: true,
 			rpc:        importStructured(c),
@@ -154,7 +172,8 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 		{
 			name:  "bulk_edit_transactions",
 			title: "Bulk edit transactions",
-			description: "Apply operations to transactions by fid: mark reviewed/unreviewed, add/remove a tag, set/clear the payee, or replace an account containing \"unknown\". " +
+			description: "Apply operations to transactions by fid: mark reviewed/unreviewed, add/remove a tag, set/clear the payee, replace an account containing \"unknown\", " +
+				"or attach_document/detach_document to link or unlink an uploaded document (from list_documents), e.g. a receipt for an existing charge. " +
 				"Each operations entry sets exactly one operation (not delete: use bulk_delete_transactions).",
 			destructive: true,
 			rpc:         unary(c.BulkEditTransactions),
@@ -211,6 +230,25 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 			description: "Apply rules to existing transactions: pass the fids from preview_apply_rules with the same rule_ids and query.",
 			idempotent:  true,
 			rpc:         serverStream(c.ApplyRules),
+		},
+		{
+			name:  "list_documents",
+			title: "List documents",
+			description: "List documents: files the user uploaded in float's web UI (bank statements, receipts, invoices) as evidence for transactions. Agents cannot upload. " +
+				"Returns metadata only (id, filename, title, date, labels, linked_fids), newest first; read a document's content with get_document. " +
+				"link_filter DOCUMENT_LINK_FILTER_UNLINKED is the work queue: documents not yet linked to any transaction. " +
+				"limit defaults to 50; page with offset (the response has total).",
+			readOnly: true,
+			rpc:      listDocuments(c),
+		},
+		{
+			name:  "update_document",
+			title: "Update document metadata",
+			description: "Set a document's title, date, notes or labels by id, after reading it: e.g. add_labels [\"statement\"], title \"Chase Sapphire 2026-11\", date = the statement end date (or the receipt date). " +
+				"Omitted fields stay unchanged; \"\" clears title, date or notes. Never changes the file or its transaction links: " +
+				"link with import_structured_transactions document_id or bulk_edit_transactions attach_document.",
+			idempotent: true,
+			rpc:        unary(c.UpdateDocument),
 		},
 	}
 }
