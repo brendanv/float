@@ -37,10 +37,12 @@ export function LinkedTransactions({ documentId, linkedCount, onNavigate, classN
               to="/transactions"
               search={{ search: `code:${tx.fid}` }}
               onClick={onNavigate}
-              className="touch-target min-w-0 truncate hover:underline"
+              className="touch-target min-w-0 hover:underline"
               title={tx.description}
             >
-              {tx.payee || tx.description}
+              {/* truncate on an inner span: overflow:hidden on the link
+                  itself would clip its touch-target hit area. */}
+              <span className="block truncate">{tx.payee || tx.description}</span>
             </Link>
             <Amount value={displayAmounts(tx)} tone={income ? "inflow" : "auto"} signed={income} />
           </li>

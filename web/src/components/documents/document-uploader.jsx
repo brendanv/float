@@ -37,9 +37,10 @@ function UploadItem({ item, onOpenDocument }) {
             <button
               type="button"
               onClick={() => onOpenDocument(item.document)}
-              className="touch-target min-w-0 truncate text-left font-medium hover:underline"
+              className="touch-target min-w-0 text-left font-medium hover:underline"
             >
-              {name}
+              {/* Truncate inside: overflow:hidden here would clip the hit area. */}
+              <span className="block truncate">{name}</span>
             </button>
           ) : (
             <span className="min-w-0 truncate font-medium">{name}</span>

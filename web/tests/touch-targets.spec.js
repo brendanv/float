@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-import { mockLedgerApi } from "./mock-api.js";
+import { mockLedgerApi, receiptPng } from "./mock-api.js";
 
 // On touch devices every interactive control must offer at least a 40px hit
 // area (WCAG 2.5.8 recommends 24px minimum; 40px+ is the platform norm). The
@@ -66,3 +66,40 @@ for (const route of routes) {
     expect(tooSmall, `controls smaller than ${MIN}px on ${route}`).toEqual([]);
   });
 }
+
+// hitAreaClipped returns, for each element, whether the top of its 40px
+// touch-target area fails to hit it: a ::after hit area is clipped when the
+// element (or an ancestor right around it) has overflow hidden, e.g. from
+// `truncate` on the same element. The size check above can't see that.
+async function clippedHitAreas(locator) {
+  const out = [];
+  for (const target of await locator.all()) {
+    await target.scrollIntoViewIfNeeded(); // also waits for it to be stable
+    const clipped = await target.evaluate((el, min) => {
+      const box = el.getBoundingClientRect();
+      const x = box.left + Math.min(box.width / 2, 8);
+      const y = box.top + box.height / 2 - (min / 2 - 2);
+      const hit = document.elementFromPoint(x, y);
+      return el.contains(hit) ? null : `${(el.textContent || "").trim().slice(0, 40)} (hit ${hit?.tagName ?? "nothing"})`;
+    }, MIN);
+    if (clipped) out.push(clipped);
+  }
+  return out;
+}
+
+test("document name and linked-transaction links keep their full hit area", async ({ page }) => {
+  await page.goto("/#/documents");
+  await page.getByLabel("Upload documents").setInputFiles({
+    name: "a-receipt-with-a-rather-long-file-name-from-the-phone-camera.png",
+    mimeType: "image/png",
+    buffer: receiptPng(5),
+  });
+  const uploaded = page.locator("[data-slot=document-upload] button.touch-target");
+  await expect(uploaded).toHaveCount(1);
+  expect(await clippedHitAreas(uploaded)).toEqual([]);
+
+  await page.locator("[data-slot=document-row]").filter({ hasText: "Chase Sapphire" }).click();
+  const links = page.locator("[data-slot=drawer-content] [data-slot=linked-transaction] a");
+  await expect(links).toHaveCount(2);
+  expect(await clippedHitAreas(links)).toEqual([]);
+});
