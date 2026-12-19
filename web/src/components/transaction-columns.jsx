@@ -5,6 +5,7 @@ import { Amount } from "./amount.jsx";
 import { StatusMark } from "./status.jsx";
 import { TagChip, TagEditor, tagLabel } from "./tag-editor.jsx";
 import { TableSortHeader } from "./table-sort-header.jsx";
+import { AttachmentIndicator } from "./documents/transaction-attachments.jsx";
 import {
   EditableAccountSideCell,
   EditableDescriptionCell,
@@ -111,8 +112,9 @@ function RowTags({ tx, onChanged }) {
 }
 
 // Description cell: status-free single line with the (inline-editable)
-// payee + note, quiet #tags (editable on click), and a hover "Edit" button
-// that opens the full editor (general list only).
+// payee + note, the paperclip for attached documents (opens them), quiet
+// #tags (editable on click), and a hover "Edit" button that opens the full
+// editor (general list only).
 const descriptionColumn = col.accessor((tx) => tx.description, {
   id: "description",
   header: ({ column, table }) => {
@@ -143,6 +145,7 @@ const descriptionColumn = col.accessor((tx) => tx.description, {
           />
         </span>
         {tx.stripeTransactionId && <StripeIndicator id={tx.stripeTransactionId} />}
+        <AttachmentIndicator documentIds={tx.documentIds} />
         <RowTags tx={tx} onChanged={onStatusChange} />
         {canExpand && !isRegisterMode && (
           <Button

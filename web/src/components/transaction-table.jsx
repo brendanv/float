@@ -20,6 +20,7 @@ import { Amount } from "./amount.jsx";
 import { StatusMark } from "./status.jsx";
 import { TagChip, TagEditor, tagLabel } from "./tag-editor.jsx";
 import { TablePagination } from "./table-pagination.jsx";
+import { AttachmentIndicator } from "./documents/transaction-attachments.jsx";
 import { registerColumns, transactionColumns } from "./transaction-columns.jsx";
 import {
   EditableDescriptionCell,
@@ -427,6 +428,10 @@ function MobileRow({ row, isRegisterMode, registerAccount, showDate, showCheck, 
             <Scale aria-label="Has balance assertion" className="size-3 shrink-0 text-faint" />
           )}
           {tx.stripeTransactionId && <StripeIndicator id={tx.stripeTransactionId} />}
+          {/* A glyph where the row opens the editor (its Attachments
+              section lists the documents); a button on register rows,
+              which have no editor and already hold inline controls. */}
+          <AttachmentIndicator documentIds={tx.documentIds} interactive={isRegisterMode && !showCheck} />
           {amount}
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-faint">

@@ -167,6 +167,9 @@ message AccountRegisterRow {
   repeated Amount running_total = 9;  // Running balance of the focused account after this row
   map<string, string> tags = 10;                // Non-float-* tags on the transaction
   optional string stripe_transaction_id = 11;   // Stripe Financial Connections transaction ID; nil if not a Stripe import
+  // IDs of documents (statements, receipts, ...) linked to the transaction,
+  // as in Transaction.document_ids.
+  repeated string document_ids = 12;
 }
 
 message GetAccountRegisterRequest {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	floatv1 "github.com/brendanv/float/gen/float/v1"
 	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
@@ -350,6 +351,28 @@ func TestBulkEditMessageDocuments(t *testing.T) {
 	for _, tt := range tests {
 		if got := bulkEditMessage(tt.fids, tt.ops); got != tt.want {
 			t.Errorf("bulkEditMessage(%v) = %q, want %q", tt.fids, got, tt.want)
+		}
+	}
+}
+
+// Register rows carry the same document_ids as Transaction, and float-docs
+// stays out of their user-facing tags.
+func TestGetAccountRegisterDocumentIDs(t *testing.T) {
+	h, _ := docsFixtureHandler(t)
+	resp, err := h.GetAccountRegister(t.Context(), connect.NewRequest(&floatv1.GetAccountRegisterRequest{Account: "assets:checking"}))
+	if err != nil {
+		t.Fatalf("GetAccountRegister: %v", err)
+	}
+	want := map[string][]string{"aaaa0002": {"11111111", "22222222"}}
+	if len(resp.Msg.Rows) != 3 {
+		t.Fatalf("got %d rows, want 3", len(resp.Msg.Rows))
+	}
+	for _, row := range resp.Msg.Rows {
+		if !slices.Equal(row.DocumentIds, want[row.Fid]) {
+			t.Errorf("%s document_ids = %v, want %v", row.Fid, row.DocumentIds, want[row.Fid])
+		}
+		if _, ok := row.Tags[documents.LinkMetaKey]; ok {
+			t.Errorf("%s: %s leaked into tags", row.Fid, documents.LinkMetaKey)
 		}
 	}
 }

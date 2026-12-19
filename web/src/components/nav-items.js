@@ -9,6 +9,7 @@ import {
   TableProperties,
   Link2,
   Upload,
+  Paperclip,
   Settings,
 } from "lucide-react";
 
@@ -64,6 +65,7 @@ export const NAV_GROUPS = [
     items: [
       { id: "connections", href: "/connections", label: "Connections", icon: Link2 },
       { id: "import", href: "/import", label: "Import", icon: Upload, tabs: SECTION_TABS.import },
+      { id: "documents", href: "/documents", label: "Documents", icon: Paperclip },
     ],
   },
 ];

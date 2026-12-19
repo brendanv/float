@@ -35,16 +35,19 @@ src/
 ├── client.js          # ConnectRPC transport + ledgerClient export
 ├── router.jsx         # TanStack Router route tree with hash history
 ├── query-keys.js      # Centralized React Query key factory
-├── format.js          # Amount/date/timestamp formatting utilities (use components/timestamp.jsx for RFC 3339 times)
+├── format.js          # Amount/date/timestamp formatting utilities, countLabel ("3 transactions") (use components/timestamp.jsx for RFC 3339 times)
 ├── main.jsx           # React entry point
 ├── style.css          # Global styles + Tailwind base/theme
 ├── components/
 │   ├── ui/            # shadcn/ui components
+│   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions, transaction attachments
 │   └── *.jsx          # shared app components and tables/forms
 ├── hooks/
-│   └── use-mobile.js  # responsive breakpoint detection
+│   ├── use-mobile.js  # responsive breakpoint detection
+│   └── use-documents.js # document queries (list, all documents, labels, metadata, bytes, blob URL, linked transactions)
 ├── lib/
 │   ├── utils.js       # cn() helper (clsx + tailwind-merge)
+│   ├── documents.js   # document helpers: size cap, accepted types, inline-safe type checks, names/dates
 │   └── pwa.js         # service worker registration (prod only), install prompt, theme-color sync
 └── pages/             # one file per route
 ```
@@ -56,7 +59,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | Route | Component | Nav (group › tab) | Description |
 |-------|-----------|-------------------|-------------|
 | `/` | `HomePage` | Overview | Net worth hero + sparkline, assets/liabilities waterline, accounts list, month spending, review and missing-transfer notices |
-| `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit |
+| `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit (incl. Attach document), paperclip on rows with documents |
 | `/add` | `AddTransactionPage` | Transactions | Full-page add transaction form |
 | `/trends` | `TrendsPage` | Reports › Net worth | Net worth hero, chart and spending by category |
 | `/monthly` | `MonthlyDashboardPage` | Reports › Income & spending | Income statement matrix (sticky account column, pinned Avg/Total) |
@@ -70,6 +73,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | `/connections` | `ConnectionsPage` | Bring in › Connections | Stripe Financial Connections linking, refresh, fetch, import |
 | `/import` | `ImportPage` | Bring in › Import › Import | CSV import wizard and bank profiles |
 | `/imports` | `ImportsHistoryPage` | Bring in › Import › History | Import batches (a row, or its Source link, opens `/transactions?importBatchId=`) and original CSVs |
+| `/documents` | `DocumentsPage` | Bring in › Documents | Upload (drop zone), filter (link status, label, search) and page through documents; a row opens the detail dialog (viewer, metadata, linked transactions, download, delete) |
 | `/settings` | `SettingsPage` | Settings › General | Timezone, export, Alpha Vantage, Stripe, AI |
 | `/assertions` | `BalanceAssertionsPage` | Settings › Assertions | Balance assertion drift status; unmatched transfers grouped by route (`FindUnmatchedTransfers`, shown only when non-empty) |
 | `/snapshots` | `SnapshotsPage` | Settings › Snapshots | Git snapshots and diffs; Restore (saved as a new snapshot, or a hard reset that discards later history) on every row but the newest |
@@ -126,9 +130,13 @@ const { data } = useQuery({
 });
 ```
 
-Undo: a transport interceptor in `client.js` reads the `float-snapshot` trailer that floatd sets on undoable mutations (unary and streaming) and reports it through `src/lib/undo.js`; `components/undo-toaster.jsx` (mounted by the app shell, built on `sonner`) shows "<change> · Undo", calls `UndoSnapshot`, invalidates all queries and then offers Redo. Only the newest change is undoable, so there is one toast at a time. Because of this, single deletes (transaction, template, rule, price, account declaration) don't ask for confirmation; bulk delete still does. Add new undoable methods to `undoLabel` in `lib/undo.js`. In mocked tests, `mock-api.js` sends a fake snapshot trailer for every method in `UNDOABLE_METHODS` and answers `UndoSnapshot`.
+Undo: a transport interceptor in `client.js` reads the `float-snapshot` trailer that floatd sets on undoable mutations (unary and streaming) and reports it through `src/lib/undo.js`; `components/undo-toaster.jsx` (mounted by the app shell, built on `sonner`) shows "<change> · Undo", calls `UndoSnapshot`, invalidates all queries and then offers Redo. Only the newest change is undoable, so there is one toast at a time. Because of this, single deletes (transaction, template, rule, price, account declaration) don't ask for confirmation; bulk delete still does. Add new undoable methods to `undoLabel` in `lib/undo.js`; for unary calls it also sees the response (e.g. an `UploadDocument` of bytes already stored, with `attachFids`, only attaches). In mocked tests, `mock-api.js` sends a fake snapshot trailer for every method in `UNDOABLE_METHODS` and answers `UndoSnapshot`; document-store writes (document RPCs and bulk attach/detach) are really reverted and redone by it, and get no trailer when they change nothing.
 
 After any ledger mutation call `invalidateLedgerQueries(queryClient)` from `query-keys.js`: floatd bumps its cache generation on every write, so any ledger-derived query may be stale, and a hand-picked key list misses pages (with `staleTime: 30s` they would show old data). Keep query-key construction centralized in `query-keys.js`.
+
+Documents: after uploading, editing, deleting, attaching or detaching a document call `invalidateDocumentQueries(queryClient)` (documents list their linked transactions and transactions their document IDs, so both refresh). A document's bytes (`queryKeys.documentContent`) never change for an ID, so invalidation skips them. Render bytes only through `DocumentViewer`/`useBlobUrl`, which show PDFs and the allowed image types inline and offer anything else as a download. Single deletes of an unlinked document don't confirm (undo covers it); a linked one asks first because it also changes those transactions (`unlink: true`). `DocumentDetailDialog` closes itself (through its host's `onOpenChange(false)`) when the document turns out to be gone, e.g. its upload was undone; `useDocument` doesn't retry a NotFound.
+
+Transaction attachments live in `components/documents/transaction-attachments.jsx`: `AttachmentIndicator` (the paperclip in a row's description cell on desktop and next to the amount on phone cards; a button that opens the document, or a menu of them when there are several, except on phone rows that open the editor on tap, where it is a labelled glyph), `TransactionAttachments` (the editor's Attachments section, rendered by `EditableDetailRow` after its form because it saves at once: open, detach, Attach existing, Upload & attach) and `AttachDocumentDialog` (DocumentPicker → one `BulkEditTransactions` `attachDocument`, also the bulk bar's Attach document). The add-transaction form has no attachments (links need a saved FID); attach from the editor after saving. Register rows carry `documentIds` too. Attach/detach are bulk edits, labelled "Document attached/detached" by `undoLabel`; the `BulkEditTransactions` mock applies them to the document store, and mocked transactions and register rows report `documentIds` from it.
 
 Build hledger query tokens from UI values with `src/lib/hledger-query.js`: `payee:`/`desc:`/`tag:` values are regexes, so literal names must go through `escapeRegex`/`exactRegex` (e.g. `SQ *COFFEE`), and `dateRangeQuery` handles open-ended ranges. `isHledgerQuery` decides whether search text is a raw hledger query (sent as tokens, shown in mono) or literal description text.
 
@@ -159,7 +167,7 @@ Use this suite to check a change in the real app: add a spec (or a temporary one
 
 ## Touch Targets
 
-On touch devices (`pointer: coarse`) every control must offer a ≥40px hit area; desktop sizing is unchanged. The `components/ui` primitives (Button, Input, NativeSelect, Select, Combobox, Tabs, Checkbox, menu items, Calendar, sidebar) already grow via `pointer-coarse:min-h-10` / `min-w-10`, so prefer them over raw `<button>`s. For a small inline control whose visual size should stay (sort header, chip ✕, tree chevron) add the `touch-target` utility from `style.css`, which extends the hit area with an invisible `::after` (don't combine it with components that already use `::after`, e.g. tabs or checkbox). `tests/touch-targets.spec.js` enforces this on every route; links inside running text are exempt.
+On touch devices (`pointer: coarse`) every control must offer a ≥40px hit area; desktop sizing is unchanged. The `components/ui` primitives (Button, Input, NativeSelect, Select, Combobox, Tabs, Checkbox, menu items, Calendar, sidebar) already grow via `pointer-coarse:min-h-10` / `min-w-10`, so prefer them over raw `<button>`s. For a small inline control whose visual size should stay (sort header, chip ✕, tree chevron) add the `touch-target` utility from `style.css`, which extends the hit area with an invisible `::after` (don't combine it with components that already use `::after`, e.g. tabs or checkbox). `tests/touch-targets.spec.js` enforces this on every route; links inside running text are exempt. Don't put `truncate` (`overflow: hidden`) on a `touch-target` element: it clips the `::after`. Truncate an inner `<span className="block truncate">` instead (the spec hit-tests a few such targets with `elementFromPoint`).
 
 The Waterline primitives follow the same rule without changing their look: `Segmented` options and the toolbar filter chips in `search-controls.jsx` (and their ✕) use `touch-target`, and the chip row pads itself vertically on coarse pointers so its sideways scroll doesn't clip the extended area. Note that `overflow-x-auto` clips an `::after` vertically too, so inside a scrolling row either make room with padding or grow the control (as `SectionTabs` does with `pointer-coarse:pt-2.5`; its underline is an inset shadow, not `::after`).
 

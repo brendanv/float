@@ -9,6 +9,7 @@ import { Account } from "./account.jsx";
 import { AccountInput, PostingFields, editablePostings, fieldsFromPosting, toPostingInput } from "./posting-fields.jsx";
 import { InlineEdit, inlineEditKeyHandler, useInlineEditState } from "./inline-edit.jsx";
 import { TagEditor } from "./tag-editor.jsx";
+import { TransactionAttachments } from "./documents/transaction-attachments.jsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormActions, FormField } from "@/components/ui/form";
@@ -348,7 +349,10 @@ export function EditableDetailRow({ tx, accounts, onSaved, onDeleted, onCancel, 
         </FormActions>
       </Form>
       {/* Rendered outside <Form>: React events bubble through portals, so a
-          nested modal's submit would also trigger this row's update. */}
+          nested modal's submit would also trigger this row's update. The
+          attachments section saves on its own (no Save needed), so it sits
+          after the form's actions too. */}
+      {tx.fid && <TransactionAttachments tx={tx} className="mt-5" />}
       <AddTransactionModal
         open={duplicateOpen}
         onOpenChange={setDuplicateOpen}

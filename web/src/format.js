@@ -104,3 +104,9 @@ export function formatRelativeTime(ts, now = new Date()) {
   }
   return "just now";
 }
+
+// countLabel renders a count with its noun: "1 transaction", "3 transactions"
+// (`many` defaults to `one` + "s").
+export function countLabel(n, one, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
