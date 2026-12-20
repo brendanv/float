@@ -73,7 +73,8 @@ export function firstQuantity(amounts) {
 // - monthChange: the end of the previous calendar month (the latest snapshot
 //   starting before this month; snapshots are labeled by period start and
 //   hold the end-of-period balance). `prevMonth` is that snapshot's month name.
-// - ytdChange: the first snapshot of this year.
+// - ytdChange: the end of last December (the latest snapshot starting before
+//   this year). Null when the fetched range doesn't reach back that far.
 // - rangeChange: the first snapshot in `snapshots`, i.e. since the start of
 //   the fetched range.
 // Values are null when unknown.
@@ -83,13 +84,13 @@ export function netWorthChanges(snapshots, current) {
   const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
   const prev = list.findLast((s) => s.date < monthStart);
   const year = now.getFullYear().toString();
-  const firstThisYear = list.find((s) => s.date.startsWith(year));
+  const lastDecember = list.findLast((s) => s.date < `${year}-01-01`);
   const first = list[0];
   const known = current !== null && current !== undefined;
   return {
     monthChange: known && prev ? current - firstQuantity(prev.netWorth) : null,
     prevMonth: prev ? monthName(parseInt(prev.date.slice(5, 7), 10)) : "",
-    ytdChange: known && firstThisYear ? current - firstQuantity(firstThisYear.netWorth) : null,
+    ytdChange: known && lastDecember ? current - firstQuantity(lastDecember.netWorth) : null,
     rangeChange: known && first && first !== list[list.length - 1] ? current - firstQuantity(first.netWorth) : null,
     rangeStart: first?.date ?? "",
   };
