@@ -33,6 +33,7 @@ import (
 	serverledger "github.com/brendanv/float/internal/server/ledger"
 	"github.com/brendanv/float/internal/server/mcpserver"
 	"github.com/brendanv/float/internal/txlock"
+	"github.com/brendanv/float/internal/version"
 	"github.com/brendanv/float/internal/warm"
 	"github.com/brendanv/float/internal/webui"
 )
@@ -70,7 +71,13 @@ func main() {
 	dataDir := flag.String("data-dir", "", "path to float data directory (required)")
 	addr := flag.String("addr", "", "listen address (overrides config; default :8080)")
 	verbose := flag.Bool("verbose", false, "enable debug-level logging (hledger queries, args, durations)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("floatd", version.String())
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -111,6 +118,7 @@ func run(ctx context.Context, opts options) error {
 	jsonHandler := slog.NewJSONHandler(opts.logOut, &slog.HandlerOptions{Level: &logLevel})
 	logger := slog.New(logstream.NewBroadcastHandler(jsonHandler, broadcaster))
 	slog.SetDefault(logger)
+	slog.Info("floatd starting", "version", version.String())
 
 	if opts.dataDir == "" {
 		return errors.New("--data-dir is required")

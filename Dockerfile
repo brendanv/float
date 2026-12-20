@@ -25,7 +25,11 @@ RUN go mod download
 COPY . .
 RUN buf generate
 COPY --from=web-build /app/internal/webui/dist/ ./internal/webui/dist/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -tags webui -o /floatd ./cmd/floatd/
+# Stamped into `floatd --version` and the startup log; empty reports "dev".
+ARG VERSION=""
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags="-s -w -X github.com/brendanv/float/internal/version.Version=${VERSION}" \
+    -tags webui -o /floatd ./cmd/floatd/
 
 FROM debian:bookworm-slim
 RUN apt-get update \
