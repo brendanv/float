@@ -88,10 +88,13 @@ func RouteOf(name, account string) (route string, ok bool) {
 	return account + ":" + child, true
 }
 
-// leg is a candidate transaction: exactly one posting to the clearing
-// account, carrying exactly one amount.
+// leg is one side of a transfer: a posting to the clearing account carrying
+// exactly one amount. A transaction usually has one, but a single transaction
+// can fund several counterparts (one checking payment covering two 529
+// contributions) and then has one leg per clearing posting.
 type leg struct {
-	idx    int // index into the input slice
+	idx    int // index of the transaction in the input slice
+	n      int // unique across all legs; orders legs of one transaction
 	date   time.Time
 	amount hledger.Amount
 	route  string
@@ -122,42 +125,54 @@ func normalize(q hledger.AmountQuantity) (mantissa int64, places int, neg bool) 
 	return m, p, neg
 }
 
-func toLeg(i int, t hledger.Transaction, account string) (leg, bool) {
-	var clearing *hledger.Posting
-	route := ""
+// toLegs returns the transfer sides in t: one per posting to the clearing
+// account that carries a single non-zero amount. Every leg of a transaction
+// shares its source, the first posting outside the clearing account.
+//
+// Legs of one transaction that cancel each other (same route, commodity and
+// magnitude, opposite signs) are dropped: the transaction already nets to zero
+// there, matching hledger's balance, and is not a one-sided transfer.
+func toLegs(i int, t hledger.Transaction, account string) []leg {
 	source := ""
 	for j := range t.Postings {
-		p := &t.Postings[j]
-		if r, ok := RouteOf(p.Account, account); ok {
-			if clearing != nil {
-				return leg{}, false // touches the clearing account twice
-			}
-			clearing, route = p, r
-		} else if source == "" {
-			source = p.Account
+		if _, ok := RouteOf(t.Postings[j].Account, account); !ok {
+			source = t.Postings[j].Account
+			break
 		}
-	}
-	if clearing == nil || len(clearing.Amounts) != 1 {
-		return leg{}, false
 	}
 	date, err := time.Parse(time.DateOnly, t.Date)
 	if err != nil {
-		return leg{}, false
+		return nil
 	}
-	a := clearing.Amounts[0]
-	m, p, neg := normalize(a.Quantity)
-	if m == 0 {
-		return leg{}, false
+	var legs []leg
+	for j := range t.Postings {
+		p := &t.Postings[j]
+		route, ok := RouteOf(p.Account, account)
+		if !ok || len(p.Amounts) != 1 {
+			continue
+		}
+		a := p.Amounts[0]
+		m, places, neg := normalize(a.Quantity)
+		if m == 0 {
+			continue
+		}
+		l := leg{
+			idx:    i,
+			date:   date,
+			amount: a,
+			route:  route,
+			source: source,
+			key:    bucketKey{route: route, commodity: a.Commodity, mantissa: m, places: places},
+			neg:    neg,
+		}
+		// Cancel against an earlier opposite leg of this transaction.
+		if k := slices.IndexFunc(legs, func(o leg) bool { return o.key == l.key && o.neg != l.neg }); k >= 0 {
+			legs = slices.Delete(legs, k, k+1)
+			continue
+		}
+		legs = append(legs, l)
 	}
-	return leg{
-		idx:    i,
-		date:   date,
-		amount: a,
-		route:  route,
-		source: source,
-		key:    bucketKey{route: route, commodity: a.Commodity, mantissa: m, places: p},
-		neg:    neg,
-	}, true
+	return legs
 }
 
 func daysApart(a, b time.Time) int {
@@ -214,14 +229,14 @@ func (ra routeAccounts) expected(l leg) []string {
 // FindUnmatched returns the transfer sides in txns that have no matching
 // other side, in input order.
 //
-// A transaction is a transfer side when exactly one of its postings is to
-// the clearing account (or a sub-account) and that posting has a single
-// amount. Two sides match when they post to the same route, their clearing
-// amounts are equal and opposite in the same commodity (costs are ignored),
-// their source accounts (first posting outside the clearing account) differ,
-// and their dates are at most WindowDays apart. Pairing is one-to-one,
-// closest dates first, so repeated identical transfers each need their own
-// counterpart.
+// Each posting to the clearing account (or a sub-account) with a single
+// amount is a transfer side, so a transaction posting to it several times
+// yields several sides, which are matched (or not) independently. Two sides
+// match when they post to the same route, their clearing amounts are equal and
+// opposite in the same commodity (costs are ignored), their source accounts
+// (first posting outside the clearing account) differ, and their dates are at
+// most WindowDays apart. Pairing is one-to-one, closest dates first, so
+// repeated identical transfers each need their own counterpart.
 func FindUnmatched(txns []hledger.Transaction, opts Options) []Unmatched {
 	account := cmp.Or(opts.Account, DefaultAccount)
 	window := opts.WindowDays
@@ -232,23 +247,24 @@ func FindUnmatched(txns []hledger.Transaction, opts Options) []Unmatched {
 	buckets := make(map[bucketKey][]leg)
 	var keys []bucketKey
 	accounts := make(routeAccounts)
+	n := 0
 	for i, t := range txns {
-		l, ok := toLeg(i, t, account)
-		if !ok {
-			continue
+		for _, l := range toLegs(i, t, account) {
+			l.n = n
+			n++
+			if _, seen := buckets[l.key]; !seen {
+				keys = append(keys, l.key)
+			}
+			buckets[l.key] = append(buckets[l.key], l)
+			accounts.add(l)
 		}
-		if _, seen := buckets[l.key]; !seen {
-			keys = append(keys, l.key)
-		}
-		buckets[l.key] = append(buckets[l.key], l)
-		accounts.add(l)
 	}
 
 	type pair struct {
-		a, b leg // a.idx < b.idx
+		a, b leg // a.n < b.n
 		days int
 	}
-	matched := make(map[int]bool)
+	matched := make(map[int]bool) // by leg n
 	for _, k := range keys {
 		legs := buckets[k]
 		var pairs []pair
@@ -269,28 +285,28 @@ func FindUnmatched(txns []hledger.Transaction, opts Options) []Unmatched {
 			return cmp.Or(
 				cmp.Compare(p.days, q.days),
 				p.a.date.Compare(q.a.date),
-				cmp.Compare(p.a.idx, q.a.idx),
-				cmp.Compare(p.b.idx, q.b.idx),
+				cmp.Compare(p.a.n, q.a.n),
+				cmp.Compare(p.b.n, q.b.n),
 			)
 		})
 		for _, p := range pairs {
-			if matched[p.a.idx] || matched[p.b.idx] {
+			if matched[p.a.n] || matched[p.b.n] {
 				continue
 			}
-			matched[p.a.idx] = true
-			matched[p.b.idx] = true
+			matched[p.a.n] = true
+			matched[p.b.n] = true
 		}
 	}
 
 	var unmatched []leg
 	for _, k := range keys {
 		for _, l := range buckets[k] {
-			if !matched[l.idx] {
+			if !matched[l.n] {
 				unmatched = append(unmatched, l)
 			}
 		}
 	}
-	slices.SortFunc(unmatched, func(a, b leg) int { return cmp.Compare(a.idx, b.idx) })
+	slices.SortFunc(unmatched, func(a, b leg) int { return cmp.Compare(a.n, b.n) })
 
 	today := time.Date(opts.Today.Year(), opts.Today.Month(), opts.Today.Day(), 0, 0, 0, 0, time.UTC)
 	out := make([]Unmatched, 0, len(unmatched))

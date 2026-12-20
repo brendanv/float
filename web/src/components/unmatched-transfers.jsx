@@ -189,7 +189,7 @@ export function UnmatchedTransfersSection() {
               <Fragment key={route}>
                 <RouteHeader route={route || account} account={account} />
                 {rows.map((t, i) => (
-                  <TransferRow key={t.transaction.fid || i} transfer={t} account={account} />
+                  <TransferRow key={`${t.transaction.fid}:${i}`} transfer={t} account={account} />
                 ))}
               </Fragment>
             ))}

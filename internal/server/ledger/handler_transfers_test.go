@@ -222,3 +222,30 @@ func TestFindUnmatchedTransfers_Routes(t *testing.T) {
 		t.Errorf("transfers = %q, want %q", got, want)
 	}
 }
+
+// One bank payment funds two accounts through two postings to the same route;
+// each account's own contribution is its counterpart. Only the second
+// contribution below lacks one.
+func TestFindUnmatchedTransfers_SplitSide(t *testing.T) {
+	h := mustRealHandler(t, writeTransfersJournal(t, `2026-10-20 (ss000001) ACH CONTRIBUTION
+    assets:xio529            33000.00 USD
+    equity:transfers:schwab-lpl
+
+2026-10-20 (ss000002) ACH CONTRIBUTION
+    assets:oscar529          23000.00 USD
+    equity:transfers:schwab-lpl
+
+2026-10-21 (ss000003) AMERICAN FUNDS INVESTMENT
+    assets:checking         -56000.00 USD
+    equity:transfers:schwab-lpl    33000.00 USD
+    equity:transfers:schwab-lpl    23000.00 USD
+
+2026-11-20 (ss000004) ACH CONTRIBUTION
+    assets:xio529             1000.00 USD
+    equity:transfers:schwab-lpl
+`))
+	want := []string{"ss000004:missing:-1000.00 USD"}
+	if got := unmatchedSummary(findUnmatched(t, h, "")); !slices.Equal(got, want) {
+		t.Errorf("transfers = %v, want %v", got, want)
+	}
+}

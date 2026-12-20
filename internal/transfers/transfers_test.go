@@ -51,6 +51,25 @@ func routeSide(fid, date, route, source, clearing string) hledger.Transaction {
 	}
 }
 
+// splitSide is one transaction whose source account funds several amounts, each
+// posted to the same clearing account on its own line.
+func splitSide(fid, date, source, route string, clearing ...string) hledger.Transaction {
+	t := hledger.Transaction{FID: fid, Date: date}
+	total := int64(0)
+	places := 0
+	for _, c := range clearing {
+		a := amt("USD", c)
+		total += a.Quantity.DecimalMantissa
+		places = a.Quantity.DecimalPlaces
+		t.Postings = append(t.Postings, hledger.Posting{Account: route, Amounts: []hledger.Amount{a}})
+	}
+	t.Postings = append([]hledger.Posting{{Account: source, Amounts: []hledger.Amount{{
+		Commodity: "USD",
+		Quantity:  hledger.AmountQuantity{DecimalMantissa: -total, DecimalPlaces: places},
+	}}}}, t.Postings...)
+	return t
+}
+
 func fids(us []transfers.Unmatched) []string {
 	out := make([]string, len(us))
 	for i, u := range us {
@@ -216,7 +235,7 @@ func TestFindUnmatched(t *testing.T) {
 			want: []string{},
 		},
 		{
-			name: "two clearing postings are ignored",
+			name: "clearing postings that cancel within one transaction are ignored",
 			txns: []hledger.Transaction{{
 				FID:  "a",
 				Date: "2026-01-05",
@@ -226,6 +245,44 @@ func TestFindUnmatched(t *testing.T) {
 				},
 			}},
 			want: []string{},
+		},
+		{
+			name: "one transaction with several clearing postings matches each counterpart",
+			txns: []hledger.Transaction{
+				splitSide("a", "2026-01-05", "assets:checking", "equity:transfers", "33000.00", "23000.00"),
+				side("b", "2026-01-04", "assets:xio529", "-33000.00"),
+				side("c", "2026-01-04", "assets:oscar529", "-23000.00"),
+			},
+			want: []string{},
+		},
+		{
+			name: "only the clearing postings without a counterpart are unmatched",
+			txns: []hledger.Transaction{
+				splitSide("a", "2026-01-05", "assets:checking", "equity:transfers", "33000.00", "23000.00"),
+				side("b", "2026-01-04", "assets:xio529", "-33000.00"),
+			},
+			want: []string{"a:missing"},
+		},
+		{
+			name: "split sides pair one-to-one for equal amounts",
+			txns: []hledger.Transaction{
+				splitSide("a", "2026-01-05", "assets:checking", "equity:transfers", "100.00", "100.00"),
+				side("b", "2026-01-04", "assets:savings", "-100.00"),
+			},
+			want: []string{"a:missing"},
+		},
+		{
+			name: "legs of one transaction never match each other",
+			txns: []hledger.Transaction{{
+				FID:  "a",
+				Date: "2026-01-05",
+				Postings: []hledger.Posting{
+					posting("assets:checking", "USD", "-10.00"),
+					posting("equity:transfers", "USD", "30.00"),
+					posting("equity:transfers", "USD", "-20.00"),
+				},
+			}},
+			want: []string{"a:missing", "a:missing"},
 		},
 		{
 			name: "non-transfer transactions are ignored",
@@ -387,7 +444,7 @@ func TestFindUnmatchedMatchesHledgerBalance(t *testing.T) {
 	}
 	got := transfers.FindUnmatched(txns, transfers.Options{Today: today})
 
-	want := []string{"aa000011:missing", "aa000005:missing", "aa000007:missing", "aa000008:missing"}
+	want := []string{"aa000011:missing", "aa000005:missing", "aa000016:missing", "aa000007:missing", "aa000008:missing"}
 	if !slices.Equal(fids(got), want) {
 		t.Fatalf("unmatched = %v, want %v", fids(got), want)
 	}

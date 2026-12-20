@@ -70,3 +70,32 @@ account liabilities:freedom
 2026-01-21 (aa000013) FREEDOM PAYMENT
     liabilities:freedom                 200.00 USD
     equity:transfers:Chase-Cards
+
+; One checking transaction funds two brokerage accounts (two postings to the
+; same route); both counterparts arrived, so nothing is unmatched.
+account equity:transfers:Brokerage
+account assets:broker1
+account assets:broker2
+
+2026-01-26 (aa000014) CONTRIBUTION BROKER1
+    assets:broker1                      330.00 USD
+    equity:transfers:Brokerage
+
+2026-01-26 (aa000015) CONTRIBUTION BROKER2
+    assets:broker2                      230.00 USD
+    equity:transfers:Brokerage
+
+2026-01-27 (aa000018) BROKERAGE FUNDING
+    assets:checking                    -560.00 USD
+    equity:transfers:Brokerage          330.00 USD
+    equity:transfers:Brokerage          230.00 USD
+
+; Same shape, but only one counterpart arrived: the 200 side is unmatched.
+2026-01-28 (aa000016) BROKERAGE FUNDING
+    assets:checking                    -300.00 USD
+    equity:transfers:Brokerage          100.00 USD
+    equity:transfers:Brokerage          200.00 USD
+
+2026-01-28 (aa000017) CONTRIBUTION BROKER1
+    assets:broker1                      100.00 USD
+    equity:transfers:Brokerage
