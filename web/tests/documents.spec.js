@@ -147,7 +147,7 @@ test.describe("uploads", () => {
     await page.getByLabel("Upload documents").setInputFiles([
       { name: "receipt-cafe.png", mimeType: "image/png", buffer: receiptPng(3) },
       { name: "again.png", mimeType: "image/png", buffer: mockDocumentContent[MOCK_RECEIPT_ID] },
-      { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a document") },
+      { name: "notes.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("not a document") },
       { name: "huge.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(25 * 1024 * 1024 + 1, 0x25) },
     ]);
 
@@ -157,13 +157,13 @@ test.describe("uploads", () => {
     // The duplicate shows the stored document's name, not an error.
     await expect(item(RECEIPT)).toHaveAttribute("data-status", "existing");
     await expect(item(RECEIPT)).toContainText("Already uploaded");
-    await expect(item("notes.txt")).toHaveAttribute("data-status", "error");
-    await expect(item("notes.txt")).toContainText("unsupported document type");
+    await expect(item("notes.docx")).toHaveAttribute("data-status", "error");
+    await expect(item("notes.docx")).toContainText("unsupported document type");
     await expect(item("huge.pdf")).toHaveAttribute("data-status", "error");
     await expect(item("huge.pdf")).toContainText("Larger than 25 MB");
 
     // The oversized file was never sent.
-    expect(uploads.map((u) => u.filename)).toEqual(["receipt-cafe.png", "again.png", "notes.txt"]);
+    expect(uploads.map((u) => u.filename)).toEqual(["receipt-cafe.png", "again.png", "notes.docx"]);
     expect(uploads[0].attachFids ?? []).toEqual([]);
 
     // The list refreshed with the new document.
@@ -177,6 +177,41 @@ test.describe("uploads", () => {
     // An uploaded file's name opens its detail.
     await item(RECEIPT).getByRole("button", { name: RECEIPT }).click();
     await expect(page.getByRole("dialog")).toContainText("PNG image");
+  });
+
+  test("accepts a CSV as a plain attachment", async ({ page }) => {
+    const uploads = captureRpc(page, "UploadDocument");
+    await page.goto("/#/documents");
+    await expect(rows(page)).toHaveCount(3);
+    await page.getByLabel("Upload documents").setInputFiles({
+      name: "bank-export.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("date,description,amount\n2026-03-01,COFFEE,-4.50\n"),
+    });
+    const item = page.locator("[data-slot=document-upload]").filter({ hasText: "bank-export.csv" });
+    await expect(item).toHaveAttribute("data-status", "done");
+    expect(uploads.map((u) => u.filename)).toEqual(["bank-export.csv"]);
+    await expect(rows(page)).toHaveCount(4);
+    await item.getByRole("button", { name: "bank-export.csv" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("CSV file");
+    await expect(dialog).toContainText("2026-03-01,COFFEE,-4.50");
+    // Not an import: no import batch is shown.
+    await expect(dialog.locator("[data-slot=document-import]")).toHaveCount(0);
+  });
+
+  test("shows a Markdown file as literal text, never as HTML", async ({ page }) => {
+    await page.goto("/#/documents");
+    const source = "# Title\n<b>not bold</b> <img src=x onerror=alert(1)>\n";
+    await page.getByLabel("Upload documents").setInputFiles({ name: "readme.md", mimeType: "text/markdown", buffer: Buffer.from(source) });
+    const item = page.locator("[data-slot=document-upload]").filter({ hasText: "readme.md" });
+    await expect(item).toHaveAttribute("data-status", "done");
+    await item.getByRole("button", { name: "readme.md" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Markdown file");
+    const pre = dialog.locator("[data-slot=document-text]");
+    await expect(pre).toHaveText(source);
+    await expect(pre.locator("b, img, h1")).toHaveCount(0);
   });
 
   test("shows the server's HEIC refusal on the file", async ({ page }) => {

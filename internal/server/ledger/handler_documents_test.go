@@ -117,6 +117,9 @@ func TestUploadDocument(t *testing.T) {
 		{"html", &floatv1.UploadDocumentRequest{Filename: "a.html", Content: []byte("<html><script>x</script></html>")}, "unsupported document type"},
 		{"svg", &floatv1.UploadDocumentRequest{Filename: "a.svg", Content: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)}, "unsupported document type"},
 		{"heic", &floatv1.UploadDocumentRequest{Filename: "a.heic", Content: heic}, "HEIC"},
+		{"text with another name", &floatv1.UploadDocumentRequest{Filename: "export.log", Content: []byte("date,amount\n2026-01-01,10\n")}, "named *.csv, *.txt, *.md or *.json"},
+		{"html named csv", &floatv1.UploadDocumentRequest{Filename: "a.csv", Content: []byte("<html><script>x</script></html>")}, "unsupported document type"},
+		{"svg named csv", &floatv1.UploadDocumentRequest{Filename: "a.csv", Content: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)}, "unsupported document type"},
 		{"too large", &floatv1.UploadDocumentRequest{Filename: "a.pdf", Content: tooLarge}, "maximum"},
 		{"bad date", &floatv1.UploadDocumentRequest{Filename: "a.pdf", Content: testPDF, Date: "2026-13-01"}, "YYYY-MM-DD"},
 		{"empty filename", &floatv1.UploadDocumentRequest{Filename: " / ", Content: testPDF}, "filename is required"},
@@ -128,6 +131,50 @@ func TestUploadDocument(t *testing.T) {
 				t.Errorf("err = %v, want InvalidArgument containing %q", err, tc.wantMsg)
 			}
 		})
+	}
+}
+
+// A .csv is stored as a plain attachment (text/csv, no import batch), can be
+// attached to transactions in the same call, and is never mistaken for an
+// import batch's original file even when a batch's transactions link it.
+func TestUploadDocument_CSV(t *testing.T) {
+	h, dir := docsHandler(t)
+	csv := []byte("date,description,amount\n2026-01-15,COFFEE,-4.50\n")
+
+	resp := upload(t, h, &floatv1.UploadDocumentRequest{Filename: "bank-export.csv", Content: csv, AttachFids: []string{"aaaa0001"}})
+	d := resp.Document
+	if d.ContentType != documents.ContentTypeCSV || d.ImportBatchId != "" || d.Filename != "bank-export.csv" ||
+		d.Size != int64(len(csv)) || !slices.Equal(d.LinkedFids, []string{"aaaa0001"}) {
+		t.Errorf("csv document = %+v", d)
+	}
+	if got := readFile(t, filepath.Join(dir, "documents", d.Id+".csv")); got != string(csv) {
+		t.Errorf("blob holds %q, want the uploaded bytes", got)
+	}
+	content, err := h.GetDocumentContent(t.Context(), connect.NewRequest(&floatv1.GetDocumentContentRequest{Id: d.Id}))
+	if err != nil || content.Msg.ContentType != documents.ContentTypeCSV || string(content.Msg.Content) != string(csv) {
+		t.Errorf("GetDocumentContent = %+v err %v", content, err)
+	}
+
+	// A structured import that links the uploaded CSV doesn't make it that
+	// batch's original file.
+	imp, err := h.ImportStructuredTransactions(t.Context(), connect.NewRequest(&floatv1.ImportStructuredTransactionsRequest{
+		Transactions: []*floatv1.StructuredTransaction{structuredTxn("2026-03-01", "Coffee", "expenses:food", "4.50")},
+		DocumentId:   d.Id,
+	}))
+	if err != nil || imp.Msg.ImportedCount != 1 {
+		t.Fatalf("ImportStructuredTransactions = %+v err %v", imp, err)
+	}
+	if _, err := getImportFile(t, h, imp.Msg.ImportBatchId); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("GetImportFile err = %v, want NotFound", err)
+	}
+	list, err := h.ListImports(t.Context(), connect.NewRequest(&floatv1.ListImportsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list.Msg.Imports {
+		if s.DocumentId != "" {
+			t.Errorf("import %s document_id = %q, want empty", s.ImportBatchId, s.DocumentId)
+		}
 	}
 }
 

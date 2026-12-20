@@ -105,11 +105,11 @@ test.describe("refused uploads", () => {
   test("the server sniffs the bytes and refuses unsupported files", async ({ page, floatd }) => {
     await page.goto("/#/documents");
     await page.getByLabel("Upload documents").setInputFiles([
-      { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a document\n") },
+      { name: "notes.docx", mimeType: "application/octet-stream", buffer: Buffer.from("not a document\n") },
       // HTML claiming to be a PNG by name and type: the bytes decide.
       { name: "fake.png", mimeType: "image/png", buffer: Buffer.from("<!DOCTYPE html><html><body>hi</body></html>") },
     ]);
-    for (const name of ["notes.txt", "fake.png"]) {
+    for (const name of ["notes.docx", "fake.png"]) {
       await expect(uploadItem(page, name)).toHaveAttribute("data-status", "error");
       await expect(uploadItem(page, name)).toContainText("unsupported document type");
     }

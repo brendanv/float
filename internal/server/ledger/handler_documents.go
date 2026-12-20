@@ -145,7 +145,7 @@ func (h *Handler) UploadDocument(ctx context.Context, req *connect.Request[float
 	if len(msg.Content) > documents.MaxSize {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("document is %d bytes; the maximum is %d bytes (25 MiB)", len(msg.Content), documents.MaxSize))
 	}
-	contentType, _, err := documents.Sniff(msg.Content)
+	contentType, _, err := documents.SniffUpload(msg.Content, filename)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

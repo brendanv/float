@@ -239,6 +239,36 @@ func TestPresentDocumentBrokenLargePDF(t *testing.T) {
 	}
 }
 
+// A CSV the user attached (no import batch) is presented as text too, but not
+// described as an import's original file.
+func TestPresentDocumentAttachedCSV(t *testing.T) {
+	data := []byte("date,description,amount\n2026-01-15,COFFEE,-4.50\n")
+	d := &floatv1.Document{Id: "abcd0010", Filename: "export.csv", ContentType: documents.ContentTypeCSV, Size: int64(len(data))}
+	res, err := presentDocument(t.Context(), d, data, pageRange{first: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, text, _ := decodeResult(t, res)
+	if text != string(data) || meta.ImportBatchID != "" {
+		t.Errorf("text = %q, batch = %q", text, meta.ImportBatchID)
+	}
+	if strings.Contains(meta.HowToRead, "original CSV file of an import") || !strings.Contains(meta.HowToRead, "not been imported") {
+		t.Errorf("HowToRead = %q", meta.HowToRead)
+	}
+
+	for _, ct := range []string{documents.ContentTypeText, documents.ContentTypeMarkdown, documents.ContentTypeJSON} {
+		d := &floatv1.Document{Id: "abcd0011", Filename: "notes", ContentType: ct, Size: 5}
+		res, err := presentDocument(t.Context(), d, []byte("hello"), pageRange{first: 1})
+		if err != nil {
+			t.Fatalf("%s: %v", ct, err)
+		}
+		meta, text, _ := decodeResult(t, res)
+		if text != "hello" || !strings.Contains(meta.HowToRead, ct) {
+			t.Errorf("%s: text = %q, HowToRead = %q", ct, text, meta.HowToRead)
+		}
+	}
+}
+
 func TestPresentDocumentBadImage(t *testing.T) {
 	_, err := presentDocument(t.Context(), &floatv1.Document{Id: "abcd0002", ContentType: "image/png"}, []byte("not a png"), pageRange{first: 1})
 	if err == nil || !strings.Contains(err.Error(), "could not be prepared as an image") {
@@ -246,11 +276,11 @@ func TestPresentDocumentBadImage(t *testing.T) {
 	}
 }
 
-// An import's original CSV comes back as text, cut at csvTextBudget with a
+// An import's original CSV comes back as text, cut at textBudget with a
 // note, and carries its import batch in the metadata.
 func TestPresentDocumentCSV(t *testing.T) {
 	small := []byte("date,description,amount\n2026-01-15,COFFEE,-4.50\n")
-	big := bytes.Repeat([]byte("2026-01-15,COFFEE SHOP DOWNTOWN,-4.50\n"), csvTextBudget/20)
+	big := bytes.Repeat([]byte("2026-01-15,COFFEE SHOP DOWNTOWN,-4.50\n"), textBudget/20)
 	tests := []struct {
 		name      string
 		data      []byte
@@ -283,8 +313,8 @@ func TestPresentDocumentCSV(t *testing.T) {
 			if !strings.HasPrefix(text, string(tt.data[:1000])) || !strings.Contains(text, "[truncated: showing the first") {
 				t.Errorf("truncated text tail = %q", text[max(len(text)-200, 0):])
 			}
-			if len(text) > csvTextBudget+200 {
-				t.Errorf("text is %d bytes, want about %d", len(text), csvTextBudget)
+			if len(text) > textBudget+200 {
+				t.Errorf("text is %d bytes, want about %d", len(text), textBudget)
 			}
 		})
 	}

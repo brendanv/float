@@ -1,6 +1,7 @@
 package documents
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -57,6 +58,62 @@ func TestSniff(t *testing.T) {
 			}
 			if ct != tt.wantType || ext != tt.wantExt {
 				t.Errorf("Sniff = (%q, %q), want (%q, %q)", ct, ext, tt.wantType, tt.wantExt)
+			}
+			if Ext(ct) != ext {
+				t.Errorf("Ext(%q) = %q, want %q", ct, Ext(ct), ext)
+			}
+		})
+	}
+}
+
+func TestSniffUpload(t *testing.T) {
+	csv := []byte("date,description,amount\n2026-01-01,COFFEE,-4.50\n")
+	tests := []struct {
+		name     string
+		data     []byte
+		filename string
+		wantType string
+		wantExt  string
+		wantErr  error
+	}{
+		{name: "csv", data: csv, filename: "export.csv", wantType: ContentTypeCSV, wantExt: ".csv"},
+		{name: "csv uppercase extension", data: csv, filename: "EXPORT.CSV", wantType: ContentTypeCSV, wantExt: ".csv"},
+		{name: "csv with utf-8 bom", data: append([]byte("\xef\xbb\xbf"), csv...), filename: "bank.csv", wantType: ContentTypeCSV, wantExt: ".csv"},
+		{name: "csv with non-ascii text", data: []byte("date,desc\n2026-01-01,Café\n"), filename: "bank.csv", wantType: ContentTypeCSV, wantExt: ".csv"},
+		{name: "pdf keeps its type whatever the name", data: []byte("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"), filename: "x.csv", wantType: "application/pdf", wantExt: ".pdf"},
+		{name: "plain text", data: []byte("remember the milk\n"), filename: "notes.txt", wantType: ContentTypeText, wantExt: ".txt"},
+		{name: "markdown", data: []byte("# Notes\n\n- one\n"), filename: "Notes.MD", wantType: ContentTypeMarkdown, wantExt: ".md"},
+		{name: "json", data: []byte(`{"a": [1, 2]}`), filename: "export.json", wantType: ContentTypeJSON, wantExt: ".json"},
+		{name: "text under another name", data: csv, filename: "export.log", wantErr: ErrUnsupportedType},
+		{name: "text with a pdf-like name", data: csv, filename: "export.pdf", wantErr: ErrUnsupportedType},
+		{name: "html named txt", data: []byte("  <html><script>alert(1)</script></html>"), filename: "a.txt", wantErr: ErrUnsupportedType},
+		{name: "html in markdown", data: []byte("<script>alert(1)</script>\n# hi\n"), filename: "a.md", wantErr: ErrUnsupportedType},
+		{name: "nul byte after the sniffed prefix", data: append(bytes.Repeat([]byte("a"), 600), 0), filename: "a.txt", wantErr: ErrUnsupportedType},
+		{name: "text without a name", data: csv, filename: "", wantErr: ErrUnsupportedType},
+		{name: "html named csv", data: []byte("<!DOCTYPE html><html><script>alert(1)</script></html>"), filename: "a.csv", wantErr: ErrUnsupportedType},
+		{name: "svg named csv", data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), filename: "a.csv", wantErr: ErrUnsupportedType},
+		{name: "binary named csv", data: []byte("\x00\x01\x02\x03binary"), filename: "a.csv", wantErr: ErrUnsupportedType},
+		{name: "invalid utf-8 named csv", data: []byte("date,desc\n2026-01-01,caf\xe9\n"), filename: "a.csv", wantErr: ErrUnsupportedType},
+		{name: "heic named csv", data: append([]byte{0, 0, 0, 0x18}, []byte("ftypheic\x00\x00\x00\x00mif1heic")...), filename: "a.csv", wantErr: ErrUnsupportedType},
+		{name: "empty csv", data: nil, filename: "a.csv", wantErr: ErrEmpty},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ct, ext, err := SniffUpload(tt.data, tt.filename)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("SniffUpload err = %v, want %v", err, tt.wantErr)
+				}
+				if ct != "" || ext != "" {
+					t.Errorf("SniffUpload returned %q %q alongside error", ct, ext)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("SniffUpload: unexpected error: %v", err)
+			}
+			if ct != tt.wantType || ext != tt.wantExt {
+				t.Errorf("SniffUpload = (%q, %q), want (%q, %q)", ct, ext, tt.wantType, tt.wantExt)
 			}
 			if Ext(ct) != ext {
 				t.Errorf("Ext(%q) = %q, want %q", ct, Ext(ct), ext)

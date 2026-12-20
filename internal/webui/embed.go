@@ -18,8 +18,13 @@ var distFS embed.FS
 func Handler() http.Handler {
 	sub, _ := fs.Sub(distFS, "dist")
 	fileServer := http.FileServer(http.FS(sub))
+	// The policy allows the shell's inline theme script by hash, computed
+	// from the built index.html so a rebuild can't drift from it.
+	index, _ := fs.ReadFile(sub, "index.html")
+	csp := ContentSecurityPolicy(index)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", csp)
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path == "" {
 			path = "index.html"
