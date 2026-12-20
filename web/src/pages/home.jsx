@@ -132,8 +132,11 @@ export function HomePage() {
   const { assets, liabilities, netWorth, commodity } = netWorthSummary(balancesData?.report);
   const hasSummary = netWorth !== null;
 
-  const snapshots = (timeseriesData?.snapshots || []).slice(-SPARK_MONTHS);
-  const { monthChange, prevMonth, ytdChange } = netWorthChanges(snapshots, netWorth);
+  // The fetch reaches one month further back than the sparkline shows, so the
+  // changes see last December's snapshot even in December.
+  const allSnapshots = timeseriesData?.snapshots || [];
+  const snapshots = allSnapshots.slice(-SPARK_MONTHS);
+  const { monthChange, prevMonth, ytdChange } = netWorthChanges(allSnapshots, netWorth);
 
   return (
     <Page className="gap-7">

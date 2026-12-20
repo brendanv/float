@@ -43,9 +43,9 @@ const chartConfig = {
 };
 
 const RANGES = [
-  { label: "1Y", months: 12 },
-  { label: "2Y", months: 24 },
-  { label: "5Y", months: 60 },
+  { label: "1Y", months: 12, since: "past year" },
+  { label: "2Y", months: 24, since: "past 2 years" },
+  { label: "5Y", months: 60, since: "past 5 years" },
   { label: "All", months: null },
 ];
 
@@ -217,7 +217,7 @@ export function TrendsPage() {
 
   const { netWorth: currentNetWorth, commodity } = netWorthSummary(balancesData?.report);
 
-  const { monthChange, prevMonth, ytdChange } = netWorthChanges(snapshots, currentNetWorth);
+  const { monthChange, prevMonth, rangeChange, rangeStart } = netWorthChanges(snapshots, currentNetWorth);
 
   const expenseRows = expensesData?.report?.rows || [];
 
@@ -249,8 +249,11 @@ export function TrendsPage() {
               </>
             )}
             deltaTone={deltaTone(monthChange)}
-            sub={ytdChange !== null && (
-              <><Amount value={ytdChange} commodity={commodity} signed /> this year</>
+            sub={rangeChange !== null && (
+              <>
+                <Amount value={rangeChange} commodity={commodity} signed />
+                {" "}{range.since ?? `since ${shortMonthLabel(rangeStart)}`}
+              </>
             )}
           />
 

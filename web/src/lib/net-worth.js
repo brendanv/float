@@ -40,13 +40,18 @@ export function netWorthSummary(report) {
   };
 }
 
-// timeseriesBegin returns the begin date for the last `months` months, or ""
-// for all history.
+// timeseriesBegin returns the first of the month `months` months before the
+// current one (local time), or "" for all history. The bound must be
+// month-aligned: a mid-month begin makes hledger anchor every period to that
+// day (Dec 20 – Jan 19, ...), so period labels and month-over-month changes
+// stop lining up with calendar months (and floatd can't serve it from the
+// cached full-history report). The extra month gives a baseline snapshot:
+// its end-of-month value is the net worth at the start of the range.
 export function timeseriesBegin(months) {
   if (!months) return "";
-  const d = new Date();
-  d.setMonth(d.getMonth() - months);
-  return d.toISOString().slice(0, 10);
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - months, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
 // netWorthTimeseriesQuery is the React Query options object for
@@ -64,19 +69,30 @@ export function firstQuantity(amounts) {
   return parseFloat(amounts[0].quantity) || 0;
 }
 
-// netWorthChanges compares the current net worth with the previous monthly
-// snapshot and with the first snapshot of this year. Values are null when
-// unknown. `prevMonth` is the month name of the previous snapshot.
+// netWorthChanges compares the current net worth with:
+// - monthChange: the end of the previous calendar month (the latest snapshot
+//   starting before this month; snapshots are labeled by period start and
+//   hold the end-of-period balance). `prevMonth` is that snapshot's month name.
+// - ytdChange: the end of last December (the latest snapshot starting before
+//   this year). Null when the fetched range doesn't reach back that far.
+// - rangeChange: the first snapshot in `snapshots`, i.e. since the start of
+//   the fetched range.
+// Values are null when unknown.
 export function netWorthChanges(snapshots, current) {
-  const list = snapshots || [];
-  const prev = list[list.length - 2];
-  const year = new Date().getFullYear().toString();
-  const firstThisYear = list.find((s) => s.date && s.date.startsWith(year));
+  const list = (snapshots || []).filter((s) => s.date);
+  const now = new Date();
+  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  const prev = list.findLast((s) => s.date < monthStart);
+  const year = now.getFullYear().toString();
+  const lastDecember = list.findLast((s) => s.date < `${year}-01-01`);
+  const first = list[0];
   const known = current !== null && current !== undefined;
   return {
     monthChange: known && prev ? current - firstQuantity(prev.netWorth) : null,
-    prevMonth: prev?.date ? monthName(parseInt(prev.date.slice(5, 7), 10)) : "",
-    ytdChange: known && firstThisYear ? current - firstQuantity(firstThisYear.netWorth) : null,
+    prevMonth: prev ? monthName(parseInt(prev.date.slice(5, 7), 10)) : "",
+    ytdChange: known && lastDecember ? current - firstQuantity(lastDecember.netWorth) : null,
+    rangeChange: known && first && first !== list[list.length - 1] ? current - firstQuantity(first.netWorth) : null,
+    rangeStart: first?.date ?? "",
   };
 }
 
