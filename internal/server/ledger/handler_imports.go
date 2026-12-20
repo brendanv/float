@@ -355,9 +355,10 @@ func (h *Handler) ListImports(ctx context.Context, _ *connect.Request[floatv1.Li
 
 // importDocuments maps import batch ID -> the document holding the batch's
 // original CSV. Resolution per batch: the document whose ImportBatchID is
-// the batch; else a text/csv document linked (float-docs) from any of the
-// batch's transactions in txns (re-importing identical bytes reuses the
-// first batch's document), the lowest ID when several are. Batches without
+// the batch; else an import's CSV document (ImportBatchID set, so not a plain
+// CSV a user uploaded) linked (float-docs) from any of the batch's
+// transactions in txns (re-importing identical bytes reuses the first
+// batch's document), the lowest ID when several are. Batches without
 // either are absent (the caller may fall back to the legacy uploads file).
 func importDocuments(docs []documents.Document, txns []hledger.Transaction) map[string]documents.Document {
 	out := make(map[string]documents.Document)
@@ -381,7 +382,7 @@ func importDocuments(docs []documents.Document, txns []hledger.Transaction) map[
 		}
 		for _, id := range documents.Links(t.FloatMeta) {
 			d, ok := byID[id]
-			if !ok || d.ContentType != documents.ContentTypeCSV {
+			if !ok || d.ContentType != documents.ContentTypeCSV || d.ImportBatchID == "" {
 				continue
 			}
 			if prev, ok := linked[batchID]; !ok || d.ID < prev.ID {

@@ -8705,8 +8705,10 @@ type Document struct {
 	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`             // 8 lowercase hex chars
 	Filename string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"` // original filename as uploaded; display only
 	// Detected from the file's bytes: "application/pdf", "image/jpeg",
-	// "image/png", "image/webp" or "image/gif". "text/csv" for the original
-	// file of a CSV import (only created by imports; uploads can't be CSV).
+	// "image/png", "image/webp" or "image/gif". Text files, which clients show
+	// as text only: "text/csv" (the original file of an import, which also sets
+	// import_batch_id, or a .csv uploaded as an attachment), "text/plain" (.txt),
+	// "text/markdown" (.md) or "application/json" (.json).
 	ContentType string `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Size        int64  `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`                              // size in bytes
 	Sha256      string `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`                           // hex SHA-256 of the content; uploading identical bytes again returns this document
@@ -8840,9 +8842,11 @@ func (x *Document) GetImportBatchId() string {
 }
 
 // UploadDocumentRequest stores a new document, sent as raw bytes by the web UI
-// or a script. Max 25 MiB. Only PDF, JPEG, PNG, WebP and GIF are accepted; the
-// type is detected from the bytes, not the filename, and anything else
-// (including HEIC) is rejected.
+// or a script. Max 25 MiB. Only PDF, JPEG, PNG, WebP and GIF are accepted, plus
+// UTF-8 text files named *.csv, *.txt, *.md or *.json (stored as attachments:
+// uploading a CSV does not import it). The type is detected from the bytes (the
+// filename only matters for text files), and anything else (including HEIC,
+// HTML and SVG) is rejected.
 type UploadDocumentRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Filename string                 `protobuf:"bytes,1,opt,name=filename,proto3" json:"filename,omitempty"` // original filename, e.g. "statement-2026-03.pdf"; display only

@@ -303,7 +303,7 @@ func run(ctx context.Context, opts options) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 
-	httpSrv := &http.Server{Addr: listenAddr, Handler: h2c.NewHandler(mux, &http2.Server{})}
+	httpSrv := &http.Server{Addr: listenAddr, Handler: h2c.NewHandler(middleware.SecurityHeaders(mux), &http2.Server{})}
 	shutdownDone := make(chan struct{})
 	go func() {
 		defer close(shutdownDone)

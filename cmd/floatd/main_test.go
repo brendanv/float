@@ -187,6 +187,16 @@ func TestServerSmoke(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !body.Enabled {
 			t.Fatalf("GET /api/auth = %d %+v, want 200 enabled", resp.StatusCode, body)
 		}
+		// Every response, API included, carries the browser-hardening headers.
+		for name, want := range map[string]string{
+			"X-Content-Type-Options": "nosniff",
+			"X-Frame-Options":        "DENY",
+			"Referrer-Policy":        "same-origin",
+		} {
+			if got := resp.Header.Get(name); got != want {
+				t.Errorf("GET /api/auth: %s = %q, want %q", name, got, want)
+			}
+		}
 	})
 
 	t.Run("RPC without credentials is unauthenticated", func(t *testing.T) {

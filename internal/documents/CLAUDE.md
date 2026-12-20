@@ -10,23 +10,24 @@ data/
 └── documents/<id><ext>      # file bytes; ext from the sniffed content type
 ```
 
-`Document` fields: `id` (8 lowercase hex, `ValidID`), `filename` (display/download only, never a path), `content_type`, `size`, `sha256` (hex; dedupes re-uploads via `FindBySHA256`), `uploaded_at` (RFC 3339, `time.Time`), optional `title`, `date` (`YYYY-MM-DD`), `notes`, `labels` (`NormalizeLabels`: trimmed, non-empty, deduped, sorted, case-sensitive), `import_batch_id` (only on import CSVs, see below; never user-editable).
+`Document` fields: `id` (8 lowercase hex, `ValidID`), `filename` (display/download only, never a path), `content_type`, `size`, `sha256` (hex; dedupes re-uploads via `FindBySHA256`), `uploaded_at` (RFC 3339, `time.Time`), optional `title`, `date` (`YYYY-MM-DD`), `notes`, `labels` (`NormalizeLabels`: trimmed, non-empty, deduped, sorted, case-sensitive), `import_batch_id` (only on import CSVs, see below; never user-editable; a text file a user uploads, CSV included, has none).
 
 ## API
 
 - `Load(dataDir)` — missing file returns an empty slice. Rejects entries with invalid IDs, so loaded IDs are safe to build paths from.
 - `Save(dataDir, docs)` — atomic write, sorted copy; writes `[]` for an empty list.
 - `WriteBlob(dataDir, d, data)` / `RemoveBlob(dataDir, d)` — atomic write / delete (missing file is fine); both reject invalid IDs.
-- `FilePath`, `Dir`, `BlobPath(dataDir, d)`, `Ext(contentType)` (upload allowlist plus `ContentTypeCSV` → `.csv`).
+- `FilePath`, `Dir`, `BlobPath(dataDir, d)`, `Ext(contentType)` (`Sniff` allowlist plus the text types: `.csv`, `.txt`, `.md`, `.json`), `IsText(contentType)`.
 - `NewID(docs)` — random ID via `journal.MintFID`, collision-checked. `ValidID(id)` — use it on every client-supplied ID.
 - `Find`, `FindBySHA256`.
 - `Sniff(data)` — `http.DetectContentType` on the bytes, never the client's claimed type. Allowlist: PDF, JPEG, PNG, WebP, GIF. Everything else (HTML, SVG, text incl. CSV, HEIC/HEIF) wraps `ErrUnsupportedType`; HEIC gets an "export as JPEG" message. Empty data is `ErrEmpty`. `MaxSize` is 25 MiB (enforced by callers).
+- `SniffUpload(data, filename)` — what `UploadDocument` uses: `Sniff`, plus the text types for valid UTF-8 text (as `DetectContentType` sees it, with no NUL bytes and not starting with `<`, so no HTML/SVG/XML/binary) whose filename extension maps in `textTypesByExt`: `.csv` → `text/csv`, `.txt` → `text/plain`, `.md` → `text/markdown`, `.json` → `application/json` (`IsText` recognizes them; clients show them as text, never render them). The filename only decides which text type; plain text under any other name is still unsupported.
 
 `Save`, `WriteBlob` and `RemoveBlob` modify the data directory: call them inside `txlock.DoConfig` (documents.json and blobs never change an hledger result), or `txlock.DoWith` when the same write also changes journals (e.g. linking transactions). Either way declare `FilePath` and the blob path so a failed write is reverted.
 
 ## Import CSVs (`imports.go`, `uploads.go`)
 
-The original file of a CSV import is a document with `content_type` `ContentTypeCSV` (`text/csv`, never accepted by `Sniff`; only imports create it), `import_batch_id` = the batch's `float-import` tag (`ImportMetaKey`), filename `ImportCSVFilename(batch)` (`/` → `-`, plus `.csv`), date `ImportBatchDate(batch)` (the `YYYY-MM-DD` that starts the last path segment, else empty) and labels `ImportLabels` (`csv`, `import`). Every transaction of the batch links to it with `float-docs`.
+The original file of a CSV import is a document with `content_type` `ContentTypeCSV` (`text/csv`; `Sniff` never returns it, but `SniffUpload` accepts a user-uploaded `.csv` as one too, without `import_batch_id`), `import_batch_id` = the batch's `float-import` tag (`ImportMetaKey`), filename `ImportCSVFilename(batch)` (`/` → `-`, plus `.csv`), date `ImportBatchDate(batch)` (the `YYYY-MM-DD` that starts the last path segment, else empty) and labels `ImportLabels` (`csv`, `import`). Every transaction of the batch links to it with `float-docs`.
 
 - `PutImportCSV(docs, id, batchID, data, now)` — returns the updated list and an `ImportCSV{Doc, Created, Changed}`. Identical bytes (sha256) reuse the existing document (its empty `ImportBatchID` is filled in; a set one keeps the first batch); otherwise a new document with the pre-minted `id`. Caller writes the blob when `Created` and saves when `Changed` (inside txlock, both paths declared).
 - `FindByImportBatch(docs, batchID)`.

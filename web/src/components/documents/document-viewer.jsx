@@ -4,7 +4,7 @@ import { Loading } from "../loading.jsx";
 import { ErrorBanner } from "../error-banner.jsx";
 import { Button } from "@/components/ui/button";
 import { useBlobUrl, useDocumentContent } from "@/hooks/use-documents.js";
-import { documentName, isCsvType, isImageType, isPdfType, textPreview } from "@/lib/documents.js";
+import { documentName, isImageType, isPdfType, isTextType, textPreview } from "@/lib/documents.js";
 import { downloadBlob } from "@/lib/download.js";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +29,7 @@ function Fallback({ content, children }) {
   );
 }
 
-// TextPreview shows a CSV document as plain text (React renders it as text
+// TextPreview shows a text document (CSV, TXT, Markdown, JSON) as plain text (React renders it as text
 // content, so nothing in the file is interpreted), cut to the preview limits
 // with a note offering the full file.
 function TextPreview({ content, name }) {
@@ -63,8 +63,9 @@ function TextPreview({ content, name }) {
 // DocumentViewer shows a document inline: it fetches the bytes with
 // GetDocumentContent and renders them from a blob URL, as an <img> for the
 // allowed image types or an <object> for PDFs (with a download fallback for
-// browsers that can't show PDFs inline, e.g. Android Chrome). A CSV import's
-// file is shown as text (TextPreview), never through a blob URL. Any other
+// browsers that can't show PDFs inline, e.g. Android Chrome). Text files (CSV,
+// TXT, Markdown, JSON) are shown as text (TextPreview), never through a blob
+// URL and never interpreted. Any other
 // type is never rendered, only offered as a download. The blob URL is revoked on
 // unmount.
 //
@@ -75,7 +76,7 @@ export function DocumentViewer({ document: doc, className }) {
   const contentType = content?.contentType ?? "";
   const url = useBlobUrl(content?.content, contentType);
   const name = documentName(doc);
-  const text = !!content && isCsvType(contentType);
+  const text = !!content && isTextType(contentType);
 
   let body;
   if (isLoading) body = <Loading />;

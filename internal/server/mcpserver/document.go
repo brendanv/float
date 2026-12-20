@@ -32,9 +32,10 @@ const (
 	// Longer documents are paged with first_page; one page longer than this
 	// is cut with a note.
 	pdfTextBudget = 64 << 10
-	// csvTextBudget is the most of an import CSV get_document returns as
-	// text; longer files are cut with a note.
-	csvTextBudget = 64 << 10
+	// textBudget is the most of a text document (an import's CSV, an attached
+	// CSV, TXT, Markdown or JSON file) get_document returns; longer files are
+	// cut with a note.
+	textBudget = 64 << 10
 	// extractTimeout bounds PDF text extraction per call (it is also bounded
 	// by work limits in documents.ExtractPDFText; this is the wall-clock
 	// backstop). When hit, the text so far is returned with a note.
@@ -138,9 +139,16 @@ func presentDocument(ctx context.Context, d *floatv1.Document, data []byte, pr p
 		blocks = append(blocks, &mcp.ImageContent{Data: img, MIMEType: "image/jpeg"})
 	case ct == "application/pdf":
 		return presentPDF(ctx, info, data, pr)
-	case ct == documents.ContentTypeCSV:
-		text := truncateUTF8(string(data), csvTextBudget)
-		info.HowToRead = "The next block is the original CSV file of an import (its transactions are already in the ledger; see import_batch_id)."
+	case documents.IsText(ct):
+		text := truncateUTF8(string(data), textBudget)
+		switch {
+		case ct == documents.ContentTypeCSV && info.ImportBatchID != "":
+			info.HowToRead = "The next block is the original CSV file of an import (its transactions are already in the ledger; see import_batch_id)."
+		case ct == documents.ContentTypeCSV:
+			info.HowToRead = "The next block is a CSV file the user attached. It has not been imported; to record its rows as transactions use import_structured_transactions."
+		default:
+			info.HowToRead = fmt.Sprintf("The next block is a %s file the user attached, as text.", ct)
+		}
 		if shown := len(text); shown < len(data) {
 			text += fmt.Sprintf("\n[truncated: showing the first %d of %d bytes]\n", shown, len(data))
 			info.HowToRead += fmt.Sprintf(" It is cut at %d of %d bytes; the rest is not shown.", shown, len(data))

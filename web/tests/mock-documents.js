@@ -199,8 +199,10 @@ export const mockDocumentContent = {
 
 const MAX_SIZE = 25 << 20;
 
-// sniff mirrors documents.Sniff: the type comes from the bytes.
-function sniff(buf) {
+// sniff mirrors documents.SniffUpload: the type comes from the bytes; a text
+// document is UTF-8 text named *.csv, *.txt, *.md or *.json.
+const TEXT_TYPES_BY_EXT = { ".csv": "text/csv", ".txt": "text/plain", ".md": "text/markdown", ".json": "application/json" };
+function sniff(buf, filename = "") {
   if (buf.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
   if (buf[0] === 0x89 && buf.subarray(1, 4).toString("latin1") === "PNG") return "image/png";
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
@@ -210,7 +212,10 @@ function sniff(buf) {
   if (/^ftyp(heic|heix|mif1|msf1|hevc)/.test(brand)) {
     throw rpcError(400, "invalid_argument", "unsupported document type: HEIC/HEIF is not supported; export the image as JPEG");
   }
-  throw rpcError(400, "invalid_argument", "unsupported document type: text/plain; charset=utf-8 (allowed: PDF, JPEG, PNG, WebP, GIF)");
+  const text = buf.toString("utf8");
+  const textType = TEXT_TYPES_BY_EXT[/\.[^.]*$/.exec(filename)?.[0].toLowerCase()];
+  if (textType && !text.includes("\ufffd") && !/^\s*</.test(text) && !text.includes("\0")) return textType;
+  throw rpcError(400, "invalid_argument", "unsupported document type: text/plain; charset=utf-8 (allowed: PDF, JPEG, PNG, WebP, GIF); text files are also accepted when named *.csv, *.txt, *.md or *.json");
 }
 
 function rpcError(status, code, message) {
@@ -306,7 +311,7 @@ export function createDocumentStore(transactions) {
     if (buf.length > MAX_SIZE) {
       throw rpcError(400, "invalid_argument", `document is ${buf.length} bytes; the maximum is ${MAX_SIZE} bytes (25 MiB)`);
     }
-    const contentType = sniff(buf);
+    const contentType = sniff(buf, req.filename);
     const hash = sha256(buf);
     const existing = docs.find((d) => d.sha256 === hash);
     const fids = [...new Set(req.attachFids ?? [])];

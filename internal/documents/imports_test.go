@@ -25,8 +25,13 @@ func TestExtCSV(t *testing.T) {
 	if got := BlobPath("/data", Document{ID: "abcd1234", ContentType: ContentTypeCSV}); got != "/data/documents/abcd1234.csv" {
 		t.Errorf("BlobPath = %q", got)
 	}
-	if got := Ext("text/plain"); got != "" {
-		t.Errorf("Ext(text/plain) = %q, want empty", got)
+	for ct, want := range map[string]string{"text/plain": ".txt", "text/markdown": ".md", "application/json": ".json", "text/html": "", "image/svg+xml": ""} {
+		if got := Ext(ct); got != want {
+			t.Errorf("Ext(%s) = %q, want %q", ct, got, want)
+		}
+		if got := IsText(ct); got != (want != "") {
+			t.Errorf("IsText(%s) = %v, want %v", ct, got, want != "")
+		}
 	}
 }
 

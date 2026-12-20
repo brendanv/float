@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
@@ -59,12 +60,30 @@ var (
 	ErrInvalidID = errors.New("invalid document id")
 )
 
-// ContentTypeCSV is the content type of an import's original CSV file. Only
-// imports create it (NewImportCSV); Sniff never accepts it for uploads.
+// ContentTypeCSV is the content type of a CSV document: the original file of
+// an import (PutImportCSV) or a CSV a user uploads as a plain attachment.
 const ContentTypeCSV = "text/csv"
 
-// allowedTypes maps each content type a user upload may have (Sniff's
-// allowlist) to its file extension.
+// Content types of the other text documents a user may upload. Like CSV they
+// can't be told from the bytes alone (SniffUpload also needs the filename:
+// Sniff never returns them) and clients only ever show them as text.
+const (
+	ContentTypeText     = "text/plain"
+	ContentTypeMarkdown = "text/markdown"
+	ContentTypeJSON     = "application/json"
+)
+
+// textTypesByExt maps the (lowercase) filename extension of an uploadable text
+// document to its content type.
+var textTypesByExt = map[string]string{
+	".csv":  ContentTypeCSV,
+	".txt":  ContentTypeText,
+	".md":   ContentTypeMarkdown,
+	".json": ContentTypeJSON,
+}
+
+// allowedTypes maps each content type Sniff recognizes to its file
+// extension.
 var allowedTypes = map[string]string{
 	"application/pdf": ".pdf",
 	"image/jpeg":      ".jpg",
@@ -73,10 +92,20 @@ var allowedTypes = map[string]string{
 	"image/gif":       ".gif",
 }
 
-// internalTypes maps content types float creates itself (never accepted from
-// an upload) to their file extension.
+// internalTypes maps content types that Sniff never returns (they can't be
+// told from the bytes alone) to their file extension.
 var internalTypes = map[string]string{
-	ContentTypeCSV: ".csv",
+	ContentTypeCSV:      ".csv",
+	ContentTypeText:     ".txt",
+	ContentTypeMarkdown: ".md",
+	ContentTypeJSON:     ".json",
+}
+
+// IsText reports whether contentType is one of the text document types (CSV,
+// plain text, Markdown, JSON): files that are only ever presented as text.
+func IsText(contentType string) bool {
+	_, ok := internalTypes[contentType]
+	return ok
 }
 
 // FilePath returns the path to documents.json in dataDir.
@@ -90,7 +119,7 @@ func Dir(dataDir string) string {
 }
 
 // Ext returns the file extension (with dot) for a known content type (the
-// upload allowlist plus ContentTypeCSV), or "" for any other type.
+// Sniff allowlist plus the text types), or "" for any other type.
 func Ext(contentType string) string {
 	if ext, ok := allowedTypes[contentType]; ok {
 		return ext
@@ -192,7 +221,8 @@ func isHEIF(data []byte) bool {
 // Sniff detects the content type of data with http.DetectContentType (never
 // trusting a client-supplied type) and returns it with its file extension.
 // Only PDF, JPEG, PNG, WebP and GIF are accepted; everything else (HTML, SVG,
-// text, HEIC, ...) returns an error wrapping ErrUnsupportedType.
+// text, HEIC, ...) returns an error wrapping ErrUnsupportedType. Uploads go
+// through SniffUpload, which also accepts CSV.
 func Sniff(data []byte) (contentType, ext string, err error) {
 	if len(data) == 0 {
 		return "", "", ErrEmpty
@@ -210,6 +240,37 @@ func Sniff(data []byte) (contentType, ext string, err error) {
 		return "", "", fmt.Errorf("%w: %s (allowed: PDF, JPEG, PNG, WebP, GIF)", ErrUnsupportedType, ct)
 	}
 	return ct, ext, nil
+}
+
+// SniffUpload is Sniff for a user upload: it also accepts text files (CSV,
+// plain text, Markdown, JSON). Those can't be told from each other by their
+// bytes, so the file must be named *.csv, *.txt, *.md or *.json
+// (case-insensitive) and the bytes must sniff as UTF-8 text (an optional BOM
+// is fine); HTML, SVG/XML, binary data and other text names stay unsupported.
+// The type comes from the extension (textTypesByExt).
+func SniffUpload(data []byte, filename string) (contentType, ext string, err error) {
+	contentType, ext, err = Sniff(data)
+	if err == nil || !errors.Is(err, ErrUnsupportedType) {
+		return contentType, ext, err
+	}
+	if textType, ok := textTypesByExt[strings.ToLower(filepath.Ext(filename))]; ok && isUTF8Text(data) {
+		return textType, internalTypes[textType], nil
+	}
+	return "", "", fmt.Errorf("%w; text files are also accepted when named *.csv, *.txt, *.md or *.json", err)
+}
+
+// isUTF8Text reports whether data is valid UTF-8 that sniffs as plain text
+// (so not HTML or binary) with no NUL bytes and doesn't start with markup:
+// DetectContentType calls an <svg> or other unrecognized XML "text/plain".
+func isUTF8Text(data []byte) bool {
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return false
+	}
+	if trimmed := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '<' {
+		return false
+	}
+	mt, params, err := mime.ParseMediaType(http.DetectContentType(data))
+	return err == nil && mt == "text/plain" && strings.EqualFold(params["charset"], "utf-8")
 }
 
 // NormalizeLabels trims each label, drops empty ones, removes duplicates

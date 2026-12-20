@@ -7,13 +7,20 @@ import { countLabel } from "../format.js";
 // over it are refused in the browser before any bytes are sent.
 export const MAX_DOCUMENT_SIZE = 25 * 1024 * 1024;
 
+// The text types floatd stores (by file extension on upload): shown as text
+// only, never rendered. A .csv is stored as-is, not imported.
+const TEXT_TYPES = ["text/csv", "text/plain", "text/markdown", "application/json"];
+const TEXT_EXTENSIONS = [".csv", ".txt", ".md", ".json"];
+
 // The types floatd stores. The server sniffs the bytes and is the authority
 // (it rejects HEIC and everything else); this list only shapes the picker.
-export const DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
+export const DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif", ...TEXT_TYPES];
 
 // DOCUMENT_ACCEPT is the file input's accept attribute. image/* makes phones
-// offer the camera; iOS converts camera photos to JPEG for such inputs.
-export const DOCUMENT_ACCEPT = [...DOCUMENT_TYPES, "image/*"].join(",");
+// offer the camera; iOS converts camera photos to JPEG for such inputs. The
+// extensions cover browsers that report a text file as some other type (e.g.
+// a CSV as application/vnd.ms-excel) or none.
+export const DOCUMENT_ACCEPT = [...DOCUMENT_TYPES, "image/*", ...TEXT_EXTENSIONS].join(",");
 
 const IMAGE_TYPES = new Set(DOCUMENT_TYPES.filter((t) => t.startsWith("image/")));
 
@@ -31,11 +38,18 @@ export function isInlineType(contentType) {
   return isImageType(contentType) || isPdfType(contentType);
 }
 
-// isCsvType reports a CSV import's original file. Only imports create these
-// (uploads can't be CSV). DocumentViewer shows them as text in a <pre>, never
-// through a blob URL, so they stay out of isInlineType.
+// isCsvType reports a CSV document: an import's original file or a .csv
+// uploaded as an attachment (only the former has importBatchId).
 export function isCsvType(contentType) {
   return contentType === "text/csv" || contentType?.startsWith("text/csv;");
+}
+
+// isTextType reports a text document (CSV, plain text, Markdown, JSON).
+// DocumentViewer shows these as text in a <pre> (never interpreted, never
+// through a blob URL), so they stay out of isInlineType.
+export function isTextType(contentType) {
+  const base = contentType?.split(";")[0].trim();
+  return TEXT_TYPES.includes(base);
 }
 
 const TYPE_LABEL = {
@@ -45,6 +59,9 @@ const TYPE_LABEL = {
   "image/webp": "WebP image",
   "image/gif": "GIF image",
   "text/csv": "CSV file",
+  "text/plain": "Text file",
+  "text/markdown": "Markdown file",
+  "application/json": "JSON file",
 };
 
 // documentTypeLabel names a content type for people, e.g. "PDF" or "CSV
@@ -54,7 +71,7 @@ export function documentTypeLabel(contentType) {
   return TYPE_LABEL[contentType] ?? contentType;
 }
 
-// The text preview of a CSV document stops at whichever comes first; the
+// The text preview of a text document stops at whichever comes first; the
 // whole file is a download away.
 export const TEXT_PREVIEW_MAX_LINES = 2000;
 export const TEXT_PREVIEW_MAX_BYTES = 512 * 1024;

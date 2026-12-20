@@ -152,7 +152,7 @@ export function DocumentUploader({ attachFids = [], onOpenDocument, compact = fa
         <span className="font-medium">
           Drop files here or <span className="text-primary">browse</span>
         </span>
-        <span className="text-control text-muted-foreground">PDF, JPEG, PNG, WebP or GIF, up to 25 MB each</span>
+        <span className="text-control text-muted-foreground">PDF, JPEG, PNG, WebP, GIF, or CSV, TXT, MD and JSON text files, up to 25 MB each</span>
         <input
           id={inputId}
           type="file"
