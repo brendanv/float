@@ -72,6 +72,28 @@ mise run build
 
 Already using hledger? Just add an `include` for your existing journal in `data/main.journal` and float will pick it up. New transactions that float writes go into monthly files like `data/2026/01.journal`, and get a short code like `(a1b2c3d4)` so float can find them again later. Any metadata float needs is stored in `float-*` tags, which are hidden in the UI.
 
+## Versions and upgrading
+
+Releases are tagged `vX.Y.Z`, and each one publishes the Docker images `ghcr.io/brendanv/float:X.Y.Z`, `:X.Y` and `:X`. `:latest` follows the newest stable release, while `:edge` tracks the `main` branch, which can change at any time. To avoid surprise upgrades, pin an exact version in your compose file (`image: ghcr.io/brendanv/float:X.Y.Z`) and bump it when you're ready.
+
+To see what you're running, check the first line of floatd's log (`floatd starting`) or run `floatd --version` (and `floatctl version`). Builds from source report the git revision, e.g. `dev-1a2b3c4`.
+
+To upgrade, pull the new image and restart:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Newer versions occasionally migrate your data directory on startup (for example, assigning codes to older transactions or moving import CSVs into the documents store). Migrations run through the same path as any other write: they're validated with `hledger check` and recorded as a snapshot. Still, take a backup before upgrading.
+
+## Backups
+
+Everything float knows lives in the data directory (`/data` in the container), so backing up means copying that one directory: journals, `config.toml`, rules, and uploaded documents. Stop float first, or copy while it's idle, so you don't catch it mid-write. Restoring is the reverse: put the directory back and start float.
+
+The automatic snapshots are a git repository *inside* the data directory. They're great for undoing a bad import or edit, but they live on the same disk as your data, so they don't protect you from losing the disk. Keep a copy of the directory somewhere else too.
+
+Note that `config.toml` can contain API keys and is part of what you'd be copying, so store backups somewhere private.
+
 # Configuration
 
 `config.toml` can start out empty, and most settings (bank profiles, API keys, timezone) can be managed from the Settings and Import pages. A few things are configured via environment variables instead:
@@ -91,6 +113,15 @@ float uses a single shared passphrase, set via the `FLOAT_AUTH_PASSPHRASE` envir
 
 > [!WARNING]
 > If `FLOAT_AUTH_PASSPHRASE` isn't set, auth is disabled entirely and anyone who can reach the server can see and edit your finances. Since there's only one passphrase, it's best to keep float on your home network or behind a VPN.
+
+### Running behind HTTPS
+
+floatd speaks plain HTTP and doesn't terminate TLS itself, and the passphrase and session cookie travel in the clear over plain HTTP. If you're exposing float beyond a network you fully trust, put it behind a reverse proxy (Caddy, nginx, Traefik, a Cloudflare Tunnel, Tailscale Serve, ...) that provides HTTPS, and don't publish port 8080 directly.
+
+- Point the proxy at `http://float:8080`. The web UI works over ordinary HTTP/1.1.
+- gRPC clients (such as `buf curl` or `grpcurl`) need the proxy to speak HTTP/2 to floatd (h2c); the Connect protocol and the MCP endpoint at `/mcp` work over plain HTTP/1.1.
+- Don't expose `/mcp` or the API without auth enabled.
+- There's currently no rate limiting on login attempts, so choose a long, random passphrase.
 
 # Scripting and the API
 

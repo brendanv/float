@@ -90,7 +90,7 @@ depends = ["lint", "vet", "test-race", "proto-lint", "proto-breaking", "proto-ch
 [tasks.build]
 description = "Regenerate protobuf code, build web UI, and compile floatd"
 depends = ["proto-gen"]
-run = 'cd web && bun run build && cd .. && go build -trimpath -ldflags="-s -w" -tags webui -o floatd ./cmd/floatd/'
+run = 'cd web && bun run build && cd .. && go build -trimpath -ldflags="-s -w -X github.com/brendanv/float/internal/version.Version=$(git describe --tags --always --dirty 2>/dev/null)" -tags webui -o floatd ./cmd/floatd/'
 
 [tasks.floatctl]
 description = "Run floatctl"

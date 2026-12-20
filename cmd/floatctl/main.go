@@ -11,6 +11,8 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/brendanv/float/internal/version"
 )
 
 func main() {
@@ -20,6 +22,10 @@ func main() {
 	}
 
 	group := os.Args[1]
+	if group == "version" || group == "--version" || group == "-version" {
+		fmt.Println("floatctl", version.String())
+		os.Exit(0)
+	}
 	if group == "help" || group == "--help" || group == "-h" {
 		printHelp()
 		os.Exit(0)
