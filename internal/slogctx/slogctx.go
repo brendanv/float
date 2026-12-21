@@ -20,3 +20,14 @@ func FromContext(ctx context.Context) *slog.Logger {
 	}
 	return slog.Default()
 }
+
+// UnattendedKey is the attribute key set by Unattended.
+const UnattendedKey = "unattended"
+
+// Unattended marks a log entry as coming from work whose failure nobody is
+// told about otherwise: background jobs, or a problem in a request that still
+// succeeds. Error entries carrying it are pushed as notifications (see
+// internal/notify).
+func Unattended() slog.Attr {
+	return slog.Bool(UnattendedKey, true)
+}

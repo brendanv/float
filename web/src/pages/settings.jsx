@@ -5,6 +5,8 @@ import { queryKeys } from "../query-keys.js";
 import { Loading } from "../components/loading.jsx";
 import { ErrorBanner } from "../components/error-banner.jsx";
 import { Page, Section } from "../components/page.jsx";
+import { NotificationSettings } from "../components/notification-settings.jsx";
+import { ConfigState, Saved, ClearButton, SettingGroup, SettingGroups } from "../components/setting-group.jsx";
 import { Timestamp } from "../components/timestamp.jsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -329,6 +331,8 @@ export function SettingsPage() {
           </SettingGroup>
         </SettingGroups>
       </Section>
+
+      <NotificationSettings />
 
       <Section title="Alpha Vantage">
         <SettingGroups>
@@ -689,42 +693,6 @@ function SectionToggle({ open, children }) {
   );
 }
 
-// SettingGroups stacks setting rows with hairlines between them.
-function SettingGroups({ children }) {
-  return <div className="flex flex-col divide-y divide-border">{children}</div>;
-}
-
-// SettingGroup is one setting row: name and explanation on the left (above
-// on phones), controls on the right.
-function SettingGroup({ title, description, children }) {
-  return (
-    <div
-      data-slot="setting"
-      className="grid gap-x-10 gap-y-3 py-4 first:pt-1 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]"
-    >
-      <div className="flex flex-col gap-1">
-        <h3 className="text-body font-medium">{title}</h3>
-        {description && <p className="text-control text-muted-foreground">{description}</p>}
-      </div>
-      <div className="flex min-w-0 max-w-xl flex-col items-start gap-3 *:max-w-full [&>form]:w-full">{children}</div>
-    </div>
-  );
-}
-
-// ConfigState is the quiet state line of a setting: an accent dot when it is
-// set, a hollow ink-3 dot when it is not.
-function ConfigState({ on = false, children }) {
-  return (
-    <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-control", !on && "text-muted-foreground")}>
-      <span
-        aria-hidden="true"
-        className={cn("size-2 shrink-0 rounded-full", on ? "bg-primary" : "border border-faint")}
-      />
-      {children}
-    </p>
-  );
-}
-
 // EnabledState is the section-level state shown next to a collapsible
 // integration's heading.
 function EnabledState({ on }) {
@@ -742,17 +710,4 @@ function EnabledState({ on }) {
 // Code is a literal key, ID or environment variable name.
 function Code({ children }) {
   return <code className="font-mono text-code text-foreground">{children}</code>;
-}
-
-function Saved({ children }) {
-  return <p role="status" className="text-control text-foreground">{children}</p>;
-}
-
-// ClearButton is a destructive "Clear …" action: a ghost button in below tone.
-function ClearButton({ children, ...props }) {
-  return (
-    <Button variant="destructive-ghost" size="sm" className="-ml-2" {...props}>
-      {children}
-    </Button>
-  );
 }

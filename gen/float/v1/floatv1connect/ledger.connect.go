@@ -287,6 +287,15 @@ const (
 	// LedgerServiceSetTimezoneProcedure is the fully-qualified name of the LedgerService's SetTimezone
 	// RPC.
 	LedgerServiceSetTimezoneProcedure = "/float.v1.LedgerService/SetTimezone"
+	// LedgerServiceGetNotificationConfigProcedure is the fully-qualified name of the LedgerService's
+	// GetNotificationConfig RPC.
+	LedgerServiceGetNotificationConfigProcedure = "/float.v1.LedgerService/GetNotificationConfig"
+	// LedgerServiceUpdateNotificationConfigProcedure is the fully-qualified name of the LedgerService's
+	// UpdateNotificationConfig RPC.
+	LedgerServiceUpdateNotificationConfigProcedure = "/float.v1.LedgerService/UpdateNotificationConfig"
+	// LedgerServiceSendTestNotificationProcedure is the fully-qualified name of the LedgerService's
+	// SendTestNotification RPC.
+	LedgerServiceSendTestNotificationProcedure = "/float.v1.LedgerService/SendTestNotification"
 	// LedgerServiceGetPortfolioSettingsProcedure is the fully-qualified name of the LedgerService's
 	// GetPortfolioSettings RPC.
 	LedgerServiceGetPortfolioSettingsProcedure = "/float.v1.LedgerService/GetPortfolioSettings"
@@ -410,6 +419,11 @@ type LedgerServiceClient interface {
 	SetStripeDailyImportEnabled(context.Context, *connect.Request[v1.SetStripeDailyImportEnabledRequest]) (*connect.Response[v1.SetStripeDailyImportEnabledResponse], error)
 	GetGeneralConfig(context.Context, *connect.Request[v1.GetGeneralConfigRequest]) (*connect.Response[v1.GetGeneralConfigResponse], error)
 	SetTimezone(context.Context, *connect.Request[v1.SetTimezoneRequest]) (*connect.Response[v1.SetTimezoneResponse], error)
+	GetNotificationConfig(context.Context, *connect.Request[v1.GetNotificationConfigRequest]) (*connect.Response[v1.GetNotificationConfigResponse], error)
+	UpdateNotificationConfig(context.Context, *connect.Request[v1.UpdateNotificationConfigRequest]) (*connect.Response[v1.UpdateNotificationConfigResponse], error)
+	// Sends a test notification with the saved settings; fails with the ntfy
+	// server's error if it is not accepted.
+	SendTestNotification(context.Context, *connect.Request[v1.SendTestNotificationRequest]) (*connect.Response[v1.SendTestNotificationResponse], error)
 	GetPortfolioSettings(context.Context, *connect.Request[v1.GetPortfolioSettingsRequest]) (*connect.Response[v1.GetPortfolioSettingsResponse], error)
 	UpdatePortfolioSettings(context.Context, *connect.Request[v1.UpdatePortfolioSettingsRequest]) (*connect.Response[v1.UpdatePortfolioSettingsResponse], error)
 	// Debug / Investigation
@@ -946,6 +960,24 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ledgerServiceMethods.ByName("SetTimezone")),
 			connect.WithClientOptions(opts...),
 		),
+		getNotificationConfig: connect.NewClient[v1.GetNotificationConfigRequest, v1.GetNotificationConfigResponse](
+			httpClient,
+			baseURL+LedgerServiceGetNotificationConfigProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("GetNotificationConfig")),
+			connect.WithClientOptions(opts...),
+		),
+		updateNotificationConfig: connect.NewClient[v1.UpdateNotificationConfigRequest, v1.UpdateNotificationConfigResponse](
+			httpClient,
+			baseURL+LedgerServiceUpdateNotificationConfigProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("UpdateNotificationConfig")),
+			connect.WithClientOptions(opts...),
+		),
+		sendTestNotification: connect.NewClient[v1.SendTestNotificationRequest, v1.SendTestNotificationResponse](
+			httpClient,
+			baseURL+LedgerServiceSendTestNotificationProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("SendTestNotification")),
+			connect.WithClientOptions(opts...),
+		),
 		getPortfolioSettings: connect.NewClient[v1.GetPortfolioSettingsRequest, v1.GetPortfolioSettingsResponse](
 			httpClient,
 			baseURL+LedgerServiceGetPortfolioSettingsProcedure,
@@ -1073,6 +1105,9 @@ type ledgerServiceClient struct {
 	setStripeDailyImportEnabled  *connect.Client[v1.SetStripeDailyImportEnabledRequest, v1.SetStripeDailyImportEnabledResponse]
 	getGeneralConfig             *connect.Client[v1.GetGeneralConfigRequest, v1.GetGeneralConfigResponse]
 	setTimezone                  *connect.Client[v1.SetTimezoneRequest, v1.SetTimezoneResponse]
+	getNotificationConfig        *connect.Client[v1.GetNotificationConfigRequest, v1.GetNotificationConfigResponse]
+	updateNotificationConfig     *connect.Client[v1.UpdateNotificationConfigRequest, v1.UpdateNotificationConfigResponse]
+	sendTestNotification         *connect.Client[v1.SendTestNotificationRequest, v1.SendTestNotificationResponse]
 	getPortfolioSettings         *connect.Client[v1.GetPortfolioSettingsRequest, v1.GetPortfolioSettingsResponse]
 	updatePortfolioSettings      *connect.Client[v1.UpdatePortfolioSettingsRequest, v1.UpdatePortfolioSettingsResponse]
 	runHledgerQuery              *connect.Client[v1.RunHledgerQueryRequest, v1.RunHledgerQueryResponse]
@@ -1511,6 +1546,21 @@ func (c *ledgerServiceClient) SetTimezone(ctx context.Context, req *connect.Requ
 	return c.setTimezone.CallUnary(ctx, req)
 }
 
+// GetNotificationConfig calls float.v1.LedgerService.GetNotificationConfig.
+func (c *ledgerServiceClient) GetNotificationConfig(ctx context.Context, req *connect.Request[v1.GetNotificationConfigRequest]) (*connect.Response[v1.GetNotificationConfigResponse], error) {
+	return c.getNotificationConfig.CallUnary(ctx, req)
+}
+
+// UpdateNotificationConfig calls float.v1.LedgerService.UpdateNotificationConfig.
+func (c *ledgerServiceClient) UpdateNotificationConfig(ctx context.Context, req *connect.Request[v1.UpdateNotificationConfigRequest]) (*connect.Response[v1.UpdateNotificationConfigResponse], error) {
+	return c.updateNotificationConfig.CallUnary(ctx, req)
+}
+
+// SendTestNotification calls float.v1.LedgerService.SendTestNotification.
+func (c *ledgerServiceClient) SendTestNotification(ctx context.Context, req *connect.Request[v1.SendTestNotificationRequest]) (*connect.Response[v1.SendTestNotificationResponse], error) {
+	return c.sendTestNotification.CallUnary(ctx, req)
+}
+
 // GetPortfolioSettings calls float.v1.LedgerService.GetPortfolioSettings.
 func (c *ledgerServiceClient) GetPortfolioSettings(ctx context.Context, req *connect.Request[v1.GetPortfolioSettingsRequest]) (*connect.Response[v1.GetPortfolioSettingsResponse], error) {
 	return c.getPortfolioSettings.CallUnary(ctx, req)
@@ -1645,6 +1695,11 @@ type LedgerServiceHandler interface {
 	SetStripeDailyImportEnabled(context.Context, *connect.Request[v1.SetStripeDailyImportEnabledRequest]) (*connect.Response[v1.SetStripeDailyImportEnabledResponse], error)
 	GetGeneralConfig(context.Context, *connect.Request[v1.GetGeneralConfigRequest]) (*connect.Response[v1.GetGeneralConfigResponse], error)
 	SetTimezone(context.Context, *connect.Request[v1.SetTimezoneRequest]) (*connect.Response[v1.SetTimezoneResponse], error)
+	GetNotificationConfig(context.Context, *connect.Request[v1.GetNotificationConfigRequest]) (*connect.Response[v1.GetNotificationConfigResponse], error)
+	UpdateNotificationConfig(context.Context, *connect.Request[v1.UpdateNotificationConfigRequest]) (*connect.Response[v1.UpdateNotificationConfigResponse], error)
+	// Sends a test notification with the saved settings; fails with the ntfy
+	// server's error if it is not accepted.
+	SendTestNotification(context.Context, *connect.Request[v1.SendTestNotificationRequest]) (*connect.Response[v1.SendTestNotificationResponse], error)
 	GetPortfolioSettings(context.Context, *connect.Request[v1.GetPortfolioSettingsRequest]) (*connect.Response[v1.GetPortfolioSettingsResponse], error)
 	UpdatePortfolioSettings(context.Context, *connect.Request[v1.UpdatePortfolioSettingsRequest]) (*connect.Response[v1.UpdatePortfolioSettingsResponse], error)
 	// Debug / Investigation
@@ -2177,6 +2232,24 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(ledgerServiceMethods.ByName("SetTimezone")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ledgerServiceGetNotificationConfigHandler := connect.NewUnaryHandler(
+		LedgerServiceGetNotificationConfigProcedure,
+		svc.GetNotificationConfig,
+		connect.WithSchema(ledgerServiceMethods.ByName("GetNotificationConfig")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceUpdateNotificationConfigHandler := connect.NewUnaryHandler(
+		LedgerServiceUpdateNotificationConfigProcedure,
+		svc.UpdateNotificationConfig,
+		connect.WithSchema(ledgerServiceMethods.ByName("UpdateNotificationConfig")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceSendTestNotificationHandler := connect.NewUnaryHandler(
+		LedgerServiceSendTestNotificationProcedure,
+		svc.SendTestNotification,
+		connect.WithSchema(ledgerServiceMethods.ByName("SendTestNotification")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ledgerServiceGetPortfolioSettingsHandler := connect.NewUnaryHandler(
 		LedgerServiceGetPortfolioSettingsProcedure,
 		svc.GetPortfolioSettings,
@@ -2387,6 +2460,12 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceGetGeneralConfigHandler.ServeHTTP(w, r)
 		case LedgerServiceSetTimezoneProcedure:
 			ledgerServiceSetTimezoneHandler.ServeHTTP(w, r)
+		case LedgerServiceGetNotificationConfigProcedure:
+			ledgerServiceGetNotificationConfigHandler.ServeHTTP(w, r)
+		case LedgerServiceUpdateNotificationConfigProcedure:
+			ledgerServiceUpdateNotificationConfigHandler.ServeHTTP(w, r)
+		case LedgerServiceSendTestNotificationProcedure:
+			ledgerServiceSendTestNotificationHandler.ServeHTTP(w, r)
 		case LedgerServiceGetPortfolioSettingsProcedure:
 			ledgerServiceGetPortfolioSettingsHandler.ServeHTTP(w, r)
 		case LedgerServiceUpdatePortfolioSettingsProcedure:
@@ -2750,6 +2829,18 @@ func (UnimplementedLedgerServiceHandler) GetGeneralConfig(context.Context, *conn
 
 func (UnimplementedLedgerServiceHandler) SetTimezone(context.Context, *connect.Request[v1.SetTimezoneRequest]) (*connect.Response[v1.SetTimezoneResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SetTimezone is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) GetNotificationConfig(context.Context, *connect.Request[v1.GetNotificationConfigRequest]) (*connect.Response[v1.GetNotificationConfigResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetNotificationConfig is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) UpdateNotificationConfig(context.Context, *connect.Request[v1.UpdateNotificationConfigRequest]) (*connect.Response[v1.UpdateNotificationConfigResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.UpdateNotificationConfig is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) SendTestNotification(context.Context, *connect.Request[v1.SendTestNotificationRequest]) (*connect.Response[v1.SendTestNotificationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SendTestNotification is not implemented"))
 }
 
 func (UnimplementedLedgerServiceHandler) GetPortfolioSettings(context.Context, *connect.Request[v1.GetPortfolioSettingsRequest]) (*connect.Response[v1.GetPortfolioSettingsResponse], error) {

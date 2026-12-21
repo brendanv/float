@@ -25,7 +25,7 @@ const (
 // new transactions for every linked account and imports all non-duplicate transactions.
 // It returns when ctx is canceled.
 func (h *Handler) StartDailyStripeImport(ctx context.Context) {
-	logger := slog.Default().With("component", "stripe_auto_import")
+	logger := slog.Default().With("component", "stripe_auto_import", slogctx.Unattended())
 	ctx = slogctx.WithLogger(ctx, logger)
 
 	select {
@@ -152,7 +152,7 @@ func (h *Handler) runDailyStripeImport(ctx context.Context) (int, map[string]err
 	var batches []accountBatch
 	for i, linked := range eligible {
 		if fetched[i].err != nil {
-			logger.WarnContext(ctx, "daily stripe import: account fetch failed",
+			logger.ErrorContext(ctx, "daily stripe import: account fetch failed",
 				"account", linked.StripeAccountID,
 				"error", fetched[i].err,
 			)

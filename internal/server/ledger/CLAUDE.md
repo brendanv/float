@@ -127,7 +127,7 @@ AI handlers use `internal/ai` and OpenRouter via `OPENROUTER_API_KEY`. They can 
 
 ### Settings / Logs / Debug
 
-Settings handlers manage Alpha Vantage API key, AI model/prompt, Stripe customer/daily import config, and timezone. `RunHledgerQuery` runs a constrained raw hledger command with `-f <journal>` automatically prepended. `ExportJournal` runs `hledger print -f <journal>` and returns the flattened journal (all includes inlined) as bytes plus a suggested filename, for a one-file download of the entire ledger. `StreamLogs` streams broadcast slog entries filtered by minimum level.
+Settings handlers manage Alpha Vantage API key, AI model/prompt, Stripe customer/daily import config, ntfy notifications (`handler_notifications.go`: the access token is write-only, and is dropped when the server URL changes without a new one), and timezone. `RunHledgerQuery` runs a constrained raw hledger command with `-f <journal>` automatically prepended. `ExportJournal` runs `hledger print -f <journal>` and returns the flattened journal (all includes inlined) as bytes plus a suggested filename, for a one-file download of the entire ledger. `StreamLogs` streams broadcast slog entries filtered by minimum level.
 
 ## Adding a New RPC
 

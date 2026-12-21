@@ -25,6 +25,7 @@ export const queryKeys = {
   alphaVantageConfig:   () => ["alphaVantageConfig"],
   aiConfig:             () => ["aiConfig"],
   generalConfig:        () => ["generalConfig"],
+  notificationConfig:   () => ["notificationConfig"],
   stripeConfig:         () => ["stripeConfig"],
   stripeLinkedAccounts: () => ["stripeLinkedAccounts"],
   templates:            () => ["templates"],

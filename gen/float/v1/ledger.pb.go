@@ -12340,6 +12340,321 @@ func (*SetTimezoneResponse) Descriptor() ([]byte, []int) {
 	return file_float_v1_ledger_proto_rawDescGZIP(), []int{218}
 }
 
+type GetNotificationConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNotificationConfigRequest) Reset() {
+	*x = GetNotificationConfigRequest{}
+	mi := &file_float_v1_ledger_proto_msgTypes[219]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNotificationConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNotificationConfigRequest) ProtoMessage() {}
+
+func (x *GetNotificationConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_float_v1_ledger_proto_msgTypes[219]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNotificationConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetNotificationConfigRequest) Descriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{219}
+}
+
+type GetNotificationConfigResponse struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	ServerUrl             string                 `protobuf:"bytes,1,opt,name=server_url,json=serverUrl,proto3" json:"server_url,omitempty"`                                        // ntfy server in use; "https://ntfy.sh" unless overridden
+	Topic                 string                 `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`                                                                 // ntfy topic; empty = notifications are off
+	AccessTokenConfigured bool                   `protobuf:"varint,3,opt,name=access_token_configured,json=accessTokenConfigured,proto3" json:"access_token_configured,omitempty"` // true if an access token is set (the token itself is never returned)
+	Priority              int32                  `protobuf:"varint,4,opt,name=priority,proto3" json:"priority,omitempty"`                                                          // 1 (min) to 5 (max); 0 = ntfy's default
+	IncludeDetails        bool                   `protobuf:"varint,5,opt,name=include_details,json=includeDetails,proto3" json:"include_details,omitempty"`                        // notifications include error text, which can quote accounts and transactions
+	IncludeRequestErrors  bool                   `protobuf:"varint,6,opt,name=include_request_errors,json=includeRequestErrors,proto3" json:"include_request_errors,omitempty"`    // also notify about failed API requests, not only background work
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *GetNotificationConfigResponse) Reset() {
+	*x = GetNotificationConfigResponse{}
+	mi := &file_float_v1_ledger_proto_msgTypes[220]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNotificationConfigResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNotificationConfigResponse) ProtoMessage() {}
+
+func (x *GetNotificationConfigResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_float_v1_ledger_proto_msgTypes[220]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNotificationConfigResponse.ProtoReflect.Descriptor instead.
+func (*GetNotificationConfigResponse) Descriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{220}
+}
+
+func (x *GetNotificationConfigResponse) GetServerUrl() string {
+	if x != nil {
+		return x.ServerUrl
+	}
+	return ""
+}
+
+func (x *GetNotificationConfigResponse) GetTopic() string {
+	if x != nil {
+		return x.Topic
+	}
+	return ""
+}
+
+func (x *GetNotificationConfigResponse) GetAccessTokenConfigured() bool {
+	if x != nil {
+		return x.AccessTokenConfigured
+	}
+	return false
+}
+
+func (x *GetNotificationConfigResponse) GetPriority() int32 {
+	if x != nil {
+		return x.Priority
+	}
+	return 0
+}
+
+func (x *GetNotificationConfigResponse) GetIncludeDetails() bool {
+	if x != nil {
+		return x.IncludeDetails
+	}
+	return false
+}
+
+func (x *GetNotificationConfigResponse) GetIncludeRequestErrors() bool {
+	if x != nil {
+		return x.IncludeRequestErrors
+	}
+	return false
+}
+
+// Replaces all notification settings except an omitted access_token.
+type UpdateNotificationConfigRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ServerUrl string                 `protobuf:"bytes,1,opt,name=server_url,json=serverUrl,proto3" json:"server_url,omitempty"` // http(s) address of the ntfy server; empty = "https://ntfy.sh"
+	Topic     string                 `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`                          // 1-64 letters, digits, "-" or "_"; empty turns notifications off
+	// Omit to keep the current token (it is dropped if server_url changes);
+	// empty string clears it.
+	AccessToken          *string `protobuf:"bytes,3,opt,name=access_token,json=accessToken,proto3,oneof" json:"access_token,omitempty"`
+	Priority             int32   `protobuf:"varint,4,opt,name=priority,proto3" json:"priority,omitempty"`                                                       // 1 (min) to 5 (max); 0 = ntfy's default
+	IncludeDetails       bool    `protobuf:"varint,5,opt,name=include_details,json=includeDetails,proto3" json:"include_details,omitempty"`                     // include error text, which can quote accounts and transactions
+	IncludeRequestErrors bool    `protobuf:"varint,6,opt,name=include_request_errors,json=includeRequestErrors,proto3" json:"include_request_errors,omitempty"` // also notify about failed API requests, not only background work
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *UpdateNotificationConfigRequest) Reset() {
+	*x = UpdateNotificationConfigRequest{}
+	mi := &file_float_v1_ledger_proto_msgTypes[221]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateNotificationConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateNotificationConfigRequest) ProtoMessage() {}
+
+func (x *UpdateNotificationConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_float_v1_ledger_proto_msgTypes[221]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateNotificationConfigRequest.ProtoReflect.Descriptor instead.
+func (*UpdateNotificationConfigRequest) Descriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{221}
+}
+
+func (x *UpdateNotificationConfigRequest) GetServerUrl() string {
+	if x != nil {
+		return x.ServerUrl
+	}
+	return ""
+}
+
+func (x *UpdateNotificationConfigRequest) GetTopic() string {
+	if x != nil {
+		return x.Topic
+	}
+	return ""
+}
+
+func (x *UpdateNotificationConfigRequest) GetAccessToken() string {
+	if x != nil && x.AccessToken != nil {
+		return *x.AccessToken
+	}
+	return ""
+}
+
+func (x *UpdateNotificationConfigRequest) GetPriority() int32 {
+	if x != nil {
+		return x.Priority
+	}
+	return 0
+}
+
+func (x *UpdateNotificationConfigRequest) GetIncludeDetails() bool {
+	if x != nil {
+		return x.IncludeDetails
+	}
+	return false
+}
+
+func (x *UpdateNotificationConfigRequest) GetIncludeRequestErrors() bool {
+	if x != nil {
+		return x.IncludeRequestErrors
+	}
+	return false
+}
+
+type UpdateNotificationConfigResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateNotificationConfigResponse) Reset() {
+	*x = UpdateNotificationConfigResponse{}
+	mi := &file_float_v1_ledger_proto_msgTypes[222]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateNotificationConfigResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateNotificationConfigResponse) ProtoMessage() {}
+
+func (x *UpdateNotificationConfigResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_float_v1_ledger_proto_msgTypes[222]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateNotificationConfigResponse.ProtoReflect.Descriptor instead.
+func (*UpdateNotificationConfigResponse) Descriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{222}
+}
+
+type SendTestNotificationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendTestNotificationRequest) Reset() {
+	*x = SendTestNotificationRequest{}
+	mi := &file_float_v1_ledger_proto_msgTypes[223]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendTestNotificationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendTestNotificationRequest) ProtoMessage() {}
+
+func (x *SendTestNotificationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_float_v1_ledger_proto_msgTypes[223]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendTestNotificationRequest.ProtoReflect.Descriptor instead.
+func (*SendTestNotificationRequest) Descriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{223}
+}
+
+type SendTestNotificationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendTestNotificationResponse) Reset() {
+	*x = SendTestNotificationResponse{}
+	mi := &file_float_v1_ledger_proto_msgTypes[224]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendTestNotificationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendTestNotificationResponse) ProtoMessage() {}
+
+func (x *SendTestNotificationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_float_v1_ledger_proto_msgTypes[224]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendTestNotificationResponse.ProtoReflect.Descriptor instead.
+func (*SendTestNotificationResponse) Descriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{224}
+}
+
 type GetPortfolioSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -12348,7 +12663,7 @@ type GetPortfolioSettingsRequest struct {
 
 func (x *GetPortfolioSettingsRequest) Reset() {
 	*x = GetPortfolioSettingsRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[219]
+	mi := &file_float_v1_ledger_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12360,7 +12675,7 @@ func (x *GetPortfolioSettingsRequest) String() string {
 func (*GetPortfolioSettingsRequest) ProtoMessage() {}
 
 func (x *GetPortfolioSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[219]
+	mi := &file_float_v1_ledger_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12373,7 +12688,7 @@ func (x *GetPortfolioSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPortfolioSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetPortfolioSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{219}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{225}
 }
 
 type GetPortfolioSettingsResponse struct {
@@ -12386,7 +12701,7 @@ type GetPortfolioSettingsResponse struct {
 
 func (x *GetPortfolioSettingsResponse) Reset() {
 	*x = GetPortfolioSettingsResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[220]
+	mi := &file_float_v1_ledger_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12398,7 +12713,7 @@ func (x *GetPortfolioSettingsResponse) String() string {
 func (*GetPortfolioSettingsResponse) ProtoMessage() {}
 
 func (x *GetPortfolioSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[220]
+	mi := &file_float_v1_ledger_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12411,7 +12726,7 @@ func (x *GetPortfolioSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPortfolioSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetPortfolioSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{220}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *GetPortfolioSettingsResponse) GetExcludedSymbols() []string {
@@ -12438,7 +12753,7 @@ type UpdatePortfolioSettingsRequest struct {
 
 func (x *UpdatePortfolioSettingsRequest) Reset() {
 	*x = UpdatePortfolioSettingsRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[221]
+	mi := &file_float_v1_ledger_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12450,7 +12765,7 @@ func (x *UpdatePortfolioSettingsRequest) String() string {
 func (*UpdatePortfolioSettingsRequest) ProtoMessage() {}
 
 func (x *UpdatePortfolioSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[221]
+	mi := &file_float_v1_ledger_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12463,7 +12778,7 @@ func (x *UpdatePortfolioSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePortfolioSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePortfolioSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{221}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *UpdatePortfolioSettingsRequest) GetExcludedSymbols() []string {
@@ -12488,7 +12803,7 @@ type UpdatePortfolioSettingsResponse struct {
 
 func (x *UpdatePortfolioSettingsResponse) Reset() {
 	*x = UpdatePortfolioSettingsResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[222]
+	mi := &file_float_v1_ledger_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12500,7 +12815,7 @@ func (x *UpdatePortfolioSettingsResponse) String() string {
 func (*UpdatePortfolioSettingsResponse) ProtoMessage() {}
 
 func (x *UpdatePortfolioSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[222]
+	mi := &file_float_v1_ledger_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12513,7 +12828,7 @@ func (x *UpdatePortfolioSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePortfolioSettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdatePortfolioSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{222}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{228}
 }
 
 type RunHledgerQueryRequest struct {
@@ -12528,7 +12843,7 @@ type RunHledgerQueryRequest struct {
 
 func (x *RunHledgerQueryRequest) Reset() {
 	*x = RunHledgerQueryRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[223]
+	mi := &file_float_v1_ledger_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12540,7 +12855,7 @@ func (x *RunHledgerQueryRequest) String() string {
 func (*RunHledgerQueryRequest) ProtoMessage() {}
 
 func (x *RunHledgerQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[223]
+	mi := &file_float_v1_ledger_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12553,7 +12868,7 @@ func (x *RunHledgerQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunHledgerQueryRequest.ProtoReflect.Descriptor instead.
 func (*RunHledgerQueryRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{223}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *RunHledgerQueryRequest) GetArgs() string {
@@ -12575,7 +12890,7 @@ type RunHledgerQueryResponse struct {
 
 func (x *RunHledgerQueryResponse) Reset() {
 	*x = RunHledgerQueryResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[224]
+	mi := &file_float_v1_ledger_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12587,7 +12902,7 @@ func (x *RunHledgerQueryResponse) String() string {
 func (*RunHledgerQueryResponse) ProtoMessage() {}
 
 func (x *RunHledgerQueryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[224]
+	mi := &file_float_v1_ledger_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12600,7 +12915,7 @@ func (x *RunHledgerQueryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunHledgerQueryResponse.ProtoReflect.Descriptor instead.
 func (*RunHledgerQueryResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{224}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{230}
 }
 
 func (x *RunHledgerQueryResponse) GetStdout() string {
@@ -12639,7 +12954,7 @@ type ExportJournalRequest struct {
 
 func (x *ExportJournalRequest) Reset() {
 	*x = ExportJournalRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[225]
+	mi := &file_float_v1_ledger_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12651,7 +12966,7 @@ func (x *ExportJournalRequest) String() string {
 func (*ExportJournalRequest) ProtoMessage() {}
 
 func (x *ExportJournalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[225]
+	mi := &file_float_v1_ledger_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12664,7 +12979,7 @@ func (x *ExportJournalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportJournalRequest.ProtoReflect.Descriptor instead.
 func (*ExportJournalRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{225}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{231}
 }
 
 type ExportJournalResponse struct {
@@ -12677,7 +12992,7 @@ type ExportJournalResponse struct {
 
 func (x *ExportJournalResponse) Reset() {
 	*x = ExportJournalResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[226]
+	mi := &file_float_v1_ledger_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12689,7 +13004,7 @@ func (x *ExportJournalResponse) String() string {
 func (*ExportJournalResponse) ProtoMessage() {}
 
 func (x *ExportJournalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[226]
+	mi := &file_float_v1_ledger_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12702,7 +13017,7 @@ func (x *ExportJournalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportJournalResponse.ProtoReflect.Descriptor instead.
 func (*ExportJournalResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{226}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *ExportJournalResponse) GetContent() []byte {
@@ -12732,7 +13047,7 @@ type BalanceAssertion struct {
 
 func (x *BalanceAssertion) Reset() {
 	*x = BalanceAssertion{}
-	mi := &file_float_v1_ledger_proto_msgTypes[227]
+	mi := &file_float_v1_ledger_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12744,7 +13059,7 @@ func (x *BalanceAssertion) String() string {
 func (*BalanceAssertion) ProtoMessage() {}
 
 func (x *BalanceAssertion) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[227]
+	mi := &file_float_v1_ledger_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12757,7 +13072,7 @@ func (x *BalanceAssertion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BalanceAssertion.ProtoReflect.Descriptor instead.
 func (*BalanceAssertion) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{227}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *BalanceAssertion) GetAmount() *Amount {
@@ -12783,7 +13098,7 @@ type AccountAssertionStatus struct {
 
 func (x *AccountAssertionStatus) Reset() {
 	*x = AccountAssertionStatus{}
-	mi := &file_float_v1_ledger_proto_msgTypes[228]
+	mi := &file_float_v1_ledger_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12795,7 +13110,7 @@ func (x *AccountAssertionStatus) String() string {
 func (*AccountAssertionStatus) ProtoMessage() {}
 
 func (x *AccountAssertionStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[228]
+	mi := &file_float_v1_ledger_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12808,7 +13123,7 @@ func (x *AccountAssertionStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountAssertionStatus.ProtoReflect.Descriptor instead.
 func (*AccountAssertionStatus) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{228}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *AccountAssertionStatus) GetAccount() string {
@@ -12861,7 +13176,7 @@ type GetBalanceAssertionStatusRequest struct {
 
 func (x *GetBalanceAssertionStatusRequest) Reset() {
 	*x = GetBalanceAssertionStatusRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[229]
+	mi := &file_float_v1_ledger_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12873,7 +13188,7 @@ func (x *GetBalanceAssertionStatusRequest) String() string {
 func (*GetBalanceAssertionStatusRequest) ProtoMessage() {}
 
 func (x *GetBalanceAssertionStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[229]
+	mi := &file_float_v1_ledger_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12886,7 +13201,7 @@ func (x *GetBalanceAssertionStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBalanceAssertionStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetBalanceAssertionStatusRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{229}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{235}
 }
 
 type GetBalanceAssertionStatusResponse struct {
@@ -12898,7 +13213,7 @@ type GetBalanceAssertionStatusResponse struct {
 
 func (x *GetBalanceAssertionStatusResponse) Reset() {
 	*x = GetBalanceAssertionStatusResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[230]
+	mi := &file_float_v1_ledger_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12910,7 +13225,7 @@ func (x *GetBalanceAssertionStatusResponse) String() string {
 func (*GetBalanceAssertionStatusResponse) ProtoMessage() {}
 
 func (x *GetBalanceAssertionStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[230]
+	mi := &file_float_v1_ledger_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12923,7 +13238,7 @@ func (x *GetBalanceAssertionStatusResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetBalanceAssertionStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetBalanceAssertionStatusResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{230}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *GetBalanceAssertionStatusResponse) GetAccounts() []*AccountAssertionStatus {
@@ -12951,7 +13266,7 @@ type UnmatchedTransfer struct {
 
 func (x *UnmatchedTransfer) Reset() {
 	*x = UnmatchedTransfer{}
-	mi := &file_float_v1_ledger_proto_msgTypes[231]
+	mi := &file_float_v1_ledger_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12963,7 +13278,7 @@ func (x *UnmatchedTransfer) String() string {
 func (*UnmatchedTransfer) ProtoMessage() {}
 
 func (x *UnmatchedTransfer) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[231]
+	mi := &file_float_v1_ledger_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12976,7 +13291,7 @@ func (x *UnmatchedTransfer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnmatchedTransfer.ProtoReflect.Descriptor instead.
 func (*UnmatchedTransfer) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{231}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{237}
 }
 
 func (x *UnmatchedTransfer) GetTransaction() *Transaction {
@@ -13023,7 +13338,7 @@ type FindUnmatchedTransfersRequest struct {
 
 func (x *FindUnmatchedTransfersRequest) Reset() {
 	*x = FindUnmatchedTransfersRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[232]
+	mi := &file_float_v1_ledger_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13035,7 +13350,7 @@ func (x *FindUnmatchedTransfersRequest) String() string {
 func (*FindUnmatchedTransfersRequest) ProtoMessage() {}
 
 func (x *FindUnmatchedTransfersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[232]
+	mi := &file_float_v1_ledger_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13048,7 +13363,7 @@ func (x *FindUnmatchedTransfersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindUnmatchedTransfersRequest.ProtoReflect.Descriptor instead.
 func (*FindUnmatchedTransfersRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{232}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *FindUnmatchedTransfersRequest) GetFromDate() string {
@@ -13069,7 +13384,7 @@ type FindUnmatchedTransfersResponse struct {
 
 func (x *FindUnmatchedTransfersResponse) Reset() {
 	*x = FindUnmatchedTransfersResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[233]
+	mi := &file_float_v1_ledger_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13081,7 +13396,7 @@ func (x *FindUnmatchedTransfersResponse) String() string {
 func (*FindUnmatchedTransfersResponse) ProtoMessage() {}
 
 func (x *FindUnmatchedTransfersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[233]
+	mi := &file_float_v1_ledger_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13094,7 +13409,7 @@ func (x *FindUnmatchedTransfersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindUnmatchedTransfersResponse.ProtoReflect.Descriptor instead.
 func (*FindUnmatchedTransfersResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{233}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *FindUnmatchedTransfersResponse) GetTransfers() []*UnmatchedTransfer {
@@ -13130,7 +13445,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_float_v1_ledger_proto_msgTypes[234]
+	mi := &file_float_v1_ledger_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13142,7 +13457,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[234]
+	mi := &file_float_v1_ledger_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13155,7 +13470,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{234}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *LogEntry) GetTime() string {
@@ -13195,7 +13510,7 @@ type StreamLogsRequest struct {
 
 func (x *StreamLogsRequest) Reset() {
 	*x = StreamLogsRequest{}
-	mi := &file_float_v1_ledger_proto_msgTypes[235]
+	mi := &file_float_v1_ledger_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13207,7 +13522,7 @@ func (x *StreamLogsRequest) String() string {
 func (*StreamLogsRequest) ProtoMessage() {}
 
 func (x *StreamLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[235]
+	mi := &file_float_v1_ledger_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13220,7 +13535,7 @@ func (x *StreamLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamLogsRequest.ProtoReflect.Descriptor instead.
 func (*StreamLogsRequest) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{235}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{241}
 }
 
 func (x *StreamLogsRequest) GetMinLevel() string {
@@ -13239,7 +13554,7 @@ type StreamLogsResponse struct {
 
 func (x *StreamLogsResponse) Reset() {
 	*x = StreamLogsResponse{}
-	mi := &file_float_v1_ledger_proto_msgTypes[236]
+	mi := &file_float_v1_ledger_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13251,7 +13566,7 @@ func (x *StreamLogsResponse) String() string {
 func (*StreamLogsResponse) ProtoMessage() {}
 
 func (x *StreamLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_float_v1_ledger_proto_msgTypes[236]
+	mi := &file_float_v1_ledger_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13264,7 +13579,7 @@ func (x *StreamLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamLogsResponse.ProtoReflect.Descriptor instead.
 func (*StreamLogsResponse) Descriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{236}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *StreamLogsResponse) GetEntry() *LogEntry {
@@ -14124,7 +14439,28 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"0\n" +
 	"\x12SetTimezoneRequest\x12\x1a\n" +
 	"\btimezone\x18\x01 \x01(\tR\btimezone\"\x15\n" +
-	"\x13SetTimezoneResponse\"\x1d\n" +
+	"\x13SetTimezoneResponse\"\x1e\n" +
+	"\x1cGetNotificationConfigRequest\"\x87\x02\n" +
+	"\x1dGetNotificationConfigResponse\x12\x1d\n" +
+	"\n" +
+	"server_url\x18\x01 \x01(\tR\tserverUrl\x12\x14\n" +
+	"\x05topic\x18\x02 \x01(\tR\x05topic\x126\n" +
+	"\x17access_token_configured\x18\x03 \x01(\bR\x15accessTokenConfigured\x12\x1a\n" +
+	"\bpriority\x18\x04 \x01(\x05R\bpriority\x12'\n" +
+	"\x0finclude_details\x18\x05 \x01(\bR\x0eincludeDetails\x124\n" +
+	"\x16include_request_errors\x18\x06 \x01(\bR\x14includeRequestErrors\"\x8a\x02\n" +
+	"\x1fUpdateNotificationConfigRequest\x12\x1d\n" +
+	"\n" +
+	"server_url\x18\x01 \x01(\tR\tserverUrl\x12\x14\n" +
+	"\x05topic\x18\x02 \x01(\tR\x05topic\x12&\n" +
+	"\faccess_token\x18\x03 \x01(\tH\x00R\vaccessToken\x88\x01\x01\x12\x1a\n" +
+	"\bpriority\x18\x04 \x01(\x05R\bpriority\x12'\n" +
+	"\x0finclude_details\x18\x05 \x01(\bR\x0eincludeDetails\x124\n" +
+	"\x16include_request_errors\x18\x06 \x01(\bR\x14includeRequestErrorsB\x0f\n" +
+	"\r_access_token\"\"\n" +
+	" UpdateNotificationConfigResponse\"\x1d\n" +
+	"\x1bSendTestNotificationRequest\"\x1e\n" +
+	"\x1cSendTestNotificationResponse\"\x1d\n" +
 	"\x1bGetPortfolioSettingsRequest\"\x85\x01\n" +
 	"\x1cGetPortfolioSettingsResponse\x12)\n" +
 	"\x10excluded_symbols\x18\x01 \x03(\tR\x0fexcludedSymbols\x12:\n" +
@@ -14187,7 +14523,7 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x12DocumentLinkFilter\x12$\n" +
 	" DOCUMENT_LINK_FILTER_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bDOCUMENT_LINK_FILTER_LINKED\x10\x01\x12!\n" +
-	"\x1dDOCUMENT_LINK_FILTER_UNLINKED\x10\x022\xc3B\n" +
+	"\x1dDOCUMENT_LINK_FILTER_UNLINKED\x10\x022\x87E\n" +
 	"\rLedgerService\x12Y\n" +
 	"\x10ListTransactions\x12!.float.v1.ListTransactionsRequest\x1a\".float.v1.ListTransactionsResponse\x12_\n" +
 	"\x12GetAccountRegister\x12#.float.v1.GetAccountRegisterRequest\x1a$.float.v1.GetAccountRegisterResponse\x12J\n" +
@@ -14281,7 +14617,10 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x13SetStripeCustomerId\x12$.float.v1.SetStripeCustomerIdRequest\x1a%.float.v1.SetStripeCustomerIdResponse\x12z\n" +
 	"\x1bSetStripeDailyImportEnabled\x12,.float.v1.SetStripeDailyImportEnabledRequest\x1a-.float.v1.SetStripeDailyImportEnabledResponse\x12Y\n" +
 	"\x10GetGeneralConfig\x12!.float.v1.GetGeneralConfigRequest\x1a\".float.v1.GetGeneralConfigResponse\x12J\n" +
-	"\vSetTimezone\x12\x1c.float.v1.SetTimezoneRequest\x1a\x1d.float.v1.SetTimezoneResponse\x12e\n" +
+	"\vSetTimezone\x12\x1c.float.v1.SetTimezoneRequest\x1a\x1d.float.v1.SetTimezoneResponse\x12h\n" +
+	"\x15GetNotificationConfig\x12&.float.v1.GetNotificationConfigRequest\x1a'.float.v1.GetNotificationConfigResponse\x12q\n" +
+	"\x18UpdateNotificationConfig\x12).float.v1.UpdateNotificationConfigRequest\x1a*.float.v1.UpdateNotificationConfigResponse\x12e\n" +
+	"\x14SendTestNotification\x12%.float.v1.SendTestNotificationRequest\x1a&.float.v1.SendTestNotificationResponse\x12e\n" +
 	"\x14GetPortfolioSettings\x12%.float.v1.GetPortfolioSettingsRequest\x1a&.float.v1.GetPortfolioSettingsResponse\x12n\n" +
 	"\x17UpdatePortfolioSettings\x12(.float.v1.UpdatePortfolioSettingsRequest\x1a).float.v1.UpdatePortfolioSettingsResponse\x12V\n" +
 	"\x0fRunHledgerQuery\x12 .float.v1.RunHledgerQueryRequest\x1a!.float.v1.RunHledgerQueryResponse\x12I\n" +
@@ -14303,7 +14642,7 @@ func file_float_v1_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_float_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_float_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 252)
+var file_float_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 258)
 var file_float_v1_ledger_proto_goTypes = []any{
 	(DocumentLinkFilter)(0),                      // 0: float.v1.DocumentLinkFilter
 	(*Amount)(nil),                               // 1: float.v1.Amount
@@ -14525,39 +14864,45 @@ var file_float_v1_ledger_proto_goTypes = []any{
 	(*GetGeneralConfigResponse)(nil),             // 217: float.v1.GetGeneralConfigResponse
 	(*SetTimezoneRequest)(nil),                   // 218: float.v1.SetTimezoneRequest
 	(*SetTimezoneResponse)(nil),                  // 219: float.v1.SetTimezoneResponse
-	(*GetPortfolioSettingsRequest)(nil),          // 220: float.v1.GetPortfolioSettingsRequest
-	(*GetPortfolioSettingsResponse)(nil),         // 221: float.v1.GetPortfolioSettingsResponse
-	(*UpdatePortfolioSettingsRequest)(nil),       // 222: float.v1.UpdatePortfolioSettingsRequest
-	(*UpdatePortfolioSettingsResponse)(nil),      // 223: float.v1.UpdatePortfolioSettingsResponse
-	(*RunHledgerQueryRequest)(nil),               // 224: float.v1.RunHledgerQueryRequest
-	(*RunHledgerQueryResponse)(nil),              // 225: float.v1.RunHledgerQueryResponse
-	(*ExportJournalRequest)(nil),                 // 226: float.v1.ExportJournalRequest
-	(*ExportJournalResponse)(nil),                // 227: float.v1.ExportJournalResponse
-	(*BalanceAssertion)(nil),                     // 228: float.v1.BalanceAssertion
-	(*AccountAssertionStatus)(nil),               // 229: float.v1.AccountAssertionStatus
-	(*GetBalanceAssertionStatusRequest)(nil),     // 230: float.v1.GetBalanceAssertionStatusRequest
-	(*GetBalanceAssertionStatusResponse)(nil),    // 231: float.v1.GetBalanceAssertionStatusResponse
-	(*UnmatchedTransfer)(nil),                    // 232: float.v1.UnmatchedTransfer
-	(*FindUnmatchedTransfersRequest)(nil),        // 233: float.v1.FindUnmatchedTransfersRequest
-	(*FindUnmatchedTransfersResponse)(nil),       // 234: float.v1.FindUnmatchedTransfersResponse
-	(*LogEntry)(nil),                             // 235: float.v1.LogEntry
-	(*StreamLogsRequest)(nil),                    // 236: float.v1.StreamLogsRequest
-	(*StreamLogsResponse)(nil),                   // 237: float.v1.StreamLogsResponse
-	nil,                                          // 238: float.v1.Transaction.TagsEntry
-	nil,                                          // 239: float.v1.AccountRegisterRow.TagsEntry
-	nil,                                          // 240: float.v1.ModifyTagsRequest.TagsEntry
-	nil,                                          // 241: float.v1.AddTransactionRequest.TagsEntry
-	nil,                                          // 242: float.v1.UpdateTransactionRequest.TagsEntry
-	nil,                                          // 243: float.v1.StructuredTransaction.TagsEntry
-	nil,                                          // 244: float.v1.TransactionRule.TagsEntry
-	nil,                                          // 245: float.v1.RuleInput.TagsEntry
-	nil,                                          // 246: float.v1.UpdateRuleRequest.TagsEntry
-	nil,                                          // 247: float.v1.TransactionTemplate.TagsEntry
-	nil,                                          // 248: float.v1.AddTemplateRequest.TagsEntry
-	nil,                                          // 249: float.v1.UpdateTemplateRequest.TagsEntry
-	nil,                                          // 250: float.v1.RuleApplicationPreview.AddTagsEntry
-	nil,                                          // 251: float.v1.SuggestedRule.TagsEntry
-	nil,                                          // 252: float.v1.LogEntry.AttrsEntry
+	(*GetNotificationConfigRequest)(nil),         // 220: float.v1.GetNotificationConfigRequest
+	(*GetNotificationConfigResponse)(nil),        // 221: float.v1.GetNotificationConfigResponse
+	(*UpdateNotificationConfigRequest)(nil),      // 222: float.v1.UpdateNotificationConfigRequest
+	(*UpdateNotificationConfigResponse)(nil),     // 223: float.v1.UpdateNotificationConfigResponse
+	(*SendTestNotificationRequest)(nil),          // 224: float.v1.SendTestNotificationRequest
+	(*SendTestNotificationResponse)(nil),         // 225: float.v1.SendTestNotificationResponse
+	(*GetPortfolioSettingsRequest)(nil),          // 226: float.v1.GetPortfolioSettingsRequest
+	(*GetPortfolioSettingsResponse)(nil),         // 227: float.v1.GetPortfolioSettingsResponse
+	(*UpdatePortfolioSettingsRequest)(nil),       // 228: float.v1.UpdatePortfolioSettingsRequest
+	(*UpdatePortfolioSettingsResponse)(nil),      // 229: float.v1.UpdatePortfolioSettingsResponse
+	(*RunHledgerQueryRequest)(nil),               // 230: float.v1.RunHledgerQueryRequest
+	(*RunHledgerQueryResponse)(nil),              // 231: float.v1.RunHledgerQueryResponse
+	(*ExportJournalRequest)(nil),                 // 232: float.v1.ExportJournalRequest
+	(*ExportJournalResponse)(nil),                // 233: float.v1.ExportJournalResponse
+	(*BalanceAssertion)(nil),                     // 234: float.v1.BalanceAssertion
+	(*AccountAssertionStatus)(nil),               // 235: float.v1.AccountAssertionStatus
+	(*GetBalanceAssertionStatusRequest)(nil),     // 236: float.v1.GetBalanceAssertionStatusRequest
+	(*GetBalanceAssertionStatusResponse)(nil),    // 237: float.v1.GetBalanceAssertionStatusResponse
+	(*UnmatchedTransfer)(nil),                    // 238: float.v1.UnmatchedTransfer
+	(*FindUnmatchedTransfersRequest)(nil),        // 239: float.v1.FindUnmatchedTransfersRequest
+	(*FindUnmatchedTransfersResponse)(nil),       // 240: float.v1.FindUnmatchedTransfersResponse
+	(*LogEntry)(nil),                             // 241: float.v1.LogEntry
+	(*StreamLogsRequest)(nil),                    // 242: float.v1.StreamLogsRequest
+	(*StreamLogsResponse)(nil),                   // 243: float.v1.StreamLogsResponse
+	nil,                                          // 244: float.v1.Transaction.TagsEntry
+	nil,                                          // 245: float.v1.AccountRegisterRow.TagsEntry
+	nil,                                          // 246: float.v1.ModifyTagsRequest.TagsEntry
+	nil,                                          // 247: float.v1.AddTransactionRequest.TagsEntry
+	nil,                                          // 248: float.v1.UpdateTransactionRequest.TagsEntry
+	nil,                                          // 249: float.v1.StructuredTransaction.TagsEntry
+	nil,                                          // 250: float.v1.TransactionRule.TagsEntry
+	nil,                                          // 251: float.v1.RuleInput.TagsEntry
+	nil,                                          // 252: float.v1.UpdateRuleRequest.TagsEntry
+	nil,                                          // 253: float.v1.TransactionTemplate.TagsEntry
+	nil,                                          // 254: float.v1.AddTemplateRequest.TagsEntry
+	nil,                                          // 255: float.v1.UpdateTemplateRequest.TagsEntry
+	nil,                                          // 256: float.v1.RuleApplicationPreview.AddTagsEntry
+	nil,                                          // 257: float.v1.SuggestedRule.TagsEntry
+	nil,                                          // 258: float.v1.LogEntry.AttrsEntry
 }
 var file_float_v1_ledger_proto_depIdxs = []int32{
 	37,  // 0: float.v1.Amount.cost:type_name -> float.v1.Cost
@@ -14568,9 +14913,9 @@ var file_float_v1_ledger_proto_depIdxs = []int32{
 	1,   // 5: float.v1.Lot.total_cost:type_name -> float.v1.Amount
 	3,   // 6: float.v1.ListLotsResponse.lots:type_name -> float.v1.Lot
 	1,   // 7: float.v1.Posting.amounts:type_name -> float.v1.Amount
-	228, // 8: float.v1.Posting.balance_assertion:type_name -> float.v1.BalanceAssertion
+	234, // 8: float.v1.Posting.balance_assertion:type_name -> float.v1.BalanceAssertion
 	6,   // 9: float.v1.Transaction.postings:type_name -> float.v1.Posting
-	238, // 10: float.v1.Transaction.tags:type_name -> float.v1.Transaction.TagsEntry
+	244, // 10: float.v1.Transaction.tags:type_name -> float.v1.Transaction.TagsEntry
 	1,   // 11: float.v1.BalanceRow.amounts:type_name -> float.v1.Amount
 	8,   // 12: float.v1.BalanceReport.rows:type_name -> float.v1.BalanceRow
 	1,   // 13: float.v1.BalanceReport.total:type_name -> float.v1.Amount
@@ -14587,19 +14932,19 @@ var file_float_v1_ledger_proto_depIdxs = []int32{
 	9,   // 24: float.v1.GetBalancesResponse.report:type_name -> float.v1.BalanceReport
 	1,   // 25: float.v1.AccountRegisterRow.change:type_name -> float.v1.Amount
 	1,   // 26: float.v1.AccountRegisterRow.running_total:type_name -> float.v1.Amount
-	239, // 27: float.v1.AccountRegisterRow.tags:type_name -> float.v1.AccountRegisterRow.TagsEntry
+	245, // 27: float.v1.AccountRegisterRow.tags:type_name -> float.v1.AccountRegisterRow.TagsEntry
 	22,  // 28: float.v1.GetAccountRegisterResponse.rows:type_name -> float.v1.AccountRegisterRow
 	10,  // 29: float.v1.ListAccountsResponse.accounts:type_name -> float.v1.Account
-	240, // 30: float.v1.ModifyTagsRequest.tags:type_name -> float.v1.ModifyTagsRequest.TagsEntry
+	246, // 30: float.v1.ModifyTagsRequest.tags:type_name -> float.v1.ModifyTagsRequest.TagsEntry
 	7,   // 31: float.v1.UpdateTransactionDateResponse.transaction:type_name -> float.v1.Transaction
 	37,  // 32: float.v1.PostingInput.cost:type_name -> float.v1.Cost
-	228, // 33: float.v1.PostingInput.balance_assertion:type_name -> float.v1.BalanceAssertion
+	234, // 33: float.v1.PostingInput.balance_assertion:type_name -> float.v1.BalanceAssertion
 	2,   // 34: float.v1.PostingInput.cost_basis:type_name -> float.v1.CostBasis
 	38,  // 35: float.v1.AddTransactionRequest.postings:type_name -> float.v1.PostingInput
-	241, // 36: float.v1.AddTransactionRequest.tags:type_name -> float.v1.AddTransactionRequest.TagsEntry
+	247, // 36: float.v1.AddTransactionRequest.tags:type_name -> float.v1.AddTransactionRequest.TagsEntry
 	7,   // 37: float.v1.AddTransactionResponse.transaction:type_name -> float.v1.Transaction
 	38,  // 38: float.v1.UpdateTransactionRequest.postings:type_name -> float.v1.PostingInput
-	242, // 39: float.v1.UpdateTransactionRequest.tags:type_name -> float.v1.UpdateTransactionRequest.TagsEntry
+	248, // 39: float.v1.UpdateTransactionRequest.tags:type_name -> float.v1.UpdateTransactionRequest.TagsEntry
 	7,   // 40: float.v1.UpdateTransactionResponse.transaction:type_name -> float.v1.Transaction
 	7,   // 41: float.v1.UpdateTransactionStatusResponse.transaction:type_name -> float.v1.Transaction
 	1,   // 42: float.v1.PriceDirective.price:type_name -> float.v1.Amount
@@ -14633,26 +14978,26 @@ var file_float_v1_ledger_proto_depIdxs = []int32{
 	108, // 70: float.v1.ImportTransactionsResponse.progress:type_name -> float.v1.ImportProgress
 	109, // 71: float.v1.ImportTransactionsResponse.result:type_name -> float.v1.ImportTransactionsResult
 	38,  // 72: float.v1.StructuredTransaction.postings:type_name -> float.v1.PostingInput
-	243, // 73: float.v1.StructuredTransaction.tags:type_name -> float.v1.StructuredTransaction.TagsEntry
+	249, // 73: float.v1.StructuredTransaction.tags:type_name -> float.v1.StructuredTransaction.TagsEntry
 	113, // 74: float.v1.ImportStructuredTransactionsRequest.transactions:type_name -> float.v1.StructuredTransaction
 	105, // 75: float.v1.ImportStructuredTransactionsResponse.candidates:type_name -> float.v1.ImportCandidate
 	7,   // 76: float.v1.ImportStructuredTransactionsResponse.transactions:type_name -> float.v1.Transaction
 	112, // 77: float.v1.ListImportsResponse.imports:type_name -> float.v1.ImportSummary
-	244, // 78: float.v1.TransactionRule.tags:type_name -> float.v1.TransactionRule.TagsEntry
+	250, // 78: float.v1.TransactionRule.tags:type_name -> float.v1.TransactionRule.TagsEntry
 	120, // 79: float.v1.ListRulesResponse.rules:type_name -> float.v1.TransactionRule
-	245, // 80: float.v1.RuleInput.tags:type_name -> float.v1.RuleInput.TagsEntry
+	251, // 80: float.v1.RuleInput.tags:type_name -> float.v1.RuleInput.TagsEntry
 	123, // 81: float.v1.AddRuleRequest.rules:type_name -> float.v1.RuleInput
 	120, // 82: float.v1.AddRuleResponse.rules:type_name -> float.v1.TransactionRule
-	246, // 83: float.v1.UpdateRuleRequest.tags:type_name -> float.v1.UpdateRuleRequest.TagsEntry
+	252, // 83: float.v1.UpdateRuleRequest.tags:type_name -> float.v1.UpdateRuleRequest.TagsEntry
 	120, // 84: float.v1.UpdateRuleResponse.rule:type_name -> float.v1.TransactionRule
 	131, // 85: float.v1.TransactionTemplate.postings:type_name -> float.v1.TemplatePosting
-	247, // 86: float.v1.TransactionTemplate.tags:type_name -> float.v1.TransactionTemplate.TagsEntry
+	253, // 86: float.v1.TransactionTemplate.tags:type_name -> float.v1.TransactionTemplate.TagsEntry
 	130, // 87: float.v1.ListTemplatesResponse.templates:type_name -> float.v1.TransactionTemplate
 	131, // 88: float.v1.AddTemplateRequest.postings:type_name -> float.v1.TemplatePosting
-	248, // 89: float.v1.AddTemplateRequest.tags:type_name -> float.v1.AddTemplateRequest.TagsEntry
+	254, // 89: float.v1.AddTemplateRequest.tags:type_name -> float.v1.AddTemplateRequest.TagsEntry
 	131, // 90: float.v1.UpdateTemplateRequest.postings:type_name -> float.v1.TemplatePosting
-	249, // 91: float.v1.UpdateTemplateRequest.tags:type_name -> float.v1.UpdateTemplateRequest.TagsEntry
-	250, // 92: float.v1.RuleApplicationPreview.add_tags:type_name -> float.v1.RuleApplicationPreview.AddTagsEntry
+	255, // 91: float.v1.UpdateTemplateRequest.tags:type_name -> float.v1.UpdateTemplateRequest.TagsEntry
+	256, // 92: float.v1.RuleApplicationPreview.add_tags:type_name -> float.v1.RuleApplicationPreview.AddTagsEntry
 	139, // 93: float.v1.PreviewApplyRulesResponse.previews:type_name -> float.v1.RuleApplicationPreview
 	142, // 94: float.v1.ApplyRulesResponse.progress:type_name -> float.v1.ApplyRulesProgress
 	143, // 95: float.v1.ApplyRulesResponse.result:type_name -> float.v1.ApplyRulesResult
@@ -14682,24 +15027,24 @@ var file_float_v1_ledger_proto_depIdxs = []int32{
 	189, // 119: float.v1.ImportAllStripeTransactionsRequest.selections:type_name -> float.v1.AccountTransactionSelection
 	193, // 120: float.v1.RefreshStripeAccountResponse.progress:type_name -> float.v1.RefreshStripeAccountProgress
 	194, // 121: float.v1.RefreshStripeAccountResponse.result:type_name -> float.v1.RefreshStripeAccountResult
-	251, // 122: float.v1.SuggestedRule.tags:type_name -> float.v1.SuggestedRule.TagsEntry
+	257, // 122: float.v1.SuggestedRule.tags:type_name -> float.v1.SuggestedRule.TagsEntry
 	196, // 123: float.v1.SuggestRulesResponse.suggestions:type_name -> float.v1.SuggestedRule
 	199, // 124: float.v1.FindRuleIssuesResponse.issues:type_name -> float.v1.RuleIssueGroup
 	1,   // 125: float.v1.BalanceAssertion.amount:type_name -> float.v1.Amount
 	1,   // 126: float.v1.AccountAssertionStatus.balance:type_name -> float.v1.Amount
 	7,   // 127: float.v1.AccountAssertionStatus.last_transaction:type_name -> float.v1.Transaction
-	229, // 128: float.v1.GetBalanceAssertionStatusResponse.accounts:type_name -> float.v1.AccountAssertionStatus
+	235, // 128: float.v1.GetBalanceAssertionStatusResponse.accounts:type_name -> float.v1.AccountAssertionStatus
 	7,   // 129: float.v1.UnmatchedTransfer.transaction:type_name -> float.v1.Transaction
 	1,   // 130: float.v1.UnmatchedTransfer.amount:type_name -> float.v1.Amount
-	232, // 131: float.v1.FindUnmatchedTransfersResponse.transfers:type_name -> float.v1.UnmatchedTransfer
-	252, // 132: float.v1.LogEntry.attrs:type_name -> float.v1.LogEntry.AttrsEntry
-	235, // 133: float.v1.StreamLogsResponse.entry:type_name -> float.v1.LogEntry
+	238, // 131: float.v1.FindUnmatchedTransfersResponse.transfers:type_name -> float.v1.UnmatchedTransfer
+	258, // 132: float.v1.LogEntry.attrs:type_name -> float.v1.LogEntry.AttrsEntry
+	241, // 133: float.v1.StreamLogsResponse.entry:type_name -> float.v1.LogEntry
 	18,  // 134: float.v1.LedgerService.ListTransactions:input_type -> float.v1.ListTransactionsRequest
 	23,  // 135: float.v1.LedgerService.GetAccountRegister:input_type -> float.v1.GetAccountRegisterRequest
 	20,  // 136: float.v1.LedgerService.GetBalances:input_type -> float.v1.GetBalancesRequest
 	25,  // 137: float.v1.LedgerService.ListAccounts:input_type -> float.v1.ListAccountsRequest
-	230, // 138: float.v1.LedgerService.GetBalanceAssertionStatus:input_type -> float.v1.GetBalanceAssertionStatusRequest
-	233, // 139: float.v1.LedgerService.FindUnmatchedTransfers:input_type -> float.v1.FindUnmatchedTransfersRequest
+	236, // 138: float.v1.LedgerService.GetBalanceAssertionStatus:input_type -> float.v1.GetBalanceAssertionStatusRequest
+	239, // 139: float.v1.LedgerService.FindUnmatchedTransfers:input_type -> float.v1.FindUnmatchedTransfersRequest
 	27,  // 140: float.v1.LedgerService.ListTags:input_type -> float.v1.ListTagsRequest
 	29,  // 141: float.v1.LedgerService.ListPayees:input_type -> float.v1.ListPayeesRequest
 	31,  // 142: float.v1.LedgerService.DeleteTransaction:input_type -> float.v1.DeleteTransactionRequest
@@ -14780,106 +15125,112 @@ var file_float_v1_ledger_proto_depIdxs = []int32{
 	168, // 217: float.v1.LedgerService.SetStripeDailyImportEnabled:input_type -> float.v1.SetStripeDailyImportEnabledRequest
 	216, // 218: float.v1.LedgerService.GetGeneralConfig:input_type -> float.v1.GetGeneralConfigRequest
 	218, // 219: float.v1.LedgerService.SetTimezone:input_type -> float.v1.SetTimezoneRequest
-	220, // 220: float.v1.LedgerService.GetPortfolioSettings:input_type -> float.v1.GetPortfolioSettingsRequest
-	222, // 221: float.v1.LedgerService.UpdatePortfolioSettings:input_type -> float.v1.UpdatePortfolioSettingsRequest
-	224, // 222: float.v1.LedgerService.RunHledgerQuery:input_type -> float.v1.RunHledgerQueryRequest
-	236, // 223: float.v1.LedgerService.StreamLogs:input_type -> float.v1.StreamLogsRequest
-	226, // 224: float.v1.LedgerService.ExportJournal:input_type -> float.v1.ExportJournalRequest
-	4,   // 225: float.v1.LedgerService.ListLots:input_type -> float.v1.ListLotsRequest
-	19,  // 226: float.v1.LedgerService.ListTransactions:output_type -> float.v1.ListTransactionsResponse
-	24,  // 227: float.v1.LedgerService.GetAccountRegister:output_type -> float.v1.GetAccountRegisterResponse
-	21,  // 228: float.v1.LedgerService.GetBalances:output_type -> float.v1.GetBalancesResponse
-	26,  // 229: float.v1.LedgerService.ListAccounts:output_type -> float.v1.ListAccountsResponse
-	231, // 230: float.v1.LedgerService.GetBalanceAssertionStatus:output_type -> float.v1.GetBalanceAssertionStatusResponse
-	234, // 231: float.v1.LedgerService.FindUnmatchedTransfers:output_type -> float.v1.FindUnmatchedTransfersResponse
-	28,  // 232: float.v1.LedgerService.ListTags:output_type -> float.v1.ListTagsResponse
-	30,  // 233: float.v1.LedgerService.ListPayees:output_type -> float.v1.ListPayeesResponse
-	32,  // 234: float.v1.LedgerService.DeleteTransaction:output_type -> float.v1.DeleteTransactionResponse
-	34,  // 235: float.v1.LedgerService.ModifyTags:output_type -> float.v1.ModifyTagsResponse
-	36,  // 236: float.v1.LedgerService.UpdateTransactionDate:output_type -> float.v1.UpdateTransactionDateResponse
-	42,  // 237: float.v1.LedgerService.UpdateTransaction:output_type -> float.v1.UpdateTransactionResponse
-	40,  // 238: float.v1.LedgerService.AddTransaction:output_type -> float.v1.AddTransactionResponse
-	44,  // 239: float.v1.LedgerService.UpdateTransactionStatus:output_type -> float.v1.UpdateTransactionStatusResponse
-	13,  // 240: float.v1.LedgerService.GetNetWorthTimeseries:output_type -> float.v1.GetNetWorthTimeseriesResponse
-	147, // 241: float.v1.LedgerService.GetPortfolioHoldings:output_type -> float.v1.GetPortfolioHoldingsResponse
-	150, // 242: float.v1.LedgerService.GetPortfolioTimeseries:output_type -> float.v1.GetPortfolioTimeseriesResponse
-	47,  // 243: float.v1.LedgerService.ListPrices:output_type -> float.v1.ListPricesResponse
-	49,  // 244: float.v1.LedgerService.AddPrice:output_type -> float.v1.AddPriceResponse
-	51,  // 245: float.v1.LedgerService.DeletePrice:output_type -> float.v1.DeletePriceResponse
-	53,  // 246: float.v1.LedgerService.BackfillPrices:output_type -> float.v1.BackfillPricesResponse
-	55,  // 247: float.v1.LedgerService.GeneratePricesFromCost:output_type -> float.v1.GeneratePricesFromCostResponse
-	58,  // 248: float.v1.LedgerService.ListAccountDeclarations:output_type -> float.v1.ListAccountDeclarationsResponse
-	60,  // 249: float.v1.LedgerService.DeclareAccount:output_type -> float.v1.DeclareAccountResponse
-	62,  // 250: float.v1.LedgerService.DeleteAccountDeclaration:output_type -> float.v1.DeleteAccountDeclarationResponse
-	66,  // 251: float.v1.LedgerService.RenameAccount:output_type -> float.v1.RenameAccountResponse
-	64,  // 252: float.v1.LedgerService.SetAccountClosed:output_type -> float.v1.SetAccountClosedResponse
-	78,  // 253: float.v1.LedgerService.BulkEditTransactions:output_type -> float.v1.BulkEditTransactionsResponse
-	82,  // 254: float.v1.LedgerService.BulkDeleteTransactions:output_type -> float.v1.BulkDeleteTransactionsResponse
-	85,  // 255: float.v1.LedgerService.ListSnapshots:output_type -> float.v1.ListSnapshotsResponse
-	87,  // 256: float.v1.LedgerService.RestoreSnapshot:output_type -> float.v1.RestoreSnapshotResponse
-	89,  // 257: float.v1.LedgerService.UndoSnapshot:output_type -> float.v1.UndoSnapshotResponse
-	92,  // 258: float.v1.LedgerService.GetSnapshotDiff:output_type -> float.v1.GetSnapshotDiffResponse
-	17,  // 259: float.v1.LedgerService.GetIncomeStatementTimeseries:output_type -> float.v1.GetIncomeStatementTimeseriesResponse
-	95,  // 260: float.v1.LedgerService.ListBankProfiles:output_type -> float.v1.ListBankProfilesResponse
-	97,  // 261: float.v1.LedgerService.CreateBankProfile:output_type -> float.v1.CreateBankProfileResponse
-	99,  // 262: float.v1.LedgerService.GetBankProfileContent:output_type -> float.v1.GetBankProfileContentResponse
-	101, // 263: float.v1.LedgerService.UpdateBankProfile:output_type -> float.v1.UpdateBankProfileResponse
-	103, // 264: float.v1.LedgerService.DeleteBankProfile:output_type -> float.v1.DeleteBankProfileResponse
-	106, // 265: float.v1.LedgerService.PreviewImport:output_type -> float.v1.PreviewImportResponse
-	110, // 266: float.v1.LedgerService.ImportTransactions:output_type -> float.v1.ImportTransactionsResponse
-	115, // 267: float.v1.LedgerService.ImportStructuredTransactions:output_type -> float.v1.ImportStructuredTransactionsResponse
-	19,  // 268: float.v1.LedgerService.GetImportedTransactions:output_type -> float.v1.ListTransactionsResponse
-	117, // 269: float.v1.LedgerService.ListImports:output_type -> float.v1.ListImportsResponse
-	119, // 270: float.v1.LedgerService.GetImportFile:output_type -> float.v1.GetImportFileResponse
-	122, // 271: float.v1.LedgerService.ListRules:output_type -> float.v1.ListRulesResponse
-	125, // 272: float.v1.LedgerService.AddRule:output_type -> float.v1.AddRuleResponse
-	127, // 273: float.v1.LedgerService.UpdateRule:output_type -> float.v1.UpdateRuleResponse
-	129, // 274: float.v1.LedgerService.DeleteRule:output_type -> float.v1.DeleteRuleResponse
-	140, // 275: float.v1.LedgerService.PreviewApplyRules:output_type -> float.v1.PreviewApplyRulesResponse
-	144, // 276: float.v1.LedgerService.ApplyRules:output_type -> float.v1.ApplyRulesResponse
-	133, // 277: float.v1.LedgerService.ListTemplates:output_type -> float.v1.ListTemplatesResponse
-	130, // 278: float.v1.LedgerService.AddTemplate:output_type -> float.v1.TransactionTemplate
-	130, // 279: float.v1.LedgerService.UpdateTemplate:output_type -> float.v1.TransactionTemplate
-	137, // 280: float.v1.LedgerService.DeleteTemplate:output_type -> float.v1.DeleteTemplateResponse
-	153, // 281: float.v1.LedgerService.UploadDocument:output_type -> float.v1.UploadDocumentResponse
-	155, // 282: float.v1.LedgerService.ListDocuments:output_type -> float.v1.ListDocumentsResponse
-	157, // 283: float.v1.LedgerService.GetDocument:output_type -> float.v1.GetDocumentResponse
-	160, // 284: float.v1.LedgerService.GetDocumentContent:output_type -> float.v1.GetDocumentContentResponse
-	162, // 285: float.v1.LedgerService.UpdateDocument:output_type -> float.v1.UpdateDocumentResponse
-	164, // 286: float.v1.LedgerService.DeleteDocument:output_type -> float.v1.DeleteDocumentResponse
-	167, // 287: float.v1.LedgerService.GetStripeConfig:output_type -> float.v1.GetStripeConfigResponse
-	173, // 288: float.v1.LedgerService.CreateStripeLinkSession:output_type -> float.v1.CreateStripeLinkSessionResponse
-	176, // 289: float.v1.LedgerService.CompleteStripeLinking:output_type -> float.v1.CompleteStripeLinkingResponse
-	178, // 290: float.v1.LedgerService.ListStripeLinkedAccounts:output_type -> float.v1.ListStripeLinkedAccountsResponse
-	180, // 291: float.v1.LedgerService.UnlinkStripeAccount:output_type -> float.v1.UnlinkStripeAccountResponse
-	182, // 292: float.v1.LedgerService.SetStripeAccountImportFrom:output_type -> float.v1.SetStripeAccountImportFromResponse
-	184, // 293: float.v1.LedgerService.FetchStripeTransactions:output_type -> float.v1.FetchStripeTransactionsResponse
-	110, // 294: float.v1.LedgerService.ImportStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
-	188, // 295: float.v1.LedgerService.FetchAllStripeTransactions:output_type -> float.v1.FetchAllStripeTransactionsResponse
-	110, // 296: float.v1.LedgerService.ImportAllStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
-	195, // 297: float.v1.LedgerService.RefreshStripeAccount:output_type -> float.v1.RefreshStripeAccountResponse
-	195, // 298: float.v1.LedgerService.RefreshAllStripeAccounts:output_type -> float.v1.RefreshStripeAccountResponse
-	198, // 299: float.v1.LedgerService.SuggestRules:output_type -> float.v1.SuggestRulesResponse
-	201, // 300: float.v1.LedgerService.FindRuleIssues:output_type -> float.v1.FindRuleIssuesResponse
-	203, // 301: float.v1.LedgerService.TranslateQuery:output_type -> float.v1.TranslateQueryResponse
-	205, // 302: float.v1.LedgerService.AskQuestion:output_type -> float.v1.AskQuestionResponse
-	207, // 303: float.v1.LedgerService.GetAlphaVantageConfig:output_type -> float.v1.GetAlphaVantageConfigResponse
-	209, // 304: float.v1.LedgerService.SetAlphaVantageApiKey:output_type -> float.v1.SetAlphaVantageApiKeyResponse
-	211, // 305: float.v1.LedgerService.GetAIConfig:output_type -> float.v1.GetAIConfigResponse
-	213, // 306: float.v1.LedgerService.SetAIModel:output_type -> float.v1.SetAIModelResponse
-	215, // 307: float.v1.LedgerService.SetAIPrompt:output_type -> float.v1.SetAIPromptResponse
-	171, // 308: float.v1.LedgerService.SetStripeCustomerId:output_type -> float.v1.SetStripeCustomerIdResponse
-	169, // 309: float.v1.LedgerService.SetStripeDailyImportEnabled:output_type -> float.v1.SetStripeDailyImportEnabledResponse
-	217, // 310: float.v1.LedgerService.GetGeneralConfig:output_type -> float.v1.GetGeneralConfigResponse
-	219, // 311: float.v1.LedgerService.SetTimezone:output_type -> float.v1.SetTimezoneResponse
-	221, // 312: float.v1.LedgerService.GetPortfolioSettings:output_type -> float.v1.GetPortfolioSettingsResponse
-	223, // 313: float.v1.LedgerService.UpdatePortfolioSettings:output_type -> float.v1.UpdatePortfolioSettingsResponse
-	225, // 314: float.v1.LedgerService.RunHledgerQuery:output_type -> float.v1.RunHledgerQueryResponse
-	237, // 315: float.v1.LedgerService.StreamLogs:output_type -> float.v1.StreamLogsResponse
-	227, // 316: float.v1.LedgerService.ExportJournal:output_type -> float.v1.ExportJournalResponse
-	5,   // 317: float.v1.LedgerService.ListLots:output_type -> float.v1.ListLotsResponse
-	226, // [226:318] is the sub-list for method output_type
-	134, // [134:226] is the sub-list for method input_type
+	220, // 220: float.v1.LedgerService.GetNotificationConfig:input_type -> float.v1.GetNotificationConfigRequest
+	222, // 221: float.v1.LedgerService.UpdateNotificationConfig:input_type -> float.v1.UpdateNotificationConfigRequest
+	224, // 222: float.v1.LedgerService.SendTestNotification:input_type -> float.v1.SendTestNotificationRequest
+	226, // 223: float.v1.LedgerService.GetPortfolioSettings:input_type -> float.v1.GetPortfolioSettingsRequest
+	228, // 224: float.v1.LedgerService.UpdatePortfolioSettings:input_type -> float.v1.UpdatePortfolioSettingsRequest
+	230, // 225: float.v1.LedgerService.RunHledgerQuery:input_type -> float.v1.RunHledgerQueryRequest
+	242, // 226: float.v1.LedgerService.StreamLogs:input_type -> float.v1.StreamLogsRequest
+	232, // 227: float.v1.LedgerService.ExportJournal:input_type -> float.v1.ExportJournalRequest
+	4,   // 228: float.v1.LedgerService.ListLots:input_type -> float.v1.ListLotsRequest
+	19,  // 229: float.v1.LedgerService.ListTransactions:output_type -> float.v1.ListTransactionsResponse
+	24,  // 230: float.v1.LedgerService.GetAccountRegister:output_type -> float.v1.GetAccountRegisterResponse
+	21,  // 231: float.v1.LedgerService.GetBalances:output_type -> float.v1.GetBalancesResponse
+	26,  // 232: float.v1.LedgerService.ListAccounts:output_type -> float.v1.ListAccountsResponse
+	237, // 233: float.v1.LedgerService.GetBalanceAssertionStatus:output_type -> float.v1.GetBalanceAssertionStatusResponse
+	240, // 234: float.v1.LedgerService.FindUnmatchedTransfers:output_type -> float.v1.FindUnmatchedTransfersResponse
+	28,  // 235: float.v1.LedgerService.ListTags:output_type -> float.v1.ListTagsResponse
+	30,  // 236: float.v1.LedgerService.ListPayees:output_type -> float.v1.ListPayeesResponse
+	32,  // 237: float.v1.LedgerService.DeleteTransaction:output_type -> float.v1.DeleteTransactionResponse
+	34,  // 238: float.v1.LedgerService.ModifyTags:output_type -> float.v1.ModifyTagsResponse
+	36,  // 239: float.v1.LedgerService.UpdateTransactionDate:output_type -> float.v1.UpdateTransactionDateResponse
+	42,  // 240: float.v1.LedgerService.UpdateTransaction:output_type -> float.v1.UpdateTransactionResponse
+	40,  // 241: float.v1.LedgerService.AddTransaction:output_type -> float.v1.AddTransactionResponse
+	44,  // 242: float.v1.LedgerService.UpdateTransactionStatus:output_type -> float.v1.UpdateTransactionStatusResponse
+	13,  // 243: float.v1.LedgerService.GetNetWorthTimeseries:output_type -> float.v1.GetNetWorthTimeseriesResponse
+	147, // 244: float.v1.LedgerService.GetPortfolioHoldings:output_type -> float.v1.GetPortfolioHoldingsResponse
+	150, // 245: float.v1.LedgerService.GetPortfolioTimeseries:output_type -> float.v1.GetPortfolioTimeseriesResponse
+	47,  // 246: float.v1.LedgerService.ListPrices:output_type -> float.v1.ListPricesResponse
+	49,  // 247: float.v1.LedgerService.AddPrice:output_type -> float.v1.AddPriceResponse
+	51,  // 248: float.v1.LedgerService.DeletePrice:output_type -> float.v1.DeletePriceResponse
+	53,  // 249: float.v1.LedgerService.BackfillPrices:output_type -> float.v1.BackfillPricesResponse
+	55,  // 250: float.v1.LedgerService.GeneratePricesFromCost:output_type -> float.v1.GeneratePricesFromCostResponse
+	58,  // 251: float.v1.LedgerService.ListAccountDeclarations:output_type -> float.v1.ListAccountDeclarationsResponse
+	60,  // 252: float.v1.LedgerService.DeclareAccount:output_type -> float.v1.DeclareAccountResponse
+	62,  // 253: float.v1.LedgerService.DeleteAccountDeclaration:output_type -> float.v1.DeleteAccountDeclarationResponse
+	66,  // 254: float.v1.LedgerService.RenameAccount:output_type -> float.v1.RenameAccountResponse
+	64,  // 255: float.v1.LedgerService.SetAccountClosed:output_type -> float.v1.SetAccountClosedResponse
+	78,  // 256: float.v1.LedgerService.BulkEditTransactions:output_type -> float.v1.BulkEditTransactionsResponse
+	82,  // 257: float.v1.LedgerService.BulkDeleteTransactions:output_type -> float.v1.BulkDeleteTransactionsResponse
+	85,  // 258: float.v1.LedgerService.ListSnapshots:output_type -> float.v1.ListSnapshotsResponse
+	87,  // 259: float.v1.LedgerService.RestoreSnapshot:output_type -> float.v1.RestoreSnapshotResponse
+	89,  // 260: float.v1.LedgerService.UndoSnapshot:output_type -> float.v1.UndoSnapshotResponse
+	92,  // 261: float.v1.LedgerService.GetSnapshotDiff:output_type -> float.v1.GetSnapshotDiffResponse
+	17,  // 262: float.v1.LedgerService.GetIncomeStatementTimeseries:output_type -> float.v1.GetIncomeStatementTimeseriesResponse
+	95,  // 263: float.v1.LedgerService.ListBankProfiles:output_type -> float.v1.ListBankProfilesResponse
+	97,  // 264: float.v1.LedgerService.CreateBankProfile:output_type -> float.v1.CreateBankProfileResponse
+	99,  // 265: float.v1.LedgerService.GetBankProfileContent:output_type -> float.v1.GetBankProfileContentResponse
+	101, // 266: float.v1.LedgerService.UpdateBankProfile:output_type -> float.v1.UpdateBankProfileResponse
+	103, // 267: float.v1.LedgerService.DeleteBankProfile:output_type -> float.v1.DeleteBankProfileResponse
+	106, // 268: float.v1.LedgerService.PreviewImport:output_type -> float.v1.PreviewImportResponse
+	110, // 269: float.v1.LedgerService.ImportTransactions:output_type -> float.v1.ImportTransactionsResponse
+	115, // 270: float.v1.LedgerService.ImportStructuredTransactions:output_type -> float.v1.ImportStructuredTransactionsResponse
+	19,  // 271: float.v1.LedgerService.GetImportedTransactions:output_type -> float.v1.ListTransactionsResponse
+	117, // 272: float.v1.LedgerService.ListImports:output_type -> float.v1.ListImportsResponse
+	119, // 273: float.v1.LedgerService.GetImportFile:output_type -> float.v1.GetImportFileResponse
+	122, // 274: float.v1.LedgerService.ListRules:output_type -> float.v1.ListRulesResponse
+	125, // 275: float.v1.LedgerService.AddRule:output_type -> float.v1.AddRuleResponse
+	127, // 276: float.v1.LedgerService.UpdateRule:output_type -> float.v1.UpdateRuleResponse
+	129, // 277: float.v1.LedgerService.DeleteRule:output_type -> float.v1.DeleteRuleResponse
+	140, // 278: float.v1.LedgerService.PreviewApplyRules:output_type -> float.v1.PreviewApplyRulesResponse
+	144, // 279: float.v1.LedgerService.ApplyRules:output_type -> float.v1.ApplyRulesResponse
+	133, // 280: float.v1.LedgerService.ListTemplates:output_type -> float.v1.ListTemplatesResponse
+	130, // 281: float.v1.LedgerService.AddTemplate:output_type -> float.v1.TransactionTemplate
+	130, // 282: float.v1.LedgerService.UpdateTemplate:output_type -> float.v1.TransactionTemplate
+	137, // 283: float.v1.LedgerService.DeleteTemplate:output_type -> float.v1.DeleteTemplateResponse
+	153, // 284: float.v1.LedgerService.UploadDocument:output_type -> float.v1.UploadDocumentResponse
+	155, // 285: float.v1.LedgerService.ListDocuments:output_type -> float.v1.ListDocumentsResponse
+	157, // 286: float.v1.LedgerService.GetDocument:output_type -> float.v1.GetDocumentResponse
+	160, // 287: float.v1.LedgerService.GetDocumentContent:output_type -> float.v1.GetDocumentContentResponse
+	162, // 288: float.v1.LedgerService.UpdateDocument:output_type -> float.v1.UpdateDocumentResponse
+	164, // 289: float.v1.LedgerService.DeleteDocument:output_type -> float.v1.DeleteDocumentResponse
+	167, // 290: float.v1.LedgerService.GetStripeConfig:output_type -> float.v1.GetStripeConfigResponse
+	173, // 291: float.v1.LedgerService.CreateStripeLinkSession:output_type -> float.v1.CreateStripeLinkSessionResponse
+	176, // 292: float.v1.LedgerService.CompleteStripeLinking:output_type -> float.v1.CompleteStripeLinkingResponse
+	178, // 293: float.v1.LedgerService.ListStripeLinkedAccounts:output_type -> float.v1.ListStripeLinkedAccountsResponse
+	180, // 294: float.v1.LedgerService.UnlinkStripeAccount:output_type -> float.v1.UnlinkStripeAccountResponse
+	182, // 295: float.v1.LedgerService.SetStripeAccountImportFrom:output_type -> float.v1.SetStripeAccountImportFromResponse
+	184, // 296: float.v1.LedgerService.FetchStripeTransactions:output_type -> float.v1.FetchStripeTransactionsResponse
+	110, // 297: float.v1.LedgerService.ImportStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
+	188, // 298: float.v1.LedgerService.FetchAllStripeTransactions:output_type -> float.v1.FetchAllStripeTransactionsResponse
+	110, // 299: float.v1.LedgerService.ImportAllStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
+	195, // 300: float.v1.LedgerService.RefreshStripeAccount:output_type -> float.v1.RefreshStripeAccountResponse
+	195, // 301: float.v1.LedgerService.RefreshAllStripeAccounts:output_type -> float.v1.RefreshStripeAccountResponse
+	198, // 302: float.v1.LedgerService.SuggestRules:output_type -> float.v1.SuggestRulesResponse
+	201, // 303: float.v1.LedgerService.FindRuleIssues:output_type -> float.v1.FindRuleIssuesResponse
+	203, // 304: float.v1.LedgerService.TranslateQuery:output_type -> float.v1.TranslateQueryResponse
+	205, // 305: float.v1.LedgerService.AskQuestion:output_type -> float.v1.AskQuestionResponse
+	207, // 306: float.v1.LedgerService.GetAlphaVantageConfig:output_type -> float.v1.GetAlphaVantageConfigResponse
+	209, // 307: float.v1.LedgerService.SetAlphaVantageApiKey:output_type -> float.v1.SetAlphaVantageApiKeyResponse
+	211, // 308: float.v1.LedgerService.GetAIConfig:output_type -> float.v1.GetAIConfigResponse
+	213, // 309: float.v1.LedgerService.SetAIModel:output_type -> float.v1.SetAIModelResponse
+	215, // 310: float.v1.LedgerService.SetAIPrompt:output_type -> float.v1.SetAIPromptResponse
+	171, // 311: float.v1.LedgerService.SetStripeCustomerId:output_type -> float.v1.SetStripeCustomerIdResponse
+	169, // 312: float.v1.LedgerService.SetStripeDailyImportEnabled:output_type -> float.v1.SetStripeDailyImportEnabledResponse
+	217, // 313: float.v1.LedgerService.GetGeneralConfig:output_type -> float.v1.GetGeneralConfigResponse
+	219, // 314: float.v1.LedgerService.SetTimezone:output_type -> float.v1.SetTimezoneResponse
+	221, // 315: float.v1.LedgerService.GetNotificationConfig:output_type -> float.v1.GetNotificationConfigResponse
+	223, // 316: float.v1.LedgerService.UpdateNotificationConfig:output_type -> float.v1.UpdateNotificationConfigResponse
+	225, // 317: float.v1.LedgerService.SendTestNotification:output_type -> float.v1.SendTestNotificationResponse
+	227, // 318: float.v1.LedgerService.GetPortfolioSettings:output_type -> float.v1.GetPortfolioSettingsResponse
+	229, // 319: float.v1.LedgerService.UpdatePortfolioSettings:output_type -> float.v1.UpdatePortfolioSettingsResponse
+	231, // 320: float.v1.LedgerService.RunHledgerQuery:output_type -> float.v1.RunHledgerQueryResponse
+	243, // 321: float.v1.LedgerService.StreamLogs:output_type -> float.v1.StreamLogsResponse
+	233, // 322: float.v1.LedgerService.ExportJournal:output_type -> float.v1.ExportJournalResponse
+	5,   // 323: float.v1.LedgerService.ListLots:output_type -> float.v1.ListLotsResponse
+	229, // [229:324] is the sub-list for method output_type
+	134, // [134:229] is the sub-list for method input_type
 	134, // [134:134] is the sub-list for extension type_name
 	134, // [134:134] is the sub-list for extension extendee
 	0,   // [0:134] is the sub-list for field type_name
@@ -14923,14 +15274,15 @@ func file_float_v1_ledger_proto_init() {
 		(*RefreshStripeAccountResponse_Progress)(nil),
 		(*RefreshStripeAccountResponse_Result)(nil),
 	}
-	file_float_v1_ledger_proto_msgTypes[228].OneofWrappers = []any{}
+	file_float_v1_ledger_proto_msgTypes[221].OneofWrappers = []any{}
+	file_float_v1_ledger_proto_msgTypes[234].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_float_v1_ledger_proto_rawDesc), len(file_float_v1_ledger_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   252,
+			NumMessages:   258,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
