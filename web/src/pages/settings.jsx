@@ -629,6 +629,13 @@ export function SettingsPage() {
           >
             <InstallApp />
           </SettingGroup>
+          <SettingGroup title="Version" description="The floatd build serving this page.">
+            {generalData?.version && (
+              <p data-testid="app-version" className="text-control font-mono">
+                {generalData.version}
+              </p>
+            )}
+          </SettingGroup>
         </SettingGroups>
       </Section>
     </Page>

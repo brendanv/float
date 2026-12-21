@@ -12207,8 +12207,11 @@ func (*GetGeneralConfigRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetGeneralConfigResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Timezone      string                 `protobuf:"bytes,1,opt,name=timezone,proto3" json:"timezone,omitempty"` // IANA timezone name, e.g. "America/New_York"; empty = UTC
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Timezone string                 `protobuf:"bytes,1,opt,name=timezone,proto3" json:"timezone,omitempty"` // IANA timezone name, e.g. "America/New_York"; empty = UTC
+	// Build version of the running floatd: the release tag (e.g. "v1.2.3") for
+	// stamped builds, otherwise "dev-<short revision>[-dirty]" or "dev".
+	Version       string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12246,6 +12249,13 @@ func (*GetGeneralConfigResponse) Descriptor() ([]byte, []int) {
 func (x *GetGeneralConfigResponse) GetTimezone() string {
 	if x != nil {
 		return x.Timezone
+	}
+	return ""
+}
+
+func (x *GetGeneralConfigResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
 	}
 	return ""
 }
@@ -14108,9 +14118,10 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x12SetAIPromptRequest\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\"\x15\n" +
 	"\x13SetAIPromptResponse\"\x19\n" +
-	"\x17GetGeneralConfigRequest\"6\n" +
+	"\x17GetGeneralConfigRequest\"P\n" +
 	"\x18GetGeneralConfigResponse\x12\x1a\n" +
-	"\btimezone\x18\x01 \x01(\tR\btimezone\"0\n" +
+	"\btimezone\x18\x01 \x01(\tR\btimezone\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\"0\n" +
 	"\x12SetTimezoneRequest\x12\x1a\n" +
 	"\btimezone\x18\x01 \x01(\tR\btimezone\"\x15\n" +
 	"\x13SetTimezoneResponse\"\x1d\n" +

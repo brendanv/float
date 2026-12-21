@@ -1309,6 +1309,9 @@ message GetGeneralConfigRequest {}
 
 message GetGeneralConfigResponse {
   string timezone = 1; // IANA timezone name, e.g. "America/New_York"; empty = UTC
+  // Build version of the running floatd: the release tag (e.g. "v1.2.3") for
+  // stamped builds, otherwise "dev-<short revision>[-dirty]" or "dev".
+  string version = 2;
 }
 
 message SetTimezoneRequest {
