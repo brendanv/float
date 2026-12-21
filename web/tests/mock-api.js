@@ -2391,7 +2391,7 @@ export async function mockLedgerApi(
         body = { apiKeyConfigured: true, apiKeyPreview: "ABCD..." };
         break;
       case "GetGeneralConfig":
-        body = { timezone: "America/New_York" };
+        body = { timezone: "America/New_York", version: "v1.2.3" };
         break;
       case "GetAIConfig":
         body = aiEnabled

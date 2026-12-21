@@ -10,9 +10,11 @@ import (
 	floatv1 "github.com/brendanv/float/gen/float/v1"
 	"github.com/brendanv/float/internal/config"
 	"github.com/brendanv/float/internal/slogctx"
+	"github.com/brendanv/float/internal/version"
 )
 
-// GetGeneralConfig returns general configuration values (e.g. timezone).
+// GetGeneralConfig returns general configuration values (e.g. timezone) and
+// the server's build version.
 func (h *Handler) GetGeneralConfig(ctx context.Context, req *connect.Request[floatv1.GetGeneralConfigRequest]) (*connect.Response[floatv1.GetGeneralConfigResponse], error) {
 	cfg := h.loadCfg()
 	if cfg == nil {
@@ -20,6 +22,7 @@ func (h *Handler) GetGeneralConfig(ctx context.Context, req *connect.Request[flo
 	}
 	return connect.NewResponse(&floatv1.GetGeneralConfigResponse{
 		Timezone: cfg.Timezone,
+		Version:  version.String(),
 	}), nil
 }
 
