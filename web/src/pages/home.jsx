@@ -77,15 +77,14 @@ function ReviewNotice() {
   );
 }
 
-// Waterline draws assets and liabilities at true scale, split by a dashed
-// rule. Liabilities are negative in hledger and shown as an owed amount.
-function Waterline({ assets, liabilities }) {
+// AssetsVsLiabilities draws the two as bars at true scale. Liabilities are negative in hledger and shown as an owed amount.
+function AssetsVsLiabilities({ assets, liabilities }) {
   const a = Math.max(firstQuantity(assets), 0);
   const l = Math.max(-firstQuantity(liabilities), 0);
   const max = Math.max(a, l, 1);
   return (
     <div
-      data-slot="waterline"
+      data-slot="assets-vs-liabilities"
       role="group"
       aria-label="Assets versus liabilities"
       className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-[12.5px] md:grid-cols-[5.25rem_minmax(0,1fr)_6rem]"
@@ -93,11 +92,6 @@ function Waterline({ assets, liabilities }) {
       <span className="text-muted-foreground">Assets</span>
       <span className="h-2.5 rounded-[2px] bg-acct-asset" style={{ width: `${(a / max) * 100}%` }} />
       <Amount value={assets} className="text-right" />
-      <span className="relative col-span-full h-0 border-t border-dashed border-input">
-        <span className="absolute -top-[9px] right-0 bg-background pl-1.5 text-[10.5px] tracking-[0.06em] text-faint uppercase">
-          Waterline
-        </span>
-      </span>
       <span className="text-muted-foreground">Liabilities</span>
       <span className="h-2.5 rounded-[2px] bg-acct-liability" style={{ width: `${(l / max) * 100}%` }} />
       <Amount value={liabilities} negate className="text-right" />
@@ -172,7 +166,7 @@ export function HomePage() {
               axis: [shortMonthLabel(snapshots[0].date), shortMonthLabel(snapshots.at(-1).date)],
             } : undefined}
           />
-          <Waterline assets={assets} liabilities={liabilities} />
+          <AssetsVsLiabilities assets={assets} liabilities={liabilities} />
         </div>
       )}
 

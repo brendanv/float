@@ -58,7 +58,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 
 | Route | Component | Nav (group › tab) | Description |
 |-------|-----------|-------------------|-------------|
-| `/` | `HomePage` | Overview | Net worth hero + sparkline, assets/liabilities waterline, accounts list, month spending, review and missing-transfer notices |
+| `/` | `HomePage` | Overview | Net worth hero + sparkline, assets/liabilities bars, accounts list, month spending, review and missing-transfer notices |
 | `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit (incl. Attach document), paperclip on rows with documents |
 | `/add` | `AddTransactionPage` | Transactions | Full-page add transaction form |
 | `/trends` | `TrendsPage` | Reports › Net worth | Net worth hero, chart and spending by category |
