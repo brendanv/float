@@ -74,7 +74,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | `/import` | `ImportPage` | Bring in › Import › Import | CSV import wizard and bank profiles |
 | `/imports` | `ImportsHistoryPage` | Bring in › Import › History | Import batches (a row, or its Source link, opens `/transactions?importBatchId=`); View file opens a batch's original CSV in `DocumentDetailDialog` when it is a document (`ImportSummary.documentId`), else (older CSV batches) the `GetImportFile` dialog |
 | `/documents` | `DocumentsPage` | Bring in › Documents | Upload (drop zone), filter (link status, label, search) and page through documents; a row opens the detail dialog (viewer, metadata, linked transactions, download, delete). Includes CSV imports' original files (`text/csv`, labels `csv`/`import`, "From import <batch>" with a link to the batch's transactions) |
-| `/settings` | `SettingsPage` | Settings › General | Timezone, export, Alpha Vantage, Stripe, AI |
+| `/settings` | `SettingsPage` | Settings › General | Timezone, export, ntfy notifications, Alpha Vantage, Stripe, AI |
 | `/assertions` | `BalanceAssertionsPage` | Settings › Assertions | Balance assertion drift status; unmatched transfers grouped by route (`FindUnmatchedTransfers`, shown only when non-empty) |
 | `/snapshots` | `SnapshotsPage` | Settings › Snapshots | Git snapshots and diffs; Restore (saved as a new snapshot, or a hard reset that discards later history) on every row but the newest |
 | `/hledger-query` | `HledgerQueryPage` | Settings › Query | Raw hledger query and AI query helpers |

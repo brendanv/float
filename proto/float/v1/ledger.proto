@@ -1320,6 +1320,35 @@ message SetTimezoneRequest {
 
 message SetTimezoneResponse {}
 
+message GetNotificationConfigRequest {}
+
+message GetNotificationConfigResponse {
+  string server_url = 1;             // ntfy server in use; "https://ntfy.sh" unless overridden
+  string topic = 2;                  // ntfy topic; empty = notifications are off
+  bool access_token_configured = 3;  // true if an access token is set (the token itself is never returned)
+  int32 priority = 4;                // 1 (min) to 5 (max); 0 = ntfy's default
+  bool include_details = 5;          // notifications include error text, which can quote accounts and transactions
+  bool include_request_errors = 6;   // also notify about failed API requests, not only background work
+}
+
+// Replaces all notification settings except an omitted access_token.
+message UpdateNotificationConfigRequest {
+  string server_url = 1;             // http(s) address of the ntfy server; empty = "https://ntfy.sh"
+  string topic = 2;                  // 1-64 letters, digits, "-" or "_"; empty turns notifications off
+  // Omit to keep the current token (it is dropped if server_url changes);
+  // empty string clears it.
+  optional string access_token = 3;
+  int32 priority = 4;                // 1 (min) to 5 (max); 0 = ntfy's default
+  bool include_details = 5;          // include error text, which can quote accounts and transactions
+  bool include_request_errors = 6;   // also notify about failed API requests, not only background work
+}
+
+message UpdateNotificationConfigResponse {}
+
+message SendTestNotificationRequest {}
+
+message SendTestNotificationResponse {}
+
 message GetPortfolioSettingsRequest {}
 
 message GetPortfolioSettingsResponse {
@@ -1528,6 +1557,11 @@ service LedgerService {
   rpc SetStripeDailyImportEnabled(SetStripeDailyImportEnabledRequest) returns (SetStripeDailyImportEnabledResponse);
   rpc GetGeneralConfig(GetGeneralConfigRequest) returns (GetGeneralConfigResponse);
   rpc SetTimezone(SetTimezoneRequest) returns (SetTimezoneResponse);
+  rpc GetNotificationConfig(GetNotificationConfigRequest) returns (GetNotificationConfigResponse);
+  rpc UpdateNotificationConfig(UpdateNotificationConfigRequest) returns (UpdateNotificationConfigResponse);
+  // Sends a test notification with the saved settings; fails with the ntfy
+  // server's error if it is not accepted.
+  rpc SendTestNotification(SendTestNotificationRequest) returns (SendTestNotificationResponse);
   rpc GetPortfolioSettings(GetPortfolioSettingsRequest) returns (GetPortfolioSettingsResponse);
   rpc UpdatePortfolioSettings(UpdatePortfolioSettingsRequest) returns (UpdatePortfolioSettingsResponse);
 

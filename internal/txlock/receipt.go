@@ -60,7 +60,8 @@ func (l *TxLock) commitSnap(ctx context.Context, msg string, paths []string) {
 	if l.snap != nil {
 		h, err := l.snap.CommitHash(ctx, msg)
 		if err != nil {
-			slogctx.FromContext(ctx).Warn("txlock: gitsnap commit failed", "error", err)
+			// The write itself succeeded, so its caller never hears of this.
+			slogctx.FromContext(ctx).ErrorContext(ctx, "txlock: gitsnap commit failed", slogctx.Unattended(), "error", err)
 		}
 		hash = h
 	}

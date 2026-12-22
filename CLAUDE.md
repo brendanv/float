@@ -83,7 +83,7 @@ data/
 ├── documents/            # document file bytes, <id>.<ext> (committed by gitsnap); incl. each CSV import's original file
 ├── uploads/              # legacy archive of import CSVs; migrated into documents at floatd startup
 ├── 2026/01.journal       # transactions grouped by month
-└── config.toml           # server, bank profiles, Stripe, Alpha Vantage, AI, transfers account, timezone
+└── config.toml           # server, bank profiles, Stripe, Alpha Vantage, AI, transfers account, notifications, timezone
 ```
 
 `internal/journal/` handles text-level file manipulation only. Every float-written transaction gets an 8-character code field, e.g. `(a1b2c3d4)`, and lookups use `code:a1b2c3d4`. Hidden float metadata is stored in tags with the `float-` prefix and is filtered from user-facing APIs.
@@ -97,7 +97,7 @@ ConnectRPC powers all clients. Protobufs live in `proto/float/v1/` and generated
 - Imports/rules: bank profile CRUD, CSV preview/import with import batches (the original CSV is stored as a `text/csv` document linked to the batch's transactions), structured (JSON) transaction import for scripts/agents (`ImportStructuredTransactions`), categorization rule CRUD, preview/apply rules.
 - Templates: saved transaction shapes (CRUD) stored in `templates.json` for quick recurring-transaction entry.
 - Documents: upload (PDF/JPEG/PNG/WebP/GIF, or a `.csv`/`.txt`/`.md`/`.json` text file kept as a plain attachment (a CSV is not imported), 25 MiB, deduped by sha256, optional attach to transactions in the same write), list/filter, get metadata or bytes, update metadata, delete (unlink optional). Files live in `documents/` with metadata in `documents.json` (`internal/documents`); links live on the transaction as the hidden `float-docs` tag.
-- Integrations/settings/debug: Stripe Financial Connections, daily Stripe auto-import toggles, AI helper RPCs via OpenRouter, Alpha Vantage API key, timezone, raw hledger query, server log stream.
+- Integrations/settings/debug: Stripe Financial Connections, daily Stripe auto-import toggles, AI helper RPCs via OpenRouter, Alpha Vantage API key, ntfy error notifications (`internal/notify`), timezone, raw hledger query, server log stream.
 
 ### MCP Endpoint (`internal/server/mcpserver/`)
 

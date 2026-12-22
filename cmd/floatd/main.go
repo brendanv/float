@@ -30,6 +30,7 @@ import (
 	"github.com/brendanv/float/internal/journal"
 	"github.com/brendanv/float/internal/logstream"
 	"github.com/brendanv/float/internal/middleware"
+	"github.com/brendanv/float/internal/notify"
 	serverledger "github.com/brendanv/float/internal/server/ledger"
 	"github.com/brendanv/float/internal/server/mcpserver"
 	"github.com/brendanv/float/internal/txlock"
@@ -321,6 +322,9 @@ func run(ctx context.Context, opts options) error {
 		defer cancel()
 		_ = httpSrv.Shutdown(shutdownCtx)
 	}()
+	logEntries, unsubscribe := broadcaster.Subscribe(256)
+	defer unsubscribe()
+	go notify.New(handler.NotificationsConfig).Run(ctx, logEntries)
 	go handler.StartDailyStripeImport(ctx)
 
 	// Kick the startup warm pass only once the listener is bound, so warming

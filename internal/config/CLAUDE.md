@@ -19,6 +19,7 @@ Top-level `Config` fields:
 - `Stripe` — customer ID, daily import toggle/timestamp, and linked Financial Connections accounts.
 - `Portfolio` — symbols and account prefixes excluded from portfolio views.
 - `Transfers` — `account`: the clearing account the unmatched-transfer check watches (empty = `equity:transfers`).
+- `Notifications` — ntfy server, topic (empty = off), access token, priority, and what error notifications include.
 - `Timezone` — IANA timezone used when converting external timestamps (notably Stripe) to journal dates; defaults to UTC.
 
 ## Stripe Config Notes

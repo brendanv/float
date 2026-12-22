@@ -2393,6 +2393,13 @@ export async function mockLedgerApi(
       case "GetGeneralConfig":
         body = { timezone: "America/New_York", version: "v1.2.3" };
         break;
+      case "GetNotificationConfig":
+        body = { serverUrl: "https://ntfy.sh", topic: "float-alerts-x7k2", accessTokenConfigured: true, priority: 4 };
+        break;
+      case "UpdateNotificationConfig":
+      case "SendTestNotification":
+        body = {};
+        break;
       case "GetAIConfig":
         body = aiEnabled
           ? {

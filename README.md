@@ -96,12 +96,21 @@ Note that `config.toml` can contain API keys and is part of what you'd be copyin
 
 # Configuration
 
-`config.toml` can start out empty, and most settings (bank profiles, API keys, timezone) can be managed from the Settings and Import pages. A few things are configured via environment variables instead:
+`config.toml` can start out empty, and most settings (bank profiles, API keys, timezone, notifications) can be managed from the Settings and Import pages. A few things are configured via environment variables instead:
 
 - `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`: enables bank connections via Stripe.
 - `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`): enables the AI features.
 
 You'll probably want to set `timezone = "America/New_York"` (or wherever you are) at the top of `config.toml` so that "today" means the same thing to float as it does to you.
+
+## Error notifications
+
+float can push a notification through [ntfy](https://ntfy.sh) when something fails in the background, such as the daily bank import or saving a snapshot. Set a topic under Settings › Notifications (and a server and access token if you self-host ntfy or use a protected topic), subscribe to it in the ntfy app, then use "Send test".
+
+- On ntfy.sh, anyone who knows an unreserved topic's name can read it, so pick one that's hard to guess. Error details, which can quote account names and transactions, are left out unless you turn them on.
+- Failed requests (an edit in the web UI, an agent's call) are only included if you turn that on, since whoever made the request already sees the error.
+- The same error is sent at most once every 24 hours, or again after a restart.
+- If floatd can't start at all, it can't notify you. Use your container host or an uptime monitor for that.
 
 ## Authentication
 

@@ -63,14 +63,30 @@ type TransfersConfig struct {
 	Account string `toml:"account"` // clearing account; empty = "equity:transfers"
 }
 
+// NotificationsConfig configures error notifications through ntfy. They are off
+// while Topic is empty.
+type NotificationsConfig struct {
+	ServerURL   string `toml:"server_url"` // empty = "https://ntfy.sh"
+	Topic       string `toml:"topic"`
+	AccessToken string `toml:"access_token"` // for protected topics
+	Priority    int    `toml:"priority"`     // 1 (min) to 5 (max); 0 = ntfy's default
+	// IncludeDetails adds error text, which can quote account names and
+	// transactions, to notifications.
+	IncludeDetails bool `toml:"include_details"`
+	// IncludeRequestErrors also notifies about failed API requests, not only
+	// background work.
+	IncludeRequestErrors bool `toml:"include_request_errors"`
+}
+
 type Config struct {
-	Server       ServerConfig       `toml:"server"`
-	BankProfiles []BankProfile      `toml:"bank_profiles"`
-	AlphaVantage AlphaVantageConfig `toml:"alpha_vantage"`
-	AI           AIConfig           `toml:"ai"`
-	Stripe       StripeConfig       `toml:"stripe"`
-	Portfolio    PortfolioConfig    `toml:"portfolio"`
-	Transfers    TransfersConfig    `toml:"transfers"`
+	Server        ServerConfig        `toml:"server"`
+	BankProfiles  []BankProfile       `toml:"bank_profiles"`
+	AlphaVantage  AlphaVantageConfig  `toml:"alpha_vantage"`
+	AI            AIConfig            `toml:"ai"`
+	Stripe        StripeConfig        `toml:"stripe"`
+	Portfolio     PortfolioConfig     `toml:"portfolio"`
+	Transfers     TransfersConfig     `toml:"transfers"`
+	Notifications NotificationsConfig `toml:"notifications"`
 	// Timezone is an IANA timezone name (e.g. "America/New_York") used when
 	// converting Stripe transaction timestamps to calendar dates. Defaults to
 	// UTC when empty. Set this to your local timezone to avoid off-by-one-day
