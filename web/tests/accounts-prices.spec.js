@@ -102,3 +102,33 @@ test("prices page collapses many commodities to the stale ones first", async ({ 
   await page.getByRole("button", { name: "Show fewer" }).click();
   await expect(rows).toHaveCount(10);
 });
+
+test("prices page sets how often a commodity updates automatically", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-03-20T12:00:00"));
+  await mockLedgerApi(page, {
+    priceUpdateSchedules: [
+      { commodity: "MSFT", interval: "PRICE_UPDATE_INTERVAL_WEEKLY" },
+      // Neither held nor priced: listed so it can be turned off.
+      { commodity: "GONE", interval: "PRICE_UPDATE_INTERVAL_MONTHLY" },
+    ],
+    priceApiKeyConfigured: false,
+  });
+  const saved = captureRpc(page, "SetPriceUpdateSchedule");
+  await page.goto("/#/prices");
+
+  await expect(page.getByLabel("Auto-update MSFT")).toHaveValue("2");
+  await expect(page.getByLabel("Auto-update GONE")).toHaveValue("4");
+  await expect(page.getByText("Automatic updates need an Alpha Vantage API key")).toBeVisible();
+
+  await page.getByLabel("Auto-update AAPL").selectOption("Every 2 weeks");
+  await expect.poll(() => saved).toEqual([{ commodity: "AAPL", interval: "PRICE_UPDATE_INTERVAL_BIWEEKLY" }]);
+  await expect(page.getByLabel("Auto-update AAPL")).toHaveValue("3");
+  await page.screenshot({ path: "test-results/prices-auto-update.png", fullPage: true });
+
+  await page.getByLabel("Auto-update GONE").selectOption("Off");
+  await expect(page.getByLabel("Auto-update GONE")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/prices-auto-update-mobile.png" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

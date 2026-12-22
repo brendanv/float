@@ -266,6 +266,12 @@ const (
 	// LedgerServiceSetAlphaVantageApiKeyProcedure is the fully-qualified name of the LedgerService's
 	// SetAlphaVantageApiKey RPC.
 	LedgerServiceSetAlphaVantageApiKeyProcedure = "/float.v1.LedgerService/SetAlphaVantageApiKey"
+	// LedgerServiceListPriceUpdateSchedulesProcedure is the fully-qualified name of the LedgerService's
+	// ListPriceUpdateSchedules RPC.
+	LedgerServiceListPriceUpdateSchedulesProcedure = "/float.v1.LedgerService/ListPriceUpdateSchedules"
+	// LedgerServiceSetPriceUpdateScheduleProcedure is the fully-qualified name of the LedgerService's
+	// SetPriceUpdateSchedule RPC.
+	LedgerServiceSetPriceUpdateScheduleProcedure = "/float.v1.LedgerService/SetPriceUpdateSchedule"
 	// LedgerServiceGetAIConfigProcedure is the fully-qualified name of the LedgerService's GetAIConfig
 	// RPC.
 	LedgerServiceGetAIConfigProcedure = "/float.v1.LedgerService/GetAIConfig"
@@ -412,6 +418,8 @@ type LedgerServiceClient interface {
 	// Settings
 	GetAlphaVantageConfig(context.Context, *connect.Request[v1.GetAlphaVantageConfigRequest]) (*connect.Response[v1.GetAlphaVantageConfigResponse], error)
 	SetAlphaVantageApiKey(context.Context, *connect.Request[v1.SetAlphaVantageApiKeyRequest]) (*connect.Response[v1.SetAlphaVantageApiKeyResponse], error)
+	ListPriceUpdateSchedules(context.Context, *connect.Request[v1.ListPriceUpdateSchedulesRequest]) (*connect.Response[v1.ListPriceUpdateSchedulesResponse], error)
+	SetPriceUpdateSchedule(context.Context, *connect.Request[v1.SetPriceUpdateScheduleRequest]) (*connect.Response[v1.SetPriceUpdateScheduleResponse], error)
 	GetAIConfig(context.Context, *connect.Request[v1.GetAIConfigRequest]) (*connect.Response[v1.GetAIConfigResponse], error)
 	SetAIModel(context.Context, *connect.Request[v1.SetAIModelRequest]) (*connect.Response[v1.SetAIModelResponse], error)
 	SetAIPrompt(context.Context, *connect.Request[v1.SetAIPromptRequest]) (*connect.Response[v1.SetAIPromptResponse], error)
@@ -918,6 +926,18 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ledgerServiceMethods.ByName("SetAlphaVantageApiKey")),
 			connect.WithClientOptions(opts...),
 		),
+		listPriceUpdateSchedules: connect.NewClient[v1.ListPriceUpdateSchedulesRequest, v1.ListPriceUpdateSchedulesResponse](
+			httpClient,
+			baseURL+LedgerServiceListPriceUpdateSchedulesProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("ListPriceUpdateSchedules")),
+			connect.WithClientOptions(opts...),
+		),
+		setPriceUpdateSchedule: connect.NewClient[v1.SetPriceUpdateScheduleRequest, v1.SetPriceUpdateScheduleResponse](
+			httpClient,
+			baseURL+LedgerServiceSetPriceUpdateScheduleProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("SetPriceUpdateSchedule")),
+			connect.WithClientOptions(opts...),
+		),
 		getAIConfig: connect.NewClient[v1.GetAIConfigRequest, v1.GetAIConfigResponse](
 			httpClient,
 			baseURL+LedgerServiceGetAIConfigProcedure,
@@ -1098,6 +1118,8 @@ type ledgerServiceClient struct {
 	askQuestion                  *connect.Client[v1.AskQuestionRequest, v1.AskQuestionResponse]
 	getAlphaVantageConfig        *connect.Client[v1.GetAlphaVantageConfigRequest, v1.GetAlphaVantageConfigResponse]
 	setAlphaVantageApiKey        *connect.Client[v1.SetAlphaVantageApiKeyRequest, v1.SetAlphaVantageApiKeyResponse]
+	listPriceUpdateSchedules     *connect.Client[v1.ListPriceUpdateSchedulesRequest, v1.ListPriceUpdateSchedulesResponse]
+	setPriceUpdateSchedule       *connect.Client[v1.SetPriceUpdateScheduleRequest, v1.SetPriceUpdateScheduleResponse]
 	getAIConfig                  *connect.Client[v1.GetAIConfigRequest, v1.GetAIConfigResponse]
 	setAIModel                   *connect.Client[v1.SetAIModelRequest, v1.SetAIModelResponse]
 	setAIPrompt                  *connect.Client[v1.SetAIPromptRequest, v1.SetAIPromptResponse]
@@ -1511,6 +1533,16 @@ func (c *ledgerServiceClient) SetAlphaVantageApiKey(ctx context.Context, req *co
 	return c.setAlphaVantageApiKey.CallUnary(ctx, req)
 }
 
+// ListPriceUpdateSchedules calls float.v1.LedgerService.ListPriceUpdateSchedules.
+func (c *ledgerServiceClient) ListPriceUpdateSchedules(ctx context.Context, req *connect.Request[v1.ListPriceUpdateSchedulesRequest]) (*connect.Response[v1.ListPriceUpdateSchedulesResponse], error) {
+	return c.listPriceUpdateSchedules.CallUnary(ctx, req)
+}
+
+// SetPriceUpdateSchedule calls float.v1.LedgerService.SetPriceUpdateSchedule.
+func (c *ledgerServiceClient) SetPriceUpdateSchedule(ctx context.Context, req *connect.Request[v1.SetPriceUpdateScheduleRequest]) (*connect.Response[v1.SetPriceUpdateScheduleResponse], error) {
+	return c.setPriceUpdateSchedule.CallUnary(ctx, req)
+}
+
 // GetAIConfig calls float.v1.LedgerService.GetAIConfig.
 func (c *ledgerServiceClient) GetAIConfig(ctx context.Context, req *connect.Request[v1.GetAIConfigRequest]) (*connect.Response[v1.GetAIConfigResponse], error) {
 	return c.getAIConfig.CallUnary(ctx, req)
@@ -1688,6 +1720,8 @@ type LedgerServiceHandler interface {
 	// Settings
 	GetAlphaVantageConfig(context.Context, *connect.Request[v1.GetAlphaVantageConfigRequest]) (*connect.Response[v1.GetAlphaVantageConfigResponse], error)
 	SetAlphaVantageApiKey(context.Context, *connect.Request[v1.SetAlphaVantageApiKeyRequest]) (*connect.Response[v1.SetAlphaVantageApiKeyResponse], error)
+	ListPriceUpdateSchedules(context.Context, *connect.Request[v1.ListPriceUpdateSchedulesRequest]) (*connect.Response[v1.ListPriceUpdateSchedulesResponse], error)
+	SetPriceUpdateSchedule(context.Context, *connect.Request[v1.SetPriceUpdateScheduleRequest]) (*connect.Response[v1.SetPriceUpdateScheduleResponse], error)
 	GetAIConfig(context.Context, *connect.Request[v1.GetAIConfigRequest]) (*connect.Response[v1.GetAIConfigResponse], error)
 	SetAIModel(context.Context, *connect.Request[v1.SetAIModelRequest]) (*connect.Response[v1.SetAIModelResponse], error)
 	SetAIPrompt(context.Context, *connect.Request[v1.SetAIPromptRequest]) (*connect.Response[v1.SetAIPromptResponse], error)
@@ -2190,6 +2224,18 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(ledgerServiceMethods.ByName("SetAlphaVantageApiKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ledgerServiceListPriceUpdateSchedulesHandler := connect.NewUnaryHandler(
+		LedgerServiceListPriceUpdateSchedulesProcedure,
+		svc.ListPriceUpdateSchedules,
+		connect.WithSchema(ledgerServiceMethods.ByName("ListPriceUpdateSchedules")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceSetPriceUpdateScheduleHandler := connect.NewUnaryHandler(
+		LedgerServiceSetPriceUpdateScheduleProcedure,
+		svc.SetPriceUpdateSchedule,
+		connect.WithSchema(ledgerServiceMethods.ByName("SetPriceUpdateSchedule")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ledgerServiceGetAIConfigHandler := connect.NewUnaryHandler(
 		LedgerServiceGetAIConfigProcedure,
 		svc.GetAIConfig,
@@ -2446,6 +2492,10 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceGetAlphaVantageConfigHandler.ServeHTTP(w, r)
 		case LedgerServiceSetAlphaVantageApiKeyProcedure:
 			ledgerServiceSetAlphaVantageApiKeyHandler.ServeHTTP(w, r)
+		case LedgerServiceListPriceUpdateSchedulesProcedure:
+			ledgerServiceListPriceUpdateSchedulesHandler.ServeHTTP(w, r)
+		case LedgerServiceSetPriceUpdateScheduleProcedure:
+			ledgerServiceSetPriceUpdateScheduleHandler.ServeHTTP(w, r)
 		case LedgerServiceGetAIConfigProcedure:
 			ledgerServiceGetAIConfigHandler.ServeHTTP(w, r)
 		case LedgerServiceSetAIModelProcedure:
@@ -2801,6 +2851,14 @@ func (UnimplementedLedgerServiceHandler) GetAlphaVantageConfig(context.Context, 
 
 func (UnimplementedLedgerServiceHandler) SetAlphaVantageApiKey(context.Context, *connect.Request[v1.SetAlphaVantageApiKeyRequest]) (*connect.Response[v1.SetAlphaVantageApiKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SetAlphaVantageApiKey is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) ListPriceUpdateSchedules(context.Context, *connect.Request[v1.ListPriceUpdateSchedulesRequest]) (*connect.Response[v1.ListPriceUpdateSchedulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.ListPriceUpdateSchedules is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) SetPriceUpdateSchedule(context.Context, *connect.Request[v1.SetPriceUpdateScheduleRequest]) (*connect.Response[v1.SetPriceUpdateScheduleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SetPriceUpdateSchedule is not implemented"))
 }
 
 func (UnimplementedLedgerServiceHandler) GetAIConfig(context.Context, *connect.Request[v1.GetAIConfigRequest]) (*connect.Response[v1.GetAIConfigResponse], error) {

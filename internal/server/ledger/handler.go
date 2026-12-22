@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect"
 	floatv1 "github.com/brendanv/float/gen/float/v1"
@@ -32,6 +33,11 @@ type Handler struct {
 	logBroadcaster *logstream.Broadcaster
 	// AIBaseURL overrides the OpenRouter API endpoint. Set in tests only.
 	AIBaseURL string
+	// AlphaVantageBaseURL overrides the Alpha Vantage API endpoint. Set in tests only.
+	AlphaVantageBaseURL string
+	// priceFetchDelay is the pause between Alpha Vantage requests of the daily
+	// price update.
+	priceFetchDelay time.Duration
 	// afterImportAllPreFetch is called between the pre-fetch phase and lock acquisition
 	// in ImportAllStripeTransactions. Used in tests to simulate a concurrent import (e.g.,
 	// daily auto-import writing the same transactions). Nil in production.
@@ -51,7 +57,7 @@ type Handler struct {
 }
 
 func NewHandler(hl *hledger.Client, lock *txlock.TxLock, dataDir string, configPath string, c *cache.Cache[any], snap *gitsnap.Repo, cfg *config.Config, broadcaster *logstream.Broadcaster) *Handler {
-	h := &Handler{hl: hl, lock: lock, dataDir: dataDir, configPath: configPath, cache: c, recentAccounts: newRecentAccounts(recentAccountsCap), snap: snap, logBroadcaster: broadcaster}
+	h := &Handler{hl: hl, lock: lock, dataDir: dataDir, configPath: configPath, cache: c, recentAccounts: newRecentAccounts(recentAccountsCap), snap: snap, logBroadcaster: broadcaster, priceFetchDelay: defaultPriceFetchDelay}
 	h.cfg.Store(cfg)
 	return h
 }

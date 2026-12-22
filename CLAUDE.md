@@ -4,7 +4,7 @@
 
 Two binaries:
 
-- `floatd` — server: ConnectRPC over h2c, embedded web UI, background Stripe auto-import.
+- `floatd` — server: ConnectRPC over h2c, embedded web UI, background daily update (Stripe auto-import, commodity prices).
 - `floatctl` — admin/debug CLI that bypasses the API and operates on the data directory directly.
 
 ## Commands
@@ -93,7 +93,7 @@ data/
 ConnectRPC powers all clients. Protobufs live in `proto/float/v1/` and generated code is produced with Buf. `LedgerService` currently includes:
 
 - Core queries: transactions (with pagination), balances (raw or valued), account register, lots, accounts, tags, payees, net worth, income statement, portfolio holdings/timeseries, unmatched transfers (one-sided transfers through the `equity:transfers` clearing account, scoped to its per-counterparty-pair sub-accounts).
-- Mutations: add/update/delete transactions, status/date changes, bulk edit/delete, account declarations, account rename, close/reopen accounts (`float-closed` account tag), prices, Alpha Vantage price backfill, snapshots (forward restore or hard reset), and undo: undoable mutations return their snapshot in the `Float-Snapshot` trailer and `UndoSnapshot` reverts it while it is still the newest snapshot (see `internal/server/ledger/CLAUDE.md`).
+- Mutations: add/update/delete transactions, status/date changes, bulk edit/delete, account declarations, account rename, close/reopen accounts (`float-closed` account tag), prices, Alpha Vantage price backfill and per-commodity automatic updates, snapshots (forward restore or hard reset), and undo: undoable mutations return their snapshot in the `Float-Snapshot` trailer and `UndoSnapshot` reverts it while it is still the newest snapshot (see `internal/server/ledger/CLAUDE.md`).
 - Imports/rules: bank profile CRUD, CSV preview/import with import batches (the original CSV is stored as a `text/csv` document linked to the batch's transactions), structured (JSON) transaction import for scripts/agents (`ImportStructuredTransactions`), categorization rule CRUD, preview/apply rules.
 - Templates: saved transaction shapes (CRUD) stored in `templates.json` for quick recurring-transaction entry.
 - Documents: upload (PDF/JPEG/PNG/WebP/GIF, or a `.csv`/`.txt`/`.md`/`.json` text file kept as a plain attachment (a CSV is not imported), 25 MiB, deduped by sha256, optional attach to transactions in the same write), list/filter, get metadata or bytes, update metadata, delete (unlink optional). Files live in `documents/` with metadata in `documents.json` (`internal/documents`); links live on the transaction as the hidden `float-docs` tag.

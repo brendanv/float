@@ -26,6 +26,39 @@ type BankProfile struct {
 
 type AlphaVantageConfig struct {
 	APIKey string `toml:"api_key"`
+	// PriceUpdates lists the commodities whose prices the daily update keeps
+	// current.
+	PriceUpdates []PriceUpdate `toml:"price_updates"`
+}
+
+// Values of PriceUpdate.Interval.
+const (
+	PriceUpdateDaily    = "daily"
+	PriceUpdateWeekly   = "weekly"
+	PriceUpdateBiweekly = "biweekly"
+	PriceUpdateMonthly  = "monthly"
+)
+
+type PriceUpdate struct {
+	Commodity string `toml:"commodity"`
+	// Interval is how old the newest price may get before a new one is fetched.
+	Interval      string `toml:"interval"`
+	LastCheckedAt string `toml:"last_checked_at"` // RFC3339; empty if never checked
+}
+
+// IntervalDays returns Interval in days, or 0 if it is not a known value.
+func (p PriceUpdate) IntervalDays() int {
+	switch p.Interval {
+	case PriceUpdateDaily:
+		return 1
+	case PriceUpdateWeekly:
+		return 7
+	case PriceUpdateBiweekly:
+		return 14
+	case PriceUpdateMonthly:
+		return 30
+	}
+	return 0
 }
 
 type AIConfig struct {

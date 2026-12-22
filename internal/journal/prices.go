@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Price is a parsed P directive from prices.journal.
@@ -45,7 +46,7 @@ func ListPrices(dataDir string) ([]Price, error) {
 		}
 		p := Price{
 			Date:      m[1],
-			Commodity: m[2],
+			Commodity: strings.Trim(m[2], `"`),
 			Quantity:  m[3],
 			Currency:  m[4],
 		}
@@ -64,7 +65,7 @@ func ListPrices(dataDir string) ([]Price, error) {
 // Does NOT acquire txlock — callers must wrap in txlock.Do().
 func AppendPrice(dataDir, date, commodity, quantity, currency string) (string, error) {
 	pid := MintFID()
-	line := fmt.Sprintf("P %s %s %s %s  ; pid:%s\n", date, commodity, quantity, currency, pid)
+	line := fmt.Sprintf("P %s %s %s %s  ; pid:%s\n", date, quoteCommodity(commodity), quantity, currency, pid)
 
 	if err := ensurePricesFile(dataDir); err != nil {
 		return "", err
@@ -83,6 +84,17 @@ func AppendPrice(dataDir, date, commodity, quantity, currency string) (string, e
 		return "", fmt.Errorf("journal: write %s: %w", pricesRelPath, err)
 	}
 	return pid, nil
+}
+
+// quoteCommodity double-quotes a commodity symbol hledger can't read bare,
+// such as BRK.B.
+func quoteCommodity(symbol string) string {
+	if strings.HasPrefix(symbol, `"`) || !strings.ContainsFunc(symbol, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.Is(unicode.Sc, r)
+	}) {
+		return symbol
+	}
+	return `"` + symbol + `"`
 }
 
 // DeletePrice removes the P directive with the given PID from prices.journal.

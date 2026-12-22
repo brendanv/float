@@ -65,7 +65,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | `/monthly` | `MonthlyDashboardPage` | Reports › Income & spending | Income statement matrix (sticky account column, pinned Avg/Total) |
 | `/portfolio` | `PortfolioPage` | Investments › Holdings | Portfolio value hero, value chart, returns, allocation, holdings |
 | `/lots` | `LotsPage` | Investments › Lots | Open lots with acquisition date, units, and cost basis |
-| `/prices` | `PricesPage` | Investments › Prices | Commodity prices and Alpha Vantage backfill |
+| `/prices` | `PricesPage` | Investments › Prices | Commodity prices, per-commodity auto-update interval, and Alpha Vantage backfill |
 | `/accounts` | `AccountsPage` | Organize › Accounts | Account tree (declared + used): declare, rename, delete, close/reopen |
 | `/payees` | `PayeesPage` | Organize › Payees | Payee list and descriptions without a payee |
 | `/rules` | `RulesPage` | Organize › Rules | Categorization rules, AI suggestions, issue detection, preview/apply |

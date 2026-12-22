@@ -325,7 +325,7 @@ func run(ctx context.Context, opts options) error {
 	logEntries, unsubscribe := broadcaster.Subscribe(256)
 	defer unsubscribe()
 	go notify.New(handler.NotificationsConfig).Run(ctx, logEntries)
-	go handler.StartDailyStripeImport(ctx)
+	go handler.StartDailyUpdate(ctx)
 
 	// Kick the startup warm pass only once the listener is bound, so warming
 	// never delays accepting connections.

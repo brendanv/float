@@ -1,8 +1,10 @@
 package alphavantage_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/brendanv/float/internal/alphavantage"
@@ -206,5 +208,55 @@ func TestFetchWeeklyPrices_SkipsUnparseableDateKeys(t *testing.T) {
 	}
 	if prices[0].Date != "2024-01-05" {
 		t.Errorf("unexpected surviving entry: %+v", prices[0])
+	}
+}
+
+func TestFetchQuote(t *testing.T) {
+	const key = "SECRETKEY"
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		want    alphavantage.Quote
+		wantErr bool
+		noQuote bool // the error is limited to this symbol
+	}{
+		{
+			name: "ok", status: 200,
+			body: `{"Global Quote": {"01. symbol": "AAPL", "05. price": "188.6300", "07. latest trading day": "2026-03-19"}}`,
+			want: alphavantage.Quote{Date: "2026-03-19", Price: "188.6300", Currency: "USD"},
+		},
+		{name: "unknown symbol", status: 200, body: `{"Global Quote": {}}`, wantErr: true, noQuote: true},
+		{name: "bad call", status: 200, body: `{"Error Message": "Invalid API call."}`, wantErr: true, noQuote: true},
+		{name: "bad price", status: 200, body: `{"Global Quote": {"05. price": "x", "07. latest trading day": "2026-03-19"}}`, wantErr: true, noQuote: true},
+		{name: "bad date", status: 200, body: `{"Global Quote": {"05. price": "1", "07. latest trading day": ""}}`, wantErr: true, noQuote: true},
+		{name: "rate limit", status: 200, body: `{"Information": "We have detected your API key as SECRETKEY and the limit is 25 requests per day."}`, wantErr: true},
+		{name: "bad key", status: 200, body: `{"Error Message": "the parameter apikey is invalid or missing."}`, wantErr: true},
+		{name: "server error", status: 500, body: `{}`, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newTestServer(t, tt.status, tt.body, nil)
+			defer srv.Close()
+			got, err := alphavantage.NewClient(key, alphavantage.WithBaseURL(srv.URL)).FetchQuote(t.Context(), "AAPL")
+			if (err != nil) != tt.wantErr || errors.Is(err, alphavantage.ErrNoQuote) != tt.noQuote {
+				t.Fatalf("err = %v, want error %v, ErrNoQuote %v", err, tt.wantErr, tt.noQuote)
+			}
+			if got != tt.want {
+				t.Errorf("quote = %+v, want %+v", got, tt.want)
+			}
+			if err != nil && strings.Contains(err.Error(), key) {
+				t.Errorf("error leaks the API key: %v", err)
+			}
+		})
+	}
+}
+
+func TestTransportErrorHidesAPIKey(t *testing.T) {
+	srv := newTestServer(t, 200, "", nil)
+	srv.Close()
+	_, err := alphavantage.NewClient("SECRETKEY", alphavantage.WithBaseURL(srv.URL)).FetchQuote(t.Context(), "AAPL")
+	if err == nil || strings.Contains(err.Error(), "SECRETKEY") {
+		t.Errorf("err = %v, want an error without the API key", err)
 	}
 }

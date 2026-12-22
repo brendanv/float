@@ -14,7 +14,7 @@ Top-level `Config` fields:
 
 - `Server` — `port`, `hledger_concurrency` (caps concurrent hledger processes; 0 = client default of 2).
 - `BankProfiles` — name plus hledger CSV `rules_file` path relative to the data dir.
-- `AlphaVantage` — `api_key` for price backfills.
+- `AlphaVantage` — `api_key` for price backfills, and `price_updates`: commodities whose prices the daily update keeps current (commodity, interval `daily`/`weekly`/`biweekly`/`monthly`, `last_checked_at`).
 - `AI` — OpenRouter `model` override and user prompt guidelines.
 - `Stripe` — customer ID, daily import toggle/timestamp, and linked Financial Connections accounts.
 - `Portfolio` — symbols and account prefixes excluded from portfolio views.
