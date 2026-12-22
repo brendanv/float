@@ -1284,6 +1284,36 @@ message SetAlphaVantageApiKeyRequest {
 
 message SetAlphaVantageApiKeyResponse {}
 
+// PriceUpdateInterval is how old a commodity's newest price may get before the
+// daily background update fetches a new one from Alpha Vantage.
+enum PriceUpdateInterval {
+  PRICE_UPDATE_INTERVAL_UNSPECIFIED = 0; // not updated automatically
+  PRICE_UPDATE_INTERVAL_DAILY = 1;       // 1 day
+  PRICE_UPDATE_INTERVAL_WEEKLY = 2;      // 7 days
+  PRICE_UPDATE_INTERVAL_BIWEEKLY = 3;    // 14 days
+  PRICE_UPDATE_INTERVAL_MONTHLY = 4;     // 30 days
+}
+
+message PriceUpdateSchedule {
+  string commodity = 1; // e.g. "AAPL"; also the Alpha Vantage symbol
+  PriceUpdateInterval interval = 2;
+  string last_checked_at = 3; // RFC3339; last time Alpha Vantage was asked for a price; empty if never
+}
+
+message ListPriceUpdateSchedulesRequest {}
+
+message ListPriceUpdateSchedulesResponse {
+  repeated PriceUpdateSchedule schedules = 1; // sorted by commodity; only commodities updated automatically
+  bool api_key_configured = 2;                // false: no Alpha Vantage API key is set, so nothing is updated
+}
+
+message SetPriceUpdateScheduleRequest {
+  string commodity = 1;             // required; e.g. "AAPL"
+  PriceUpdateInterval interval = 2; // UNSPECIFIED turns automatic updates off for the commodity
+}
+
+message SetPriceUpdateScheduleResponse {}
+
 message GetAIConfigRequest {}
 
 message GetAIConfigResponse {
@@ -1550,6 +1580,8 @@ service LedgerService {
   // Settings
   rpc GetAlphaVantageConfig(GetAlphaVantageConfigRequest) returns (GetAlphaVantageConfigResponse);
   rpc SetAlphaVantageApiKey(SetAlphaVantageApiKeyRequest) returns (SetAlphaVantageApiKeyResponse);
+  rpc ListPriceUpdateSchedules(ListPriceUpdateSchedulesRequest) returns (ListPriceUpdateSchedulesResponse);
+  rpc SetPriceUpdateSchedule(SetPriceUpdateScheduleRequest) returns (SetPriceUpdateScheduleResponse);
   rpc GetAIConfig(GetAIConfigRequest) returns (GetAIConfigResponse);
   rpc SetAIModel(SetAIModelRequest) returns (SetAIModelResponse);
   rpc SetAIPrompt(SetAIPromptRequest) returns (SetAIPromptResponse);

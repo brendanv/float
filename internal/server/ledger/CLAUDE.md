@@ -6,7 +6,7 @@ ConnectRPC handler implementing `LedgerService`. This is the main application se
 
 `Handler` holds references to the hledger client, txlock, data directory, config path, generation cache, a recently-used-accounts LRU, gitsnap repo, in-memory config, and log broadcaster. Construct it with `NewHandler(...)` from `cmd/floatd`.
 
-RPCs are grouped by feature area, one file each: `handler.go` (the `Handler` type, constructor, config load/save, `RunHledgerQuery`), `handler_cache.go` (cache keys and `cached*`/`filtered*` helpers), `handler_convert.go` (shared `toProto*` conversions), and `handler_<area>.go` for `queries`, `transactions` (incl. bulk edit/delete), `timeseries`, `portfolio`, `accounts`, `prices`, `snapshots`, `bank_profiles`, `imports`, `structured_import`, `rules`, `templates`, `documents` (plus `document_links` for the shared link helpers), `transfers`, `ai`, `general_config` and `logs`; Stripe lives in `stripe*.go`. Tests mirror the same split (`handler_<area>_test.go`), with shared fixtures and handler constructors in `handler_test.go`.
+RPCs are grouped by feature area, one file each: `handler.go` (the `Handler` type, constructor, config load/save, `RunHledgerQuery`), `handler_cache.go` (cache keys and `cached*`/`filtered*` helpers), `handler_convert.go` (shared `toProto*` conversions), and `handler_<area>.go` for `queries`, `transactions` (incl. bulk edit/delete), `timeseries`, `portfolio`, `accounts`, `prices`, `snapshots`, `bank_profiles`, `imports`, `structured_import`, `rules`, `templates`, `documents` (plus `document_links` for the shared link helpers), `transfers`, `ai`, `general_config` and `logs`; Stripe lives in `stripe*.go`, the background loop in `daily_update.go` and automatic price updates in `price_update.go`. Tests mirror the same split (`handler_<area>_test.go`), with shared fixtures and handler constructors in `handler_test.go`.
 
 All accounting queries delegate to `internal/hledger`. All journal/config/rules/import mutations must run in `lock.Do(ctx, "message", fn)` unless they are purely read-only.
 
@@ -68,6 +68,8 @@ Transaction writes convert proto input into `journal.TransactionInput`, call jou
 
 `ListPrices` reads `prices.journal`. `BackfillPrices` uses `internal/alphavantage`, skips already-present commodity/date prices, and writes new price directives inside txlock. Portfolio holdings aggregate raw commodity balances by account/symbol, use latest price directives for value/allocation, and derive cost basis from hledger cost annotations.
 
+**Automatic updates** (`price_update.go`): `SetPriceUpdateSchedule` stores a per-commodity interval in `alpha_vantage.price_updates` (UNSPECIFIED removes it), `ListPriceUpdateSchedules` reads them. `maybeUpdatePrices` fetches one quote for each scheduled commodity whose newest price in `prices.journal` (however it got there) is at least the interval old, at most once per 23h per commodity (`last_checked_at`), so weekends and unknown symbols don't use up the free tier's 25 requests a day. Requests are 12s apart, oldest price first. `ErrNoQuote` counts as checked; any other fetch error ends the run and leaves the remaining commodities due at the next tick. New prices and `last_checked_at` are written in one `DoWithPublish` (`DoConfigPublish` when there are no new prices).
+
 ### Accounts and Assertions
 
 Account declarations are managed in `accounts.journal`. `RenameAccount` renames the account and its sub-accounts (exact name or `old:` prefix, via `journal.RenameAccountName`) in declarations, posting lines, and float's own references to it — rule `account`/`match_account` in `rules.json`, template posting accounts in `templates.json`, and Stripe linked accounts' `hledger_account`, `portfolio.excluded_account_prefixes` and the effective `transfers.account` (so renaming the default `equity:transfers` writes the new name) in `config.toml` — all in one `DoWith` declaring those three files, so a failed `hledger check` reverts everything. The new in-memory config is published only after the lock succeeds (`CompareAndSwap` against the config it was derived from; if another config writer slipped in between, the config rename is re-applied under `DoConfig`). `GetBalanceAssertionStatus` ranks asset/liability accounts by transactions since their last simple balance assertion, skipping closed accounts.
@@ -107,9 +109,11 @@ Fetch RPCs only list already-available settled transactions and hide duplicates 
 
 Shared plumbing: `stripePrereqs` (config + `STRIPE_SECRET_KEY` FailedPrecondition checks), `loadStripeImportState` (imported Stripe IDs + rules), `stripeCandidates` (both fetch RPCs), `addImportedStripeTxnIDs` (the in-lock re-read), `appendStripeTxn` (rule application + append) and `withLastFetchedAt`. `ImportStripeTransactions` and `ImportAllStripeTransactions` validate their requests (unlinked account → NotFound) and hand one or more account selections to `runStripeImport`, which lists each account once outside the lock, writes everything as one import batch, stamps `LastFetchedAt` on every selected account and returns the batch ID. Daily auto-import uses the same helpers.
 
-### Daily Stripe Auto-Import
+### Daily Update (`daily_update.go`)
 
-`StartDailyStripeImport` runs in the server context. When enabled in config, it refreshes or lists accounts according to Stripe throttles, imports new settled transactions, and updates `LastDailyImportAt`.
+`StartDailyUpdate` runs in the server context: 30s after startup and then hourly it runs the Stripe auto-import and the price update. Each decides for itself whether it is enabled and due, so prices update without Stripe.
+
+**Stripe auto-import** (`stripe_auto_import.go`): when enabled in config, it refreshes or lists accounts according to Stripe throttles, imports new settled transactions, and updates `LastDailyImportAt`.
 
 ### AI
 

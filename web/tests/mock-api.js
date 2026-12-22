@@ -1782,6 +1782,8 @@ export async function mockLedgerApi(
     accountDeclarations,
     portfolioHoldings,
     prices,
+    priceUpdateSchedules = [],
+    priceApiKeyConfigured = true,
     balanceTreeRows,
     stripeEnabled = true,
     aiEnabled = true,
@@ -2248,6 +2250,14 @@ export async function mockLedgerApi(
             price: { commodity: reqBody.currency, quantity: reqBody.quantity },
           },
         };
+        break;
+      case "ListPriceUpdateSchedules":
+        body = { schedules: priceUpdateSchedules, apiKeyConfigured: priceApiKeyConfigured };
+        break;
+      case "SetPriceUpdateSchedule":
+        priceUpdateSchedules = priceUpdateSchedules.filter((s) => s.commodity !== reqBody.commodity);
+        if (reqBody.interval) priceUpdateSchedules.push(reqBody);
+        body = {};
         break;
       case "DeletePrice":
         body = {};

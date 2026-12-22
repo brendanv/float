@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"time"
 
 	"github.com/brendanv/float/internal/config"
 )
@@ -42,4 +43,11 @@ func ExportedSetBeforeApplyRulesLock(h *Handler, fn func()) {
 // ExportedLoadCfg returns the handler's current in-memory config.
 func ExportedLoadCfg(h *Handler) *config.Config {
 	return h.loadCfg()
+}
+
+// ExportedUpdatePrices runs the daily price update as of now, without pausing
+// between requests.
+func ExportedUpdatePrices(h *Handler, ctx context.Context, now time.Time) {
+	h.priceFetchDelay = 0
+	h.maybeUpdatePrices(ctx, now)
 }

@@ -3,7 +3,6 @@ package ledger
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -14,40 +13,11 @@ import (
 	stripeClient "github.com/brendanv/float/internal/stripe"
 )
 
-const (
-	dailyStripeImportInterval = 24 * time.Hour
-	dailyStripeImportTick     = 1 * time.Hour
-	dailyStripeImportStartup  = 30 * time.Second
-)
+const dailyStripeImportInterval = 24 * time.Hour
 
-// StartDailyStripeImport runs a background loop that, while the Stripe daily auto-import
-// setting is enabled and at least 24h has elapsed since the last successful run, fetches
-// new transactions for every linked account and imports all non-duplicate transactions.
-// It returns when ctx is canceled.
-func (h *Handler) StartDailyStripeImport(ctx context.Context) {
-	logger := slog.Default().With("component", "stripe_auto_import", slogctx.Unattended())
-	ctx = slogctx.WithLogger(ctx, logger)
-
-	select {
-	case <-ctx.Done():
-		return
-	case <-time.After(dailyStripeImportStartup):
-	}
-
-	h.maybeRunDailyStripeImport(ctx)
-
-	ticker := time.NewTicker(dailyStripeImportTick)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			h.maybeRunDailyStripeImport(ctx)
-		}
-	}
-}
-
+// maybeRunDailyStripeImport imports all new, non-duplicate transactions of every linked
+// account if the Stripe daily auto-import setting is enabled and at least 24h has elapsed
+// since the last successful run.
 func (h *Handler) maybeRunDailyStripeImport(ctx context.Context) {
 	logger := slogctx.FromContext(ctx)
 	cfg := h.loadCfg()

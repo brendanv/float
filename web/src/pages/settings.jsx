@@ -340,7 +340,7 @@ export function SettingsPage() {
             title="API key"
             description={
               <>
-                Used to backfill commodity prices. Get a free key at{" "}
+                Used to backfill commodity prices and update them automatically. Get a free key at{" "}
                 <a
                   href="https://www.alphavantage.co/support/#api-key"
                   target="_blank"

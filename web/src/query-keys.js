@@ -6,6 +6,7 @@ export const queryKeys = {
   tags:                 () => ["tags"],
   lots:                 (query) => ["lots", query],
   prices:               () => ["prices"],
+  priceUpdateSchedules: () => ["priceUpdateSchedules"],
   accountDeclarations:  () => ["accountDeclarations"],
   balanceAssertionStatus: () => ["balanceAssertionStatus"],
   unmatchedTransfers:   () => ["unmatchedTransfers"],

@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-table";
 import { Tag } from "lucide-react";
 import { ledgerClient } from "../client.js";
+import { PriceUpdateInterval } from "../gen/float/v1/ledger_pb.js";
 import { queryKeys, invalidateLedgerQueries } from "../query-keys.js";
 import { Loading } from "../components/loading.jsx";
 import { ErrorBanner } from "../components/error-banner.jsx";
@@ -20,6 +21,7 @@ import { TablePagination } from "../components/table-pagination.jsx";
 import { Page, Section } from "../components/page.jsx";
 import { Amount } from "../components/amount.jsx";
 import { Notice } from "@/components/ui/alert";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   Table,
   TableBody,
@@ -71,22 +73,31 @@ function formatAge(days) {
   return `${Math.round(days / 365.25)} years`;
 }
 
+const AUTO_UPDATE_OPTIONS = [
+  [PriceUpdateInterval.UNSPECIFIED, "Off"],
+  [PriceUpdateInterval.DAILY, "Daily"],
+  [PriceUpdateInterval.WEEKLY, "Weekly"],
+  [PriceUpdateInterval.BIWEEKLY, "Every 2 weeks"],
+  [PriceUpdateInterval.MONTHLY, "Monthly"],
+];
+
 // Rows shown before "Show all": stale held commodities sort first, so the
 // collapsed table is the to-do list even with dozens of commodities.
 const COLLAPSED_ROWS = 10;
 
 // latestByCommodity joins each commodity's most recent P directive with the
 // set of commodities currently held (null while unknown: then every priced
-// commodity counts as held). Order: held commodities with no price, then
+// commodity counts as held) and those in schedules (commodity -> auto-update
+// interval). Order: held commodities with no price, then
 // held ones oldest price first, then priced commodities no longer held.
 // Only held commodities can be stale; a sold position needs no new prices.
-function latestByCommodity(prices, held, today) {
+function latestByCommodity(prices, held, schedules, today) {
   const latest = new Map();
   for (const p of prices) {
     const cur = latest.get(p.commodity);
     if (!cur || p.date > cur.date) latest.set(p.commodity, p);
   }
-  const names = new Set([...latest.keys(), ...(held ?? [])]);
+  const names = new Set([...latest.keys(), ...(held ?? []), ...schedules.keys()]);
   const rank = (r) => (!r.held ? 2 : r.date ? 1 : 0);
   return [...names]
     .map((commodity) => {
@@ -126,7 +137,7 @@ function latestSummary(rows, holdingsKnown) {
     : `All ${held} held up to date`;
 }
 
-function LatestPricesTable({ rows, onBackfill }) {
+function LatestPricesTable({ rows, onBackfill, schedules, onSchedule }) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? rows : rows.slice(0, COLLAPSED_ROWS);
   return (
@@ -138,6 +149,7 @@ function LatestPricesTable({ rows, onBackfill }) {
             <TableHead className="text-right">Latest price</TableHead>
             <TableHead className="max-sm:hidden">As of</TableHead>
             <TableHead>Age</TableHead>
+            {schedules && <TableHead className="w-px">Auto-update</TableHead>}
             <TableHead className="w-px" />
           </TableRow>
         </TableHeader>
@@ -166,6 +178,21 @@ function LatestPricesTable({ rows, onBackfill }) {
                 {r.age === null ? "no price" : formatAge(r.age)}
                 {r.stale && <span className="sr-only"> (stale)</span>}
               </TableCell>
+              {schedules && (
+                <TableCell className="w-px">
+                  <NativeSelect
+                    size="sm"
+                    className="w-34"
+                    aria-label={`Auto-update ${r.commodity}`}
+                    value={schedules.get(r.commodity) ?? PriceUpdateInterval.UNSPECIFIED}
+                    onChange={(e) => onSchedule(r.commodity, Number(e.target.value))}
+                  >
+                    {AUTO_UPDATE_OPTIONS.map(([value, label]) => (
+                      <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </TableCell>
+              )}
               <TableCell className="w-px text-right">
                 <Button
                   variant="ghost"
@@ -382,6 +409,16 @@ export function PricesPage() {
     queryFn: () => ledgerClient.getPortfolioHoldings({ accountPrefix: "" }),
   });
 
+  const { data: schedulesData, error: schedulesError } = useQuery({
+    queryKey: queryKeys.priceUpdateSchedules(),
+    queryFn: () => ledgerClient.listPriceUpdateSchedules({}),
+  });
+
+  const scheduleMutation = useMutation({
+    mutationFn: (vars) => ledgerClient.setPriceUpdateSchedule(vars),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.priceUpdateSchedules() }),
+  });
+
   const [date, setDate] = useState(today);
   const [commodity, setCommodity] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -473,7 +510,12 @@ export function PricesPage() {
   }
 
   const heldSymbols = holdingsData ? new Set(holdingsData.holdings.map((h) => h.symbol)) : null;
-  const latest = latestByCommodity(pricesData?.prices ?? [], heldSymbols, localToday());
+  const schedules = schedulesData && new Map(schedulesData.schedules.map((s) => [s.commodity, s.interval]));
+  const latest = latestByCommodity(pricesData?.prices ?? [], heldSymbols, schedules ?? new Map(), localToday());
+  // Show a choice right away while it is being saved.
+  if (schedules && scheduleMutation.isPending) {
+    schedules.set(scheduleMutation.variables.commodity, scheduleMutation.variables.interval);
+  }
   const stale = latest.filter((r) => r.stale);
 
   function handlePrefill() {
@@ -506,7 +548,24 @@ export function PricesPage() {
             </Button>
           )}
         >
-          <LatestPricesTable rows={latest} onBackfill={prefillBackfill} />
+          {(schedulesError || scheduleMutation.error) && (
+            <ErrorBanner error={schedulesError ?? scheduleMutation.error} />
+          )}
+          {schedules?.size > 0 && !schedulesData.apiKeyConfigured && (
+            <Notice variant="warning">
+              Automatic updates need an Alpha Vantage API key. Add one in{" "}
+              <a href="#/settings" className="underline underline-offset-2">Settings</a>.
+            </Notice>
+          )}
+          <LatestPricesTable
+            rows={latest}
+            onBackfill={prefillBackfill}
+            schedules={schedules}
+            onSchedule={(commodity, interval) => scheduleMutation.mutate({ commodity, interval })}
+          />
+          <p className="text-control text-muted-foreground">
+            Auto-update fetches the latest price from Alpha Vantage once it is older than the chosen interval.
+          </p>
         </Section>
       )}
 
