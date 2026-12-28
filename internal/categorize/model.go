@@ -136,6 +136,8 @@ func (s *Suggester) FromModel(ctx context.Context, t Target, before string) Resu
 		Options:      options,
 	})
 	if err != nil {
+		// The review page tells failures from ordinary gaps by the word "failed"
+		// (isFailure in web/src/lib/focus-card.js).
 		return Result{Err: err, Reason: fmt.Sprintf("the decision model failed: %v", err)}
 	}
 

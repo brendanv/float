@@ -4,7 +4,7 @@ import { Toaster, toast } from "sonner";
 import { ConnectError } from "@connectrpc/connect";
 import { ledgerClient } from "../client.js";
 import { invalidateLedgerQueries } from "../query-keys.js";
-import { onUndoable, undoLabel } from "@/lib/undo.js";
+import { onUndoable, onUndoSuppressed, undoLabel, undoToastSuppressed } from "@/lib/undo.js";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -53,12 +53,14 @@ function ActionButton({ label, onClick }) {
 
 // UndoToaster renders the toast region and, for every undoable change the
 // client reports, an "<change> · Undo" toast. Undo reverts that snapshot
-// (UndoSnapshot) and offers Redo, which undoes the undo, and so on.
+// (UndoSnapshot) and offers Redo, which undoes the undo, and so on. A page
+// with its own undo hides it (suppressUndoToast).
 export function UndoToaster({ bottomOffset }) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
     function show({ label, actionLabel, onAction }) {
+      if (undoToastSuppressed()) return;
       toast.custom(
         () => (
           <ToastBody action={onAction && <ActionButton label={actionLabel} onClick={onAction} />}>
@@ -121,7 +123,12 @@ export function UndoToaster({ bottomOffset }) {
       });
     }
 
-    return onUndoable((change) => offer(undoLabel(change), change.hash));
+    const stopReports = onUndoable((change) => offer(undoLabel(change), change.hash));
+    const stopSuppressed = onUndoSuppressed(() => toast.dismiss(TOAST_ID));
+    return () => {
+      stopReports();
+      stopSuppressed();
+    };
   }, [queryClient]);
 
   const offset = bottomOffset ? { bottom: bottomOffset } : undefined;

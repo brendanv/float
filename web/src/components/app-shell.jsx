@@ -21,33 +21,15 @@ import {
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { setThemeColor } from "@/lib/pwa.js";
+import { isTypingTarget, overlayOpen } from "@/lib/shortcuts.js";
 import { AddTransactionModal } from "./add-transaction-modal.jsx";
 import { UndoToaster } from "./undo-toaster.jsx";
 import { CommandPalette } from "./command-palette.jsx";
+import { Kbd } from "./kbd.jsx";
 import { NAV_GROUPS, SETTINGS_ITEM, navItemFor } from "./nav-items.js";
 import { GroupHeader, GroupHeaderProvider } from "./page-header.jsx";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
-
-function Kbd({ className, children }) {
-  return (
-    <kbd
-      className={cn(
-        "ml-auto rounded-sm border border-input px-1 font-mono text-[10.5px] leading-4 font-normal text-faint",
-        className,
-      )}
-    >
-      {children}
-    </kbd>
-  );
-}
-
-// isTypingTarget is true when a keystroke belongs to a field, not a shortcut.
-function isTypingTarget(el) {
-  if (!el) return false;
-  if (el.isContentEditable) return true;
-  return ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
-}
 
 // N opens a new transaction (outside fields and dialogs); Ctrl/⌘+K toggles
 // the command palette (it won't open over another dialog). Both callbacks must be stable (state setters).
@@ -56,18 +38,17 @@ function useShellShortcuts(setAddOpen, setJumpOpen) {
     function onKeyDown(event) {
       if (event.defaultPrevented || event.isComposing) return;
       const key = event.key.toLowerCase();
-      // A dialog, sheet or menu is open (the palette itself counts).
-      const overlayOpen = !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]');
       if (key === "k" && (event.metaKey || event.ctrlKey) && !event.altKey) {
         event.preventDefault();
         // ⌘K closes the palette, but doesn't open it over another dialog:
         // jumping to a page would leave that dialog open on the new page.
-        setJumpOpen((open) => (open || !overlayOpen ? !open : open));
+        const blocked = overlayOpen();
+        setJumpOpen((open) => (open || !blocked ? !open : open));
         return;
       }
       if (key !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(document.activeElement)) return;
-      if (overlayOpen) return;
+      if (overlayOpen()) return;
       event.preventDefault();
       setAddOpen(true);
     }
@@ -159,7 +140,7 @@ function AppSidebar({ activeId, onAddTransaction, onJump }) {
             New transaction
           </span>
           {!isMobile && (
-            <Kbd className="ml-0 border-primary-foreground/40 text-primary-foreground">N</Kbd>
+            <Kbd className="border-primary-foreground/40 text-primary-foreground">N</Kbd>
           )}
         </Button>
         <button
@@ -169,7 +150,7 @@ function AppSidebar({ activeId, onAddTransaction, onJump }) {
         >
           <Search />
           Jump to…
-          {!isMobile && <Kbd>{IS_MAC ? "⌘K" : "Ctrl K"}</Kbd>}
+          {!isMobile && <Kbd className="ml-auto">{IS_MAC ? "⌘K" : "Ctrl K"}</Kbd>}
         </button>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-0.5">

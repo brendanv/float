@@ -12,6 +12,7 @@
 // artifact. Review the image diff in the commit either way.
 import { test, expect } from "./fixtures.js";
 import { mockLedgerApi } from "./mock-api.js";
+import { focusSuggestions, focusTransactions } from "./mock-focus.js";
 import { HOUSEHOLD } from "./mock-net-worth.js";
 
 const SCREENSHOT = { fullPage: true, maxDiffPixels: 50, threshold: 0.3 };
@@ -61,6 +62,13 @@ test("visual: net worth", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "/trends", "Where your assets are");
   await expect(page).toHaveScreenshot("net-worth.png", SCREENSHOT);
+});
+
+test("visual: focus", async ({ page }) => {
+  await mockLedgerApi(page, { transactions: focusTransactions, suggestions: focusSuggestions });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "/focus", "Model · 94%");
+  await expect(page).toHaveScreenshot("focus.png", SCREENSHOT);
 });
 
 test("visual: overview dark", async ({ page }) => {

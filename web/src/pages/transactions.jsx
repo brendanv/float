@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { useSearch, useRouter, useNavigate } from "@tanstack/react-router";
+import { Link, useSearch, useRouter, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, X, ArrowLeft, Paperclip, Trash2, Upload } from "lucide-react";
+import { ArrowRight, Check, X, ArrowLeft, Paperclip, Trash2, Upload } from "lucide-react";
 import { ledgerClient } from "../client.js";
 import { queryKeys, invalidateLedgerQueries } from "../query-keys.js";
 import { dateRangeQuery, escapeRegex, exactRegex, isHledgerQuery } from "../lib/hledger-query.js";
@@ -444,6 +444,8 @@ export function TransactionsPage() {
   const registerRows = isAccountMode ? (data?.rows || []) : null;
   const bulkActionTransactions = isAccountMode ? (registerRows || []) : transactions;
 
+  const activeStatus = reviewLink ? "unreviewed" : status;
+
   return (
     <Page className="gap-4">
       <PageHeader
@@ -474,7 +476,7 @@ export function TransactionsPage() {
         dateTo={reviewLink ? "" : dateTo}
         account={account}
         tag={tag}
-        status={reviewLink ? "unreviewed" : status}
+        status={activeStatus}
         payee={payee}
         search={search}
         searchKey={searchKey}
@@ -487,7 +489,20 @@ export function TransactionsPage() {
         accounts={accountsData?.accounts || []}
         tags={tagsData?.tags || []}
         reviewCount={reviewCount}
-        summary={data && <TransactionSummary transactions={transactions} registerRows={registerRows} />}
+        summary={
+          <div className="flex items-center gap-4">
+            {activeStatus === "unreviewed" && reviewCount > 0 && (
+              <Link
+                to="/focus"
+                className="touch-target inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline"
+              >
+                Review one by one
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            )}
+            {data && <TransactionSummary transactions={transactions} registerRows={registerRows} />}
+          </div>
+        }
       />
       {isLoading && <Loading />}
       {error && <ErrorBanner error={error} />}

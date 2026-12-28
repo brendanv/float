@@ -1,6 +1,7 @@
 import {
   House,
   List,
+  ListChecks,
   BarChart2,
   Briefcase,
   BookOpen,
@@ -46,7 +47,7 @@ export const NAV_GROUPS = [
     label: null,
     items: [
       { id: "overview", href: "/", label: "Overview", icon: House, routes: ["/"] },
-      { id: "transactions", href: "/transactions", label: "Transactions", icon: List, routes: ["/transactions", "/add"] },
+      { id: "transactions", href: "/transactions", label: "Transactions", icon: List, routes: ["/transactions", "/add", "/focus"] },
       { id: "reports", href: "/trends", label: "Reports", icon: BarChart2, tabs: SECTION_TABS.reports },
       { id: "investments", href: "/portfolio", label: "Investments", icon: Briefcase, tabs: SECTION_TABS.investments },
     ],
@@ -85,8 +86,15 @@ export function navItemFor(path) {
   return ALL_ITEMS.find((item) => itemRoutes(item).includes(path));
 }
 
-// Every page, for the command palette: plain items plus each section tab.
+// Every page, for the command palette: plain items plus each section tab, and
+// the review page, which has no nav item of its own.
 export const PAGE_ENTRIES = ALL_ITEMS.flatMap((item) => {
+  if (item.id === "transactions") {
+    return [
+      { to: item.href, label: item.label, icon: item.icon },
+      { to: "/focus", label: "Review transactions", icon: ListChecks },
+    ];
+  }
   if (!item.tabs) return [{ to: item.href, label: item.label, icon: item.icon }];
   return item.tabs.map((tab) => ({
     to: tab.to,

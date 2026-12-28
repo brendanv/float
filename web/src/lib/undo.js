@@ -21,6 +21,32 @@ export function reportUndoable(change) {
   for (const fn of listeners) fn(change);
 }
 
+// Pages with an undo of their own (the review page) hide the toast while they
+// are open: suppressUndoToast returns the function that ends it.
+// onUndoSuppressed subscribes fn, called when a page starts suppressing, and
+// returns an unsubscribe function.
+let suppressors = 0;
+const suppressListeners = new Set();
+
+export function suppressUndoToast() {
+  suppressors++;
+  for (const fn of suppressListeners) fn();
+  let active = true;
+  return () => {
+    if (active) suppressors--;
+    active = false;
+  };
+}
+
+export function undoToastSuppressed() {
+  return suppressors > 0;
+}
+
+export function onUndoSuppressed(fn) {
+  suppressListeners.add(fn);
+  return () => suppressListeners.delete(fn);
+}
+
 // bulkEditLabel names a BulkEditTransactions change: attaching or detaching a
 // document (the transactions UI sends either alone) reads as such, anything
 // else as "N transactions updated".

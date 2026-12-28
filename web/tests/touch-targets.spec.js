@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 const MIN = 40;
 
 const routes = [
-  "/", "/transactions", "/add", "/trends", "/monthly", "/prices", "/accounts",
+  "/", "/transactions", "/focus", "/add", "/trends", "/monthly", "/prices", "/accounts",
   "/assertions", "/transfers", "/snapshots", "/import", "/rules", "/imports", "/payees",
   "/portfolio", "/lots", "/settings", "/hledger-query", "/connections", "/templates", "/documents",
 ];
