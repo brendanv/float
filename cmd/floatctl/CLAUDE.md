@@ -51,6 +51,7 @@ cmd/floatctl/
 ├── hledger.go     # "hledger" group
 ├── journal.go     # "journal" group
 ├── rules.go       # "rules" group
+├── categorize.go  # "categorize" group (metrics in categorize_score.go)
 ├── documents.go   # "documents" group
 └── config.go      # "config" group
 ```
@@ -93,6 +94,12 @@ cmd/floatctl/
 | `add <data-dir> --pattern <regex> [--payee ...] [--account ...] [--tag k=v] [--priority N] [--auto-reviewed] [--match-account prefix]` | Add a float categorization rule |
 | `delete <data-dir> <rule-id>` | Delete a rule from `rules.json` |
 | `apply <data-dir> [--rule-id ID ...] [--query TOKEN ...] [--yes]` | Preview/apply matching rules to existing transactions |
+
+### `categorize` group
+
+| Subcommand | Description |
+|------------|-------------|
+| `eval <data-dir> [--n 200] [--model ID] [--history-only] [--yes] [--concurrency 4]` | Read-only backtest of `internal/categorize`: hides the category and payee of the newest N reviewed transactions and compares history, model and tiered guesses with a baseline of the most-used accounts. Asks before sending anything to the model; needs `OPENROUTER_API_KEY` unless `--history-only` |
 
 ### `documents` group
 
