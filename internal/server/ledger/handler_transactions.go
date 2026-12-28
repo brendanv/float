@@ -710,8 +710,7 @@ func protoToJournalCostBasis(cb *floatv1.CostBasis) *journal.CostBasisInput {
 }
 
 // protoToJournalAssertion converts a proto BalanceAssertion to the journal
-// input form. The gRPC API only exposes the simple = form, so Inclusive
-// and Total are always false here.
+// input form.
 func protoToJournalAssertion(ba *floatv1.BalanceAssertion) *journal.BalanceAssertionInput {
 	if ba == nil || ba.Amount == nil {
 		return nil
@@ -719,5 +718,7 @@ func protoToJournalAssertion(ba *floatv1.BalanceAssertion) *journal.BalanceAsser
 	return &journal.BalanceAssertionInput{
 		Commodity: ba.Amount.Commodity,
 		Quantity:  ba.Amount.Quantity,
+		Inclusive: ba.Inclusive,
+		Total:     ba.Total,
 	}
 }
