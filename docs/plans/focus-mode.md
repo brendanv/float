@@ -1,6 +1,7 @@
 # Plan: Focus mode for reviewing transactions, backed by a decision model
 
-Status: proposed.
+Status: PR 1 (client and backtest) first; its results decide whether the model
+tier goes into PR 2.
 
 ## Goal
 
@@ -72,27 +73,35 @@ unreachable while planning. PR 1 confirms these with real calls.
 
 ## PR 1: Client and backtest (decides whether to continue)
 
-- `internal/ai/decisions.go`: `Client.Decide(ctx, DecisionRequest)` with typed
-  choice answers. Split the base URL so chat and decisions share a client, check
-  HTTP status (today's `chat` doesn't), retry 429/5xx once, and treat a refusal
-  or an option we didn't send as "no answer".
+- `internal/ai/decisions.go`: `Client.DecideChoice(ctx, model, state, question)`
+  asks one choice question. Chat and decisions share a client and its HTTP
+  status checks. Decisions retry 429/5xx once, and treat a refusal or an option
+  we didn't send as "no answer".
 - `internal/categorize`, a new transport-free package:
-  - `Candidates(...)`: open income and expense accounts, each described by its
-    most common recent payees. Excludes `*unknown*` accounts.
-  - `FromHistory(...)`: the tier 2 lookup.
-  - `Suggester`: runs the tiers and returns ranked guesses with their source.
-- `floatctl categorize eval <data-dir> [--n 200] [--model ...]`: takes the newest
-  N reviewed two-posting transactions, hides each one's category, shows the
-  suggester only what came before it, and compares **history only**, **model
-  only** and **tiered**. Reports top-1, top-3, accuracy by confidence band,
-  latency and cost. Read-only. Prints the number of requests and asks before
-  sending anything.
+  - `History`: an index of reviewed transactions by merchant. `Lookup` is tier 2;
+    `Candidates` describes each category account by its most common recent
+    merchants and leaves out `*unknown*` accounts. Every lookup takes a date
+    bound, so a backtest can't see the future.
+  - `Suggester`: runs the tiers and returns ranked guesses with their source, or
+    the reason there are none.
+- `floatctl categorize eval <data-dir> [--n 200] [--model ...] [--history-only]`:
+  takes the newest N reviewed two-posting income and expense transactions, hides
+  each one's category and payee (a payee is often added during review), and shows
+  the suggester only what is dated before it. Compares **most used** (a baseline:
+  the user's most-used accounts for money moving the same way, whatever the
+  merchant), **history only**, **model only** and **tiered**, for all
+  transactions and separately for seen and new merchants. Rules are left out:
+  they have no creation date, so they could give the answer away. Reports top-1,
+  top-3, coverage, accuracy by confidence band, latency and cost. Read-only.
+  Prints what it will send and asks before sending anything.
 
-**Continue with Jev if** tiered clearly beats history alone on top-3 for
-merchants with no history, which is the only case the model handles. If it
-doesn't, ship focus mode on tiers 1 and 2; nothing later depends on the model.
-The eval also sets the threshold for preselecting a guess and shows how often a
-wrong guess is a confident one.
+**Continue with Jev if**, on merchants with no history, the model's top-3 is
+clearly better than the most-used baseline and good enough in absolute terms to
+be worth showing. Beating history there would prove nothing, because history
+scores 0 on those by definition. If the model falls short, ship focus mode on
+tiers 1 and 2; nothing later depends on the model. The eval also sets the
+threshold for preselecting a guess and shows how often a wrong guess is a
+confident one.
 
 ## PR 2: `SuggestCategories` RPC and settings
 
@@ -183,11 +192,12 @@ get the count first.
 - Payee cleanup, or a "is this a transfer?" question in the same request.
 - Auto-categorizing (still unreviewed) above a high threshold.
 
-## Decisions needed
+## Decisions (settled)
 
-1. **OpenRouter or TypeSafe directly?** Recommend OpenRouter: the key, settings
-   and billing are already there, and changing decision model is a config change.
-2. **Privacy.** Recommend `data_collection: "deny"`. `zdr: true` is stricter, but
-   whether any Jev endpoint qualifies is unconfirmed; if none does, calls fail.
-3. **Does a number key approve at once, or only select?** Recommend at once,
-   since undo is one key.
+1. **OpenRouter**, not TypeSafe directly: the key, settings and billing are
+   already there, and changing decision model is a config change.
+2. **Privacy:** every request sends `data_collection: "deny"`. `zdr: true` is
+   stricter, but whether any Jev endpoint qualifies is unconfirmed; if none does,
+   calls fail.
+3. **A number key approves at once** rather than only selecting, since undo is
+   one key.
