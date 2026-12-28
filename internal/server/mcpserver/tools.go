@@ -215,7 +215,7 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 		{
 			name:  "bulk_edit_transactions",
 			title: "Bulk edit transactions",
-			description: "Apply operations to transactions by fid: mark reviewed/unreviewed, add/remove a tag, set/clear the payee, replace an account containing \"unknown\", " +
+			description: "Apply operations to transactions by fid: mark reviewed/unreviewed, add/remove a tag, set/clear the payee, set_category_account (changes the category posting of two-posting transactions and leaves the status alone; fails for splits and transfers), replace an account containing \"unknown\" (also marks reviewed), " +
 				"or attach_document/detach_document to link or unlink an uploaded document (from list_documents), e.g. a receipt for an existing charge. " +
 				"Each operations entry sets exactly one operation (not delete: use bulk_delete_transactions).",
 			destructive: true,

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/brendanv/float/internal/hledger"
+	"github.com/brendanv/float/internal/journal"
 )
 
 func TestMatch(t *testing.T) {
@@ -408,6 +409,13 @@ func TestCategoryPostingIndex(t *testing.T) {
 			got := CategoryPostingIndex(tc.txn)
 			if got != tc.wantIdx {
 				t.Errorf("CategoryPostingIndex = %d, want %d", got, tc.wantIdx)
+			}
+			var ins []journal.PostingInput
+			for _, p := range tc.txn.Postings {
+				ins = append(ins, journal.PostingInput{Account: p.Account})
+			}
+			if got := InputCategoryPostingIndex(ins); got != tc.wantIdx {
+				t.Errorf("InputCategoryPostingIndex = %d, want %d", got, tc.wantIdx)
 			}
 		})
 	}
