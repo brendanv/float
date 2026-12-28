@@ -21,6 +21,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// PostingType says whether a posting is real or one of hledger's virtual kinds.
+type PostingType int32
+
+const (
+	PostingType_POSTING_TYPE_UNSPECIFIED      PostingType = 0
+	PostingType_POSTING_TYPE_REAL             PostingType = 1 // an ordinary posting
+	PostingType_POSTING_TYPE_VIRTUAL          PostingType = 2 // "(account)": need not balance
+	PostingType_POSTING_TYPE_BALANCED_VIRTUAL PostingType = 3 // "[account]": balances with the other balanced virtual postings only
+)
+
+// Enum value maps for PostingType.
+var (
+	PostingType_name = map[int32]string{
+		0: "POSTING_TYPE_UNSPECIFIED",
+		1: "POSTING_TYPE_REAL",
+		2: "POSTING_TYPE_VIRTUAL",
+		3: "POSTING_TYPE_BALANCED_VIRTUAL",
+	}
+	PostingType_value = map[string]int32{
+		"POSTING_TYPE_UNSPECIFIED":      0,
+		"POSTING_TYPE_REAL":             1,
+		"POSTING_TYPE_VIRTUAL":          2,
+		"POSTING_TYPE_BALANCED_VIRTUAL": 3,
+	}
+)
+
+func (x PostingType) Enum() *PostingType {
+	p := new(PostingType)
+	*p = x
+	return p
+}
+
+func (x PostingType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PostingType) Descriptor() protoreflect.EnumDescriptor {
+	return file_float_v1_ledger_proto_enumTypes[0].Descriptor()
+}
+
+func (PostingType) Type() protoreflect.EnumType {
+	return &file_float_v1_ledger_proto_enumTypes[0]
+}
+
+func (x PostingType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PostingType.Descriptor instead.
+func (PostingType) EnumDescriptor() ([]byte, []int) {
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{0}
+}
+
 // ReportInterval is the length of a report's periods.
 type ReportInterval int32
 
@@ -58,11 +111,11 @@ func (x ReportInterval) String() string {
 }
 
 func (ReportInterval) Descriptor() protoreflect.EnumDescriptor {
-	return file_float_v1_ledger_proto_enumTypes[0].Descriptor()
+	return file_float_v1_ledger_proto_enumTypes[1].Descriptor()
 }
 
 func (ReportInterval) Type() protoreflect.EnumType {
-	return &file_float_v1_ledger_proto_enumTypes[0]
+	return &file_float_v1_ledger_proto_enumTypes[1]
 }
 
 func (x ReportInterval) Number() protoreflect.EnumNumber {
@@ -71,7 +124,7 @@ func (x ReportInterval) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReportInterval.Descriptor instead.
 func (ReportInterval) EnumDescriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{0}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{1}
 }
 
 // AccountSection is the side of the balance sheet an account is on, from its
@@ -109,11 +162,11 @@ func (x AccountSection) String() string {
 }
 
 func (AccountSection) Descriptor() protoreflect.EnumDescriptor {
-	return file_float_v1_ledger_proto_enumTypes[1].Descriptor()
+	return file_float_v1_ledger_proto_enumTypes[2].Descriptor()
 }
 
 func (AccountSection) Type() protoreflect.EnumType {
-	return &file_float_v1_ledger_proto_enumTypes[1]
+	return &file_float_v1_ledger_proto_enumTypes[2]
 }
 
 func (x AccountSection) Number() protoreflect.EnumNumber {
@@ -122,7 +175,7 @@ func (x AccountSection) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AccountSection.Descriptor instead.
 func (AccountSection) EnumDescriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{1}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{2}
 }
 
 // Liquidity says whether an account's balance is readily available, for liquid
@@ -160,11 +213,11 @@ func (x Liquidity) String() string {
 }
 
 func (Liquidity) Descriptor() protoreflect.EnumDescriptor {
-	return file_float_v1_ledger_proto_enumTypes[2].Descriptor()
+	return file_float_v1_ledger_proto_enumTypes[3].Descriptor()
 }
 
 func (Liquidity) Type() protoreflect.EnumType {
-	return &file_float_v1_ledger_proto_enumTypes[2]
+	return &file_float_v1_ledger_proto_enumTypes[3]
 }
 
 func (x Liquidity) Number() protoreflect.EnumNumber {
@@ -173,7 +226,7 @@ func (x Liquidity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Liquidity.Descriptor instead.
 func (Liquidity) EnumDescriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{2}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{3}
 }
 
 // DocumentLinkFilter filters documents by whether they are linked to
@@ -211,11 +264,11 @@ func (x DocumentLinkFilter) String() string {
 }
 
 func (DocumentLinkFilter) Descriptor() protoreflect.EnumDescriptor {
-	return file_float_v1_ledger_proto_enumTypes[3].Descriptor()
+	return file_float_v1_ledger_proto_enumTypes[4].Descriptor()
 }
 
 func (DocumentLinkFilter) Type() protoreflect.EnumType {
-	return &file_float_v1_ledger_proto_enumTypes[3]
+	return &file_float_v1_ledger_proto_enumTypes[4]
 }
 
 func (x DocumentLinkFilter) Number() protoreflect.EnumNumber {
@@ -224,7 +277,7 @@ func (x DocumentLinkFilter) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DocumentLinkFilter.Descriptor instead.
 func (DocumentLinkFilter) EnumDescriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{3}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{4}
 }
 
 // SuggestionSource is what a category guess is based on.
@@ -264,11 +317,11 @@ func (x SuggestionSource) String() string {
 }
 
 func (SuggestionSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_float_v1_ledger_proto_enumTypes[4].Descriptor()
+	return file_float_v1_ledger_proto_enumTypes[5].Descriptor()
 }
 
 func (SuggestionSource) Type() protoreflect.EnumType {
-	return &file_float_v1_ledger_proto_enumTypes[4]
+	return &file_float_v1_ledger_proto_enumTypes[5]
 }
 
 func (x SuggestionSource) Number() protoreflect.EnumNumber {
@@ -277,7 +330,7 @@ func (x SuggestionSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SuggestionSource.Descriptor instead.
 func (SuggestionSource) EnumDescriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{4}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{5}
 }
 
 // PriceUpdateInterval is how old a commodity's newest price may get before the
@@ -321,11 +374,11 @@ func (x PriceUpdateInterval) String() string {
 }
 
 func (PriceUpdateInterval) Descriptor() protoreflect.EnumDescriptor {
-	return file_float_v1_ledger_proto_enumTypes[5].Descriptor()
+	return file_float_v1_ledger_proto_enumTypes[6].Descriptor()
 }
 
 func (PriceUpdateInterval) Type() protoreflect.EnumType {
-	return &file_float_v1_ledger_proto_enumTypes[5]
+	return &file_float_v1_ledger_proto_enumTypes[6]
 }
 
 func (x PriceUpdateInterval) Number() protoreflect.EnumNumber {
@@ -334,7 +387,7 @@ func (x PriceUpdateInterval) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PriceUpdateInterval.Descriptor instead.
 func (PriceUpdateInterval) EnumDescriptor() ([]byte, []int) {
-	return file_float_v1_ledger_proto_rawDescGZIP(), []int{5}
+	return file_float_v1_ledger_proto_rawDescGZIP(), []int{6}
 }
 
 type Amount struct {
@@ -655,8 +708,15 @@ type Posting struct {
 	BalanceAssertion *BalanceAssertion      `protobuf:"bytes,4,opt,name=balance_assertion,json=balanceAssertion,proto3,oneof" json:"balance_assertion,omitempty"` // only set for the simple = form
 	LotRole          string                 `protobuf:"bytes,5,opt,name=lot_role,json=lotRole,proto3" json:"lot_role,omitempty"`                                  // "acquire", "dispose", "transfer-from", "transfer-to", "gain", or ""
 	Generated        bool                   `protobuf:"varint,6,opt,name=generated,proto3" json:"generated,omitempty"`                                            // true for an inferred gain posting that is not in the journal text
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Set on every posting of a transaction that has virtual ones; unspecified
+	// means all postings are real. The brackets are not part of account.
+	Type PostingType `protobuf:"varint,7,opt,name=type,proto3,enum=float.v1.PostingType" json:"type,omitempty"`
+	// The posting's own mark: "", "Pending" (!) or "Cleared" (*), separate from
+	// the transaction's status. Set (possibly to "") on every posting of a
+	// transaction where any posting has a mark, else unset.
+	Status        *string `protobuf:"bytes,8,opt,name=status,proto3,oneof" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Posting) Reset() {
@@ -731,6 +791,20 @@ func (x *Posting) GetGenerated() bool {
 	return false
 }
 
+func (x *Posting) GetType() PostingType {
+	if x != nil {
+		return x.Type
+	}
+	return PostingType_POSTING_TYPE_UNSPECIFIED
+}
+
+func (x *Posting) GetStatus() string {
+	if x != nil && x.Status != nil {
+		return *x.Status
+	}
+	return ""
+}
+
 type Transaction struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	Fid                 string                 `protobuf:"bytes,1,opt,name=fid,proto3" json:"fid,omitempty"`   // 8-char UUID prefix; empty if untagged
@@ -739,7 +813,7 @@ type Transaction struct {
 	Comment             string                 `protobuf:"bytes,4,opt,name=comment,proto3" json:"comment,omitempty"`
 	Postings            []*Posting             `protobuf:"bytes,5,rep,name=postings,proto3" json:"postings,omitempty"`
 	Status              string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`                                                                       // "", "Pending" (!), or "Cleared" (*); empty means Unmarked
-	Tags                map[string]string      `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // non-fid tags on the transaction
+	Tags                map[string]string      `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // non-fid tags on the transaction; for a tag that occurs more than once, its last value
 	Payee               *string                `protobuf:"bytes,8,opt,name=payee,proto3,oneof" json:"payee,omitempty"`                                                                   // part before "|" in description; nil if no "|"
 	Note                *string                `protobuf:"bytes,9,opt,name=note,proto3,oneof" json:"note,omitempty"`                                                                     // part after "|" in description; nil if no "|"
 	ImportBatchId       *string                `protobuf:"bytes,10,opt,name=import_batch_id,json=importBatchId,proto3,oneof" json:"import_batch_id,omitempty"`                           // import batch ID this transaction was imported in; nil if not imported
@@ -2873,9 +2947,12 @@ func (*DeleteTransactionResponse) Descriptor() ([]byte, []int) {
 }
 
 type ModifyTagsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Fid           string                 `protobuf:"bytes,1,opt,name=fid,proto3" json:"fid,omitempty"`
-	Tags          map[string]string      `protobuf:"bytes,2,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // complete desired set of non-fid tags
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Fid   string                 `protobuf:"bytes,1,opt,name=fid,proto3" json:"fid,omitempty"`
+	// Complete desired set of non-fid tags. A tag that occurs more than once
+	// keeps all its values if sent with the value Transaction.tags shows; another
+	// value for it is refused (failed_precondition).
+	Tags          map[string]string `protobuf:"bytes,2,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3125,8 +3202,17 @@ type PostingInput struct {
 	Cost             *Cost                  `protobuf:"bytes,5,opt,name=cost,proto3" json:"cost,omitempty"`                                                 // optional; e.g. 10 AAPL @ 175.00 USD
 	BalanceAssertion *BalanceAssertion      `protobuf:"bytes,6,opt,name=balance_assertion,json=balanceAssertion,proto3" json:"balance_assertion,omitempty"` // optional; the simple = form only
 	CostBasis        *CostBasis             `protobuf:"bytes,7,opt,name=cost_basis,json=costBasis,proto3" json:"cost_basis,omitempty"`                      // optional lot selector or cost basis
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// optional; unspecified = real, unless account is written in hledger's
+	// brackets, "(account)" or "[account]". UpdateTransaction requires it on
+	// every posting (POSTING_TYPE_REAL for ordinary ones) if the existing
+	// transaction has virtual postings.
+	Type PostingType `protobuf:"varint,8,opt,name=type,proto3,enum=float.v1.PostingType" json:"type,omitempty"`
+	// optional; the posting's own mark: "", "Pending" or "Cleared". Most
+	// transactions only use the transaction's status. UpdateTransaction requires
+	// it on every posting ("" for none) if any existing posting has a mark.
+	Status        *string `protobuf:"bytes,9,opt,name=status,proto3,oneof" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PostingInput) Reset() {
@@ -3206,6 +3292,20 @@ func (x *PostingInput) GetCostBasis() *CostBasis {
 		return x.CostBasis
 	}
 	return nil
+}
+
+func (x *PostingInput) GetType() PostingType {
+	if x != nil {
+		return x.Type
+	}
+	return PostingType_POSTING_TYPE_UNSPECIFIED
+}
+
+func (x *PostingInput) GetStatus() string {
+	if x != nil && x.Status != nil {
+		return *x.Status
+	}
+	return ""
 }
 
 type AddTransactionRequest struct {
@@ -3353,9 +3453,9 @@ type UpdateTransactionRequest struct {
 	Description    string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`                                                             // required; replaces existing
 	Date           string                 `protobuf:"bytes,3,opt,name=date,proto3" json:"date,omitempty"`                                                                           // "YYYY-MM-DD"; empty = keep existing date
 	Comment        string                 `protobuf:"bytes,4,opt,name=comment,proto3" json:"comment,omitempty"`                                                                     // free-text (non-tag) transaction comment; if non-empty (or replace_comment is set), replaces the existing one; otherwise it is kept
-	Postings       []*PostingInput        `protobuf:"bytes,5,rep,name=postings,proto3" json:"postings,omitempty"`                                                                   // required; replaces all existing postings (send each posting's comment back to keep it)
+	Postings       []*PostingInput        `protobuf:"bytes,5,rep,name=postings,proto3" json:"postings,omitempty"`                                                                   // required; replaces all existing postings (send each posting's comment, type and status back to keep them)
 	Payee          string                 `protobuf:"bytes,6,opt,name=payee,proto3" json:"payee,omitempty"`                                                                         // optional; if set, description becomes "payee | description"
-	Tags           map[string]string      `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // if non-empty (or replace_tags is set), replaces all user-visible tags; otherwise tags are kept
+	Tags           map[string]string      `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // if non-empty (or replace_tags is set), replaces all user-visible tags; otherwise tags are kept. A repeated tag is handled as in ModifyTagsRequest.tags
 	Status         string                 `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`                                                                       // optional; if non-empty, overrides the transaction status ("", "Pending", "Cleared")
 	ReplaceTags    bool                   `protobuf:"varint,9,opt,name=replace_tags,json=replaceTags,proto3" json:"replace_tags,omitempty"`                                         // when true, tags replaces all user-visible tags even if empty, so an empty map clears them
 	ReplaceComment bool                   `protobuf:"varint,10,opt,name=replace_comment,json=replaceComment,proto3" json:"replace_comment,omitempty"`                               // when true, comment replaces the existing comment even if empty, so "" clears it
@@ -5046,6 +5146,8 @@ func (x *MarkReviewedOperation) GetReviewed() bool {
 	return false
 }
 
+// AddTagOperation sets a tag, replacing its current value. On a transaction
+// where the tag occurs more than once, the value is added to the others.
 type AddTagOperation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -5098,6 +5200,8 @@ func (x *AddTagOperation) GetValue() string {
 	return ""
 }
 
+// RemoveTagOperation removes a tag, with all its values if it occurs more than
+// once.
 type RemoveTagOperation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -15451,15 +15555,18 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x0fListLotsRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x03(\tR\x05query\"5\n" +
 	"\x10ListLotsResponse\x12!\n" +
-	"\x04lots\x18\x01 \x03(\v2\r.float.v1.LotR\x04lots\"\x86\x02\n" +
+	"\x04lots\x18\x01 \x03(\v2\r.float.v1.LotR\x04lots\"\xd9\x02\n" +
 	"\aPosting\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12*\n" +
 	"\aamounts\x18\x02 \x03(\v2\x10.float.v1.AmountR\aamounts\x12\x18\n" +
 	"\acomment\x18\x03 \x01(\tR\acomment\x12L\n" +
 	"\x11balance_assertion\x18\x04 \x01(\v2\x1a.float.v1.BalanceAssertionH\x00R\x10balanceAssertion\x88\x01\x01\x12\x19\n" +
 	"\blot_role\x18\x05 \x01(\tR\alotRole\x12\x1c\n" +
-	"\tgenerated\x18\x06 \x01(\bR\tgeneratedB\x14\n" +
-	"\x12_balance_assertion\"\xa2\x04\n" +
+	"\tgenerated\x18\x06 \x01(\bR\tgenerated\x12)\n" +
+	"\x04type\x18\a \x01(\x0e2\x15.float.v1.PostingTypeR\x04type\x12\x1b\n" +
+	"\x06status\x18\b \x01(\tH\x01R\x06status\x88\x01\x01B\x14\n" +
+	"\x12_balance_assertionB\t\n" +
+	"\a_status\"\xa2\x04\n" +
 	"\vTransaction\x12\x10\n" +
 	"\x03fid\x18\x01 \x01(\tR\x03fid\x12\x12\n" +
 	"\x04date\x18\x02 \x01(\tR\x04date\x12 \n" +
@@ -15634,7 +15741,7 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x04Cost\x12\x1c\n" +
 	"\tcommodity\x18\x01 \x01(\tR\tcommodity\x12\x1a\n" +
 	"\bquantity\x18\x02 \x01(\tR\bquantity\x12\x19\n" +
-	"\bis_total\x18\x03 \x01(\bR\aisTotal\"\x9d\x02\n" +
+	"\bis_total\x18\x03 \x01(\bR\aisTotal\"\xf0\x02\n" +
 	"\fPostingInput\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1c\n" +
 	"\tcommodity\x18\x02 \x01(\tR\tcommodity\x12\x1a\n" +
@@ -15643,7 +15750,10 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x04cost\x18\x05 \x01(\v2\x0e.float.v1.CostR\x04cost\x12G\n" +
 	"\x11balance_assertion\x18\x06 \x01(\v2\x1a.float.v1.BalanceAssertionR\x10balanceAssertion\x122\n" +
 	"\n" +
-	"cost_basis\x18\a \x01(\v2\x13.float.v1.CostBasisR\tcostBasis\"\xd1\x02\n" +
+	"cost_basis\x18\a \x01(\v2\x13.float.v1.CostBasisR\tcostBasis\x12)\n" +
+	"\x04type\x18\b \x01(\x0e2\x15.float.v1.PostingTypeR\x04type\x12\x1b\n" +
+	"\x06status\x18\t \x01(\tH\x00R\x06status\x88\x01\x01B\t\n" +
+	"\a_status\"\xd1\x02\n" +
 	"\x15AddTransactionRequest\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04date\x18\x02 \x01(\tR\x04date\x12\x18\n" +
@@ -16454,6 +16564,11 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\tmin_level\x18\x01 \x01(\tR\bminLevel\">\n" +
 	"\x12StreamLogsResponse\x12(\n" +
 	"\x05entry\x18\x01 \x01(\v2\x12.float.v1.LogEntryR\x05entry*\x7f\n" +
+	"\vPostingType\x12\x1c\n" +
+	"\x18POSTING_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11POSTING_TYPE_REAL\x10\x01\x12\x18\n" +
+	"\x14POSTING_TYPE_VIRTUAL\x10\x02\x12!\n" +
+	"\x1dPOSTING_TYPE_BALANCED_VIRTUAL\x10\x03*\x7f\n" +
 	"\x0eReportInterval\x12\x1f\n" +
 	"\x1bREPORT_INTERVAL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13REPORT_INTERVAL_DAY\x10\x01\x12\x18\n" +
@@ -16607,678 +16722,681 @@ func file_float_v1_ledger_proto_rawDescGZIP() []byte {
 	return file_float_v1_ledger_proto_rawDescData
 }
 
-var file_float_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_float_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
 var file_float_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 285)
 var file_float_v1_ledger_proto_goTypes = []any{
-	(ReportInterval)(0),                          // 0: float.v1.ReportInterval
-	(AccountSection)(0),                          // 1: float.v1.AccountSection
-	(Liquidity)(0),                               // 2: float.v1.Liquidity
-	(DocumentLinkFilter)(0),                      // 3: float.v1.DocumentLinkFilter
-	(SuggestionSource)(0),                        // 4: float.v1.SuggestionSource
-	(PriceUpdateInterval)(0),                     // 5: float.v1.PriceUpdateInterval
-	(*Amount)(nil),                               // 6: float.v1.Amount
-	(*CostBasis)(nil),                            // 7: float.v1.CostBasis
-	(*Lot)(nil),                                  // 8: float.v1.Lot
-	(*ListLotsRequest)(nil),                      // 9: float.v1.ListLotsRequest
-	(*ListLotsResponse)(nil),                     // 10: float.v1.ListLotsResponse
-	(*Posting)(nil),                              // 11: float.v1.Posting
-	(*Transaction)(nil),                          // 12: float.v1.Transaction
-	(*BalanceRow)(nil),                           // 13: float.v1.BalanceRow
-	(*BalanceReport)(nil),                        // 14: float.v1.BalanceReport
-	(*Account)(nil),                              // 15: float.v1.Account
-	(*NetWorthSnapshot)(nil),                     // 16: float.v1.NetWorthSnapshot
-	(*GetNetWorthTimeseriesRequest)(nil),         // 17: float.v1.GetNetWorthTimeseriesRequest
-	(*GetNetWorthTimeseriesResponse)(nil),        // 18: float.v1.GetNetWorthTimeseriesResponse
-	(*GetNetWorthBreakdownRequest)(nil),          // 19: float.v1.GetNetWorthBreakdownRequest
-	(*NetWorthPeriod)(nil),                       // 20: float.v1.NetWorthPeriod
-	(*NetWorthBreakdownRow)(nil),                 // 21: float.v1.NetWorthBreakdownRow
-	(*GetNetWorthBreakdownResponse)(nil),         // 22: float.v1.GetNetWorthBreakdownResponse
-	(*GetCreditUtilizationRequest)(nil),          // 23: float.v1.GetCreditUtilizationRequest
-	(*GetCreditUtilizationResponse)(nil),         // 24: float.v1.GetCreditUtilizationResponse
-	(*CreditUtilization)(nil),                    // 25: float.v1.CreditUtilization
-	(*CreditLine)(nil),                           // 26: float.v1.CreditLine
-	(*CreditLineAccount)(nil),                    // 27: float.v1.CreditLineAccount
-	(*AmountList)(nil),                           // 28: float.v1.AmountList
-	(*IncomeStatementRow)(nil),                   // 29: float.v1.IncomeStatementRow
-	(*GetIncomeStatementTimeseriesRequest)(nil),  // 30: float.v1.GetIncomeStatementTimeseriesRequest
-	(*GetIncomeStatementTimeseriesResponse)(nil), // 31: float.v1.GetIncomeStatementTimeseriesResponse
-	(*ListTransactionsRequest)(nil),              // 32: float.v1.ListTransactionsRequest
-	(*ListTransactionsResponse)(nil),             // 33: float.v1.ListTransactionsResponse
-	(*GetBalancesRequest)(nil),                   // 34: float.v1.GetBalancesRequest
-	(*GetBalancesResponse)(nil),                  // 35: float.v1.GetBalancesResponse
-	(*AccountRegisterRow)(nil),                   // 36: float.v1.AccountRegisterRow
-	(*GetAccountRegisterRequest)(nil),            // 37: float.v1.GetAccountRegisterRequest
-	(*GetAccountRegisterResponse)(nil),           // 38: float.v1.GetAccountRegisterResponse
-	(*ListAccountsRequest)(nil),                  // 39: float.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),                 // 40: float.v1.ListAccountsResponse
-	(*ListTagsRequest)(nil),                      // 41: float.v1.ListTagsRequest
-	(*ListTagsResponse)(nil),                     // 42: float.v1.ListTagsResponse
-	(*ListPayeesRequest)(nil),                    // 43: float.v1.ListPayeesRequest
-	(*ListPayeesResponse)(nil),                   // 44: float.v1.ListPayeesResponse
-	(*DeleteTransactionRequest)(nil),             // 45: float.v1.DeleteTransactionRequest
-	(*DeleteTransactionResponse)(nil),            // 46: float.v1.DeleteTransactionResponse
-	(*ModifyTagsRequest)(nil),                    // 47: float.v1.ModifyTagsRequest
-	(*ModifyTagsResponse)(nil),                   // 48: float.v1.ModifyTagsResponse
-	(*UpdateTransactionDateRequest)(nil),         // 49: float.v1.UpdateTransactionDateRequest
-	(*UpdateTransactionDateResponse)(nil),        // 50: float.v1.UpdateTransactionDateResponse
-	(*Cost)(nil),                                 // 51: float.v1.Cost
-	(*PostingInput)(nil),                         // 52: float.v1.PostingInput
-	(*AddTransactionRequest)(nil),                // 53: float.v1.AddTransactionRequest
-	(*AddTransactionResponse)(nil),               // 54: float.v1.AddTransactionResponse
-	(*UpdateTransactionRequest)(nil),             // 55: float.v1.UpdateTransactionRequest
-	(*UpdateTransactionResponse)(nil),            // 56: float.v1.UpdateTransactionResponse
-	(*UpdateTransactionStatusRequest)(nil),       // 57: float.v1.UpdateTransactionStatusRequest
-	(*UpdateTransactionStatusResponse)(nil),      // 58: float.v1.UpdateTransactionStatusResponse
-	(*PriceDirective)(nil),                       // 59: float.v1.PriceDirective
-	(*ListPricesRequest)(nil),                    // 60: float.v1.ListPricesRequest
-	(*ListPricesResponse)(nil),                   // 61: float.v1.ListPricesResponse
-	(*AddPriceRequest)(nil),                      // 62: float.v1.AddPriceRequest
-	(*AddPriceResponse)(nil),                     // 63: float.v1.AddPriceResponse
-	(*DeletePriceRequest)(nil),                   // 64: float.v1.DeletePriceRequest
-	(*DeletePriceResponse)(nil),                  // 65: float.v1.DeletePriceResponse
-	(*BackfillPricesRequest)(nil),                // 66: float.v1.BackfillPricesRequest
-	(*BackfillPricesResponse)(nil),               // 67: float.v1.BackfillPricesResponse
-	(*GeneratePricesFromCostRequest)(nil),        // 68: float.v1.GeneratePricesFromCostRequest
-	(*GeneratePricesFromCostResponse)(nil),       // 69: float.v1.GeneratePricesFromCostResponse
-	(*AccountDeclaration)(nil),                   // 70: float.v1.AccountDeclaration
-	(*ListAccountDeclarationsRequest)(nil),       // 71: float.v1.ListAccountDeclarationsRequest
-	(*ListAccountDeclarationsResponse)(nil),      // 72: float.v1.ListAccountDeclarationsResponse
-	(*DeclareAccountRequest)(nil),                // 73: float.v1.DeclareAccountRequest
-	(*DeclareAccountResponse)(nil),               // 74: float.v1.DeclareAccountResponse
-	(*DeleteAccountDeclarationRequest)(nil),      // 75: float.v1.DeleteAccountDeclarationRequest
-	(*DeleteAccountDeclarationResponse)(nil),     // 76: float.v1.DeleteAccountDeclarationResponse
-	(*SetAccountClosedRequest)(nil),              // 77: float.v1.SetAccountClosedRequest
-	(*SetAccountClosedResponse)(nil),             // 78: float.v1.SetAccountClosedResponse
-	(*AccountKind)(nil),                          // 79: float.v1.AccountKind
-	(*ListAccountKindsRequest)(nil),              // 80: float.v1.ListAccountKindsRequest
-	(*ListAccountKindsResponse)(nil),             // 81: float.v1.ListAccountKindsResponse
-	(*AccountMetadataUpdate)(nil),                // 82: float.v1.AccountMetadataUpdate
-	(*UpdateAccountMetadataRequest)(nil),         // 83: float.v1.UpdateAccountMetadataRequest
-	(*UpdateAccountMetadataResponse)(nil),        // 84: float.v1.UpdateAccountMetadataResponse
-	(*RenameAccountRequest)(nil),                 // 85: float.v1.RenameAccountRequest
-	(*RenameAccountResponse)(nil),                // 86: float.v1.RenameAccountResponse
-	(*MarkReviewedOperation)(nil),                // 87: float.v1.MarkReviewedOperation
-	(*AddTagOperation)(nil),                      // 88: float.v1.AddTagOperation
-	(*RemoveTagOperation)(nil),                   // 89: float.v1.RemoveTagOperation
-	(*SetPayeeOperation)(nil),                    // 90: float.v1.SetPayeeOperation
-	(*ClearPayeeOperation)(nil),                  // 91: float.v1.ClearPayeeOperation
-	(*DeleteOperation)(nil),                      // 92: float.v1.DeleteOperation
-	(*UpdateUnknownAccountOperation)(nil),        // 93: float.v1.UpdateUnknownAccountOperation
-	(*AttachDocumentOperation)(nil),              // 94: float.v1.AttachDocumentOperation
-	(*DetachDocumentOperation)(nil),              // 95: float.v1.DetachDocumentOperation
-	(*SetCategoryAccountOperation)(nil),          // 96: float.v1.SetCategoryAccountOperation
-	(*BulkEditOperation)(nil),                    // 97: float.v1.BulkEditOperation
-	(*BulkEditTransactionsRequest)(nil),          // 98: float.v1.BulkEditTransactionsRequest
-	(*BulkEditTransactionsResponse)(nil),         // 99: float.v1.BulkEditTransactionsResponse
-	(*BulkDeleteTransactionsRequest)(nil),        // 100: float.v1.BulkDeleteTransactionsRequest
-	(*BulkDeleteTransactionsProgress)(nil),       // 101: float.v1.BulkDeleteTransactionsProgress
-	(*BulkDeleteTransactionsResult)(nil),         // 102: float.v1.BulkDeleteTransactionsResult
-	(*BulkDeleteTransactionsResponse)(nil),       // 103: float.v1.BulkDeleteTransactionsResponse
-	(*Snapshot)(nil),                             // 104: float.v1.Snapshot
-	(*ListSnapshotsRequest)(nil),                 // 105: float.v1.ListSnapshotsRequest
-	(*ListSnapshotsResponse)(nil),                // 106: float.v1.ListSnapshotsResponse
-	(*RestoreSnapshotRequest)(nil),               // 107: float.v1.RestoreSnapshotRequest
-	(*RestoreSnapshotResponse)(nil),              // 108: float.v1.RestoreSnapshotResponse
-	(*UndoSnapshotRequest)(nil),                  // 109: float.v1.UndoSnapshotRequest
-	(*UndoSnapshotResponse)(nil),                 // 110: float.v1.UndoSnapshotResponse
-	(*FileDiff)(nil),                             // 111: float.v1.FileDiff
-	(*GetSnapshotDiffRequest)(nil),               // 112: float.v1.GetSnapshotDiffRequest
-	(*GetSnapshotDiffResponse)(nil),              // 113: float.v1.GetSnapshotDiffResponse
-	(*BankProfile)(nil),                          // 114: float.v1.BankProfile
-	(*ListBankProfilesRequest)(nil),              // 115: float.v1.ListBankProfilesRequest
-	(*ListBankProfilesResponse)(nil),             // 116: float.v1.ListBankProfilesResponse
-	(*CreateBankProfileRequest)(nil),             // 117: float.v1.CreateBankProfileRequest
-	(*CreateBankProfileResponse)(nil),            // 118: float.v1.CreateBankProfileResponse
-	(*GetBankProfileContentRequest)(nil),         // 119: float.v1.GetBankProfileContentRequest
-	(*GetBankProfileContentResponse)(nil),        // 120: float.v1.GetBankProfileContentResponse
-	(*UpdateBankProfileRequest)(nil),             // 121: float.v1.UpdateBankProfileRequest
-	(*UpdateBankProfileResponse)(nil),            // 122: float.v1.UpdateBankProfileResponse
-	(*DeleteBankProfileRequest)(nil),             // 123: float.v1.DeleteBankProfileRequest
-	(*DeleteBankProfileResponse)(nil),            // 124: float.v1.DeleteBankProfileResponse
-	(*PreviewImportRequest)(nil),                 // 125: float.v1.PreviewImportRequest
-	(*ImportCandidate)(nil),                      // 126: float.v1.ImportCandidate
-	(*PreviewImportResponse)(nil),                // 127: float.v1.PreviewImportResponse
-	(*ImportTransactionsRequest)(nil),            // 128: float.v1.ImportTransactionsRequest
-	(*ImportProgress)(nil),                       // 129: float.v1.ImportProgress
-	(*ImportTransactionsResult)(nil),             // 130: float.v1.ImportTransactionsResult
-	(*ImportTransactionsResponse)(nil),           // 131: float.v1.ImportTransactionsResponse
-	(*GetImportedTransactionsRequest)(nil),       // 132: float.v1.GetImportedTransactionsRequest
-	(*ImportSummary)(nil),                        // 133: float.v1.ImportSummary
-	(*StructuredTransaction)(nil),                // 134: float.v1.StructuredTransaction
-	(*ImportStructuredTransactionsRequest)(nil),  // 135: float.v1.ImportStructuredTransactionsRequest
-	(*ImportStructuredTransactionsResponse)(nil), // 136: float.v1.ImportStructuredTransactionsResponse
-	(*ListImportsRequest)(nil),                   // 137: float.v1.ListImportsRequest
-	(*ListImportsResponse)(nil),                  // 138: float.v1.ListImportsResponse
-	(*GetImportFileRequest)(nil),                 // 139: float.v1.GetImportFileRequest
-	(*GetImportFileResponse)(nil),                // 140: float.v1.GetImportFileResponse
-	(*TransactionRule)(nil),                      // 141: float.v1.TransactionRule
-	(*ListRulesRequest)(nil),                     // 142: float.v1.ListRulesRequest
-	(*ListRulesResponse)(nil),                    // 143: float.v1.ListRulesResponse
-	(*RuleInput)(nil),                            // 144: float.v1.RuleInput
-	(*AddRuleRequest)(nil),                       // 145: float.v1.AddRuleRequest
-	(*AddRuleResponse)(nil),                      // 146: float.v1.AddRuleResponse
-	(*UpdateRuleRequest)(nil),                    // 147: float.v1.UpdateRuleRequest
-	(*UpdateRuleResponse)(nil),                   // 148: float.v1.UpdateRuleResponse
-	(*DeleteRuleRequest)(nil),                    // 149: float.v1.DeleteRuleRequest
-	(*DeleteRuleResponse)(nil),                   // 150: float.v1.DeleteRuleResponse
-	(*TransactionTemplate)(nil),                  // 151: float.v1.TransactionTemplate
-	(*TemplatePosting)(nil),                      // 152: float.v1.TemplatePosting
-	(*ListTemplatesRequest)(nil),                 // 153: float.v1.ListTemplatesRequest
-	(*ListTemplatesResponse)(nil),                // 154: float.v1.ListTemplatesResponse
-	(*AddTemplateRequest)(nil),                   // 155: float.v1.AddTemplateRequest
-	(*UpdateTemplateRequest)(nil),                // 156: float.v1.UpdateTemplateRequest
-	(*DeleteTemplateRequest)(nil),                // 157: float.v1.DeleteTemplateRequest
-	(*DeleteTemplateResponse)(nil),               // 158: float.v1.DeleteTemplateResponse
-	(*PreviewApplyRulesRequest)(nil),             // 159: float.v1.PreviewApplyRulesRequest
-	(*RuleApplicationPreview)(nil),               // 160: float.v1.RuleApplicationPreview
-	(*PreviewApplyRulesResponse)(nil),            // 161: float.v1.PreviewApplyRulesResponse
-	(*ApplyRulesRequest)(nil),                    // 162: float.v1.ApplyRulesRequest
-	(*ApplyRulesProgress)(nil),                   // 163: float.v1.ApplyRulesProgress
-	(*ApplyRulesResult)(nil),                     // 164: float.v1.ApplyRulesResult
-	(*ApplyRulesResponse)(nil),                   // 165: float.v1.ApplyRulesResponse
-	(*Holding)(nil),                              // 166: float.v1.Holding
-	(*GetPortfolioHoldingsRequest)(nil),          // 167: float.v1.GetPortfolioHoldingsRequest
-	(*GetPortfolioHoldingsResponse)(nil),         // 168: float.v1.GetPortfolioHoldingsResponse
-	(*GetPortfolioTimeseriesRequest)(nil),        // 169: float.v1.GetPortfolioTimeseriesRequest
-	(*PortfolioTimeseriesSnapshot)(nil),          // 170: float.v1.PortfolioTimeseriesSnapshot
-	(*GetPortfolioTimeseriesResponse)(nil),       // 171: float.v1.GetPortfolioTimeseriesResponse
-	(*Document)(nil),                             // 172: float.v1.Document
-	(*UploadDocumentRequest)(nil),                // 173: float.v1.UploadDocumentRequest
-	(*UploadDocumentResponse)(nil),               // 174: float.v1.UploadDocumentResponse
-	(*ListDocumentsRequest)(nil),                 // 175: float.v1.ListDocumentsRequest
-	(*ListDocumentsResponse)(nil),                // 176: float.v1.ListDocumentsResponse
-	(*GetDocumentRequest)(nil),                   // 177: float.v1.GetDocumentRequest
-	(*GetDocumentResponse)(nil),                  // 178: float.v1.GetDocumentResponse
-	(*GetDocumentToolInput)(nil),                 // 179: float.v1.GetDocumentToolInput
-	(*GetDocumentContentRequest)(nil),            // 180: float.v1.GetDocumentContentRequest
-	(*GetDocumentContentResponse)(nil),           // 181: float.v1.GetDocumentContentResponse
-	(*UpdateDocumentRequest)(nil),                // 182: float.v1.UpdateDocumentRequest
-	(*UpdateDocumentResponse)(nil),               // 183: float.v1.UpdateDocumentResponse
-	(*DeleteDocumentRequest)(nil),                // 184: float.v1.DeleteDocumentRequest
-	(*DeleteDocumentResponse)(nil),               // 185: float.v1.DeleteDocumentResponse
-	(*StripeLinkedAccount)(nil),                  // 186: float.v1.StripeLinkedAccount
-	(*GetStripeConfigRequest)(nil),               // 187: float.v1.GetStripeConfigRequest
-	(*GetStripeConfigResponse)(nil),              // 188: float.v1.GetStripeConfigResponse
-	(*SetStripeDailyImportEnabledRequest)(nil),   // 189: float.v1.SetStripeDailyImportEnabledRequest
-	(*SetStripeDailyImportEnabledResponse)(nil),  // 190: float.v1.SetStripeDailyImportEnabledResponse
-	(*SetStripeCustomerIdRequest)(nil),           // 191: float.v1.SetStripeCustomerIdRequest
-	(*SetStripeCustomerIdResponse)(nil),          // 192: float.v1.SetStripeCustomerIdResponse
-	(*CreateStripeLinkSessionRequest)(nil),       // 193: float.v1.CreateStripeLinkSessionRequest
-	(*CreateStripeLinkSessionResponse)(nil),      // 194: float.v1.CreateStripeLinkSessionResponse
-	(*LinkedAccountInput)(nil),                   // 195: float.v1.LinkedAccountInput
-	(*CompleteStripeLinkingRequest)(nil),         // 196: float.v1.CompleteStripeLinkingRequest
-	(*CompleteStripeLinkingResponse)(nil),        // 197: float.v1.CompleteStripeLinkingResponse
-	(*ListStripeLinkedAccountsRequest)(nil),      // 198: float.v1.ListStripeLinkedAccountsRequest
-	(*ListStripeLinkedAccountsResponse)(nil),     // 199: float.v1.ListStripeLinkedAccountsResponse
-	(*UnlinkStripeAccountRequest)(nil),           // 200: float.v1.UnlinkStripeAccountRequest
-	(*UnlinkStripeAccountResponse)(nil),          // 201: float.v1.UnlinkStripeAccountResponse
-	(*SetStripeAccountImportFromRequest)(nil),    // 202: float.v1.SetStripeAccountImportFromRequest
-	(*SetStripeAccountImportFromResponse)(nil),   // 203: float.v1.SetStripeAccountImportFromResponse
-	(*FetchStripeTransactionsRequest)(nil),       // 204: float.v1.FetchStripeTransactionsRequest
-	(*FetchStripeTransactionsResponse)(nil),      // 205: float.v1.FetchStripeTransactionsResponse
-	(*ImportStripeTransactionsRequest)(nil),      // 206: float.v1.ImportStripeTransactionsRequest
-	(*AccountCandidates)(nil),                    // 207: float.v1.AccountCandidates
-	(*FetchAllStripeTransactionsRequest)(nil),    // 208: float.v1.FetchAllStripeTransactionsRequest
-	(*FetchAllStripeTransactionsResponse)(nil),   // 209: float.v1.FetchAllStripeTransactionsResponse
-	(*AccountTransactionSelection)(nil),          // 210: float.v1.AccountTransactionSelection
-	(*ImportAllStripeTransactionsRequest)(nil),   // 211: float.v1.ImportAllStripeTransactionsRequest
-	(*RefreshStripeAccountRequest)(nil),          // 212: float.v1.RefreshStripeAccountRequest
-	(*RefreshAllStripeAccountsRequest)(nil),      // 213: float.v1.RefreshAllStripeAccountsRequest
-	(*RefreshStripeAccountProgress)(nil),         // 214: float.v1.RefreshStripeAccountProgress
-	(*RefreshStripeAccountResult)(nil),           // 215: float.v1.RefreshStripeAccountResult
-	(*RefreshStripeAccountResponse)(nil),         // 216: float.v1.RefreshStripeAccountResponse
-	(*SuggestedRule)(nil),                        // 217: float.v1.SuggestedRule
-	(*SuggestRulesRequest)(nil),                  // 218: float.v1.SuggestRulesRequest
-	(*SuggestRulesResponse)(nil),                 // 219: float.v1.SuggestRulesResponse
-	(*RuleIssueGroup)(nil),                       // 220: float.v1.RuleIssueGroup
-	(*FindRuleIssuesRequest)(nil),                // 221: float.v1.FindRuleIssuesRequest
-	(*FindRuleIssuesResponse)(nil),               // 222: float.v1.FindRuleIssuesResponse
-	(*SuggestCategoriesRequest)(nil),             // 223: float.v1.SuggestCategoriesRequest
-	(*SuggestCategoriesResponse)(nil),            // 224: float.v1.SuggestCategoriesResponse
-	(*CategorySuggestions)(nil),                  // 225: float.v1.CategorySuggestions
-	(*CategoryCandidate)(nil),                    // 226: float.v1.CategoryCandidate
-	(*TranslateQueryRequest)(nil),                // 227: float.v1.TranslateQueryRequest
-	(*TranslateQueryResponse)(nil),               // 228: float.v1.TranslateQueryResponse
-	(*AskQuestionRequest)(nil),                   // 229: float.v1.AskQuestionRequest
-	(*AskQuestionResponse)(nil),                  // 230: float.v1.AskQuestionResponse
-	(*GetAlphaVantageConfigRequest)(nil),         // 231: float.v1.GetAlphaVantageConfigRequest
-	(*GetAlphaVantageConfigResponse)(nil),        // 232: float.v1.GetAlphaVantageConfigResponse
-	(*SetAlphaVantageApiKeyRequest)(nil),         // 233: float.v1.SetAlphaVantageApiKeyRequest
-	(*SetAlphaVantageApiKeyResponse)(nil),        // 234: float.v1.SetAlphaVantageApiKeyResponse
-	(*PriceUpdateSchedule)(nil),                  // 235: float.v1.PriceUpdateSchedule
-	(*ListPriceUpdateSchedulesRequest)(nil),      // 236: float.v1.ListPriceUpdateSchedulesRequest
-	(*ListPriceUpdateSchedulesResponse)(nil),     // 237: float.v1.ListPriceUpdateSchedulesResponse
-	(*SetPriceUpdateScheduleRequest)(nil),        // 238: float.v1.SetPriceUpdateScheduleRequest
-	(*SetPriceUpdateScheduleResponse)(nil),       // 239: float.v1.SetPriceUpdateScheduleResponse
-	(*GetAIConfigRequest)(nil),                   // 240: float.v1.GetAIConfigRequest
-	(*GetAIConfigResponse)(nil),                  // 241: float.v1.GetAIConfigResponse
-	(*SetAIModelRequest)(nil),                    // 242: float.v1.SetAIModelRequest
-	(*SetAIModelResponse)(nil),                   // 243: float.v1.SetAIModelResponse
-	(*SetAIPromptRequest)(nil),                   // 244: float.v1.SetAIPromptRequest
-	(*SetAIPromptResponse)(nil),                  // 245: float.v1.SetAIPromptResponse
-	(*SetAIDecisionModelRequest)(nil),            // 246: float.v1.SetAIDecisionModelRequest
-	(*SetAIDecisionModelResponse)(nil),           // 247: float.v1.SetAIDecisionModelResponse
-	(*GetGeneralConfigRequest)(nil),              // 248: float.v1.GetGeneralConfigRequest
-	(*GetGeneralConfigResponse)(nil),             // 249: float.v1.GetGeneralConfigResponse
-	(*SetTimezoneRequest)(nil),                   // 250: float.v1.SetTimezoneRequest
-	(*SetTimezoneResponse)(nil),                  // 251: float.v1.SetTimezoneResponse
-	(*GetNotificationConfigRequest)(nil),         // 252: float.v1.GetNotificationConfigRequest
-	(*GetNotificationConfigResponse)(nil),        // 253: float.v1.GetNotificationConfigResponse
-	(*UpdateNotificationConfigRequest)(nil),      // 254: float.v1.UpdateNotificationConfigRequest
-	(*UpdateNotificationConfigResponse)(nil),     // 255: float.v1.UpdateNotificationConfigResponse
-	(*SendTestNotificationRequest)(nil),          // 256: float.v1.SendTestNotificationRequest
-	(*SendTestNotificationResponse)(nil),         // 257: float.v1.SendTestNotificationResponse
-	(*GetPortfolioSettingsRequest)(nil),          // 258: float.v1.GetPortfolioSettingsRequest
-	(*GetPortfolioSettingsResponse)(nil),         // 259: float.v1.GetPortfolioSettingsResponse
-	(*UpdatePortfolioSettingsRequest)(nil),       // 260: float.v1.UpdatePortfolioSettingsRequest
-	(*UpdatePortfolioSettingsResponse)(nil),      // 261: float.v1.UpdatePortfolioSettingsResponse
-	(*RunHledgerQueryRequest)(nil),               // 262: float.v1.RunHledgerQueryRequest
-	(*RunHledgerQueryResponse)(nil),              // 263: float.v1.RunHledgerQueryResponse
-	(*ExportJournalRequest)(nil),                 // 264: float.v1.ExportJournalRequest
-	(*ExportJournalResponse)(nil),                // 265: float.v1.ExportJournalResponse
-	(*BalanceAssertion)(nil),                     // 266: float.v1.BalanceAssertion
-	(*AccountAssertionStatus)(nil),               // 267: float.v1.AccountAssertionStatus
-	(*GetBalanceAssertionStatusRequest)(nil),     // 268: float.v1.GetBalanceAssertionStatusRequest
-	(*GetBalanceAssertionStatusResponse)(nil),    // 269: float.v1.GetBalanceAssertionStatusResponse
-	(*UnmatchedTransfer)(nil),                    // 270: float.v1.UnmatchedTransfer
-	(*FindUnmatchedTransfersRequest)(nil),        // 271: float.v1.FindUnmatchedTransfersRequest
-	(*FindUnmatchedTransfersResponse)(nil),       // 272: float.v1.FindUnmatchedTransfersResponse
-	(*LogEntry)(nil),                             // 273: float.v1.LogEntry
-	(*StreamLogsRequest)(nil),                    // 274: float.v1.StreamLogsRequest
-	(*StreamLogsResponse)(nil),                   // 275: float.v1.StreamLogsResponse
-	nil,                                          // 276: float.v1.Transaction.TagsEntry
-	nil,                                          // 277: float.v1.AccountRegisterRow.TagsEntry
-	nil,                                          // 278: float.v1.ModifyTagsRequest.TagsEntry
-	nil,                                          // 279: float.v1.AddTransactionRequest.TagsEntry
-	nil,                                          // 280: float.v1.UpdateTransactionRequest.TagsEntry
-	nil,                                          // 281: float.v1.StructuredTransaction.TagsEntry
-	nil,                                          // 282: float.v1.TransactionRule.TagsEntry
-	nil,                                          // 283: float.v1.RuleInput.TagsEntry
-	nil,                                          // 284: float.v1.UpdateRuleRequest.TagsEntry
-	nil,                                          // 285: float.v1.TransactionTemplate.TagsEntry
-	nil,                                          // 286: float.v1.AddTemplateRequest.TagsEntry
-	nil,                                          // 287: float.v1.UpdateTemplateRequest.TagsEntry
-	nil,                                          // 288: float.v1.RuleApplicationPreview.AddTagsEntry
-	nil,                                          // 289: float.v1.SuggestedRule.TagsEntry
-	nil,                                          // 290: float.v1.LogEntry.AttrsEntry
+	(PostingType)(0),                             // 0: float.v1.PostingType
+	(ReportInterval)(0),                          // 1: float.v1.ReportInterval
+	(AccountSection)(0),                          // 2: float.v1.AccountSection
+	(Liquidity)(0),                               // 3: float.v1.Liquidity
+	(DocumentLinkFilter)(0),                      // 4: float.v1.DocumentLinkFilter
+	(SuggestionSource)(0),                        // 5: float.v1.SuggestionSource
+	(PriceUpdateInterval)(0),                     // 6: float.v1.PriceUpdateInterval
+	(*Amount)(nil),                               // 7: float.v1.Amount
+	(*CostBasis)(nil),                            // 8: float.v1.CostBasis
+	(*Lot)(nil),                                  // 9: float.v1.Lot
+	(*ListLotsRequest)(nil),                      // 10: float.v1.ListLotsRequest
+	(*ListLotsResponse)(nil),                     // 11: float.v1.ListLotsResponse
+	(*Posting)(nil),                              // 12: float.v1.Posting
+	(*Transaction)(nil),                          // 13: float.v1.Transaction
+	(*BalanceRow)(nil),                           // 14: float.v1.BalanceRow
+	(*BalanceReport)(nil),                        // 15: float.v1.BalanceReport
+	(*Account)(nil),                              // 16: float.v1.Account
+	(*NetWorthSnapshot)(nil),                     // 17: float.v1.NetWorthSnapshot
+	(*GetNetWorthTimeseriesRequest)(nil),         // 18: float.v1.GetNetWorthTimeseriesRequest
+	(*GetNetWorthTimeseriesResponse)(nil),        // 19: float.v1.GetNetWorthTimeseriesResponse
+	(*GetNetWorthBreakdownRequest)(nil),          // 20: float.v1.GetNetWorthBreakdownRequest
+	(*NetWorthPeriod)(nil),                       // 21: float.v1.NetWorthPeriod
+	(*NetWorthBreakdownRow)(nil),                 // 22: float.v1.NetWorthBreakdownRow
+	(*GetNetWorthBreakdownResponse)(nil),         // 23: float.v1.GetNetWorthBreakdownResponse
+	(*GetCreditUtilizationRequest)(nil),          // 24: float.v1.GetCreditUtilizationRequest
+	(*GetCreditUtilizationResponse)(nil),         // 25: float.v1.GetCreditUtilizationResponse
+	(*CreditUtilization)(nil),                    // 26: float.v1.CreditUtilization
+	(*CreditLine)(nil),                           // 27: float.v1.CreditLine
+	(*CreditLineAccount)(nil),                    // 28: float.v1.CreditLineAccount
+	(*AmountList)(nil),                           // 29: float.v1.AmountList
+	(*IncomeStatementRow)(nil),                   // 30: float.v1.IncomeStatementRow
+	(*GetIncomeStatementTimeseriesRequest)(nil),  // 31: float.v1.GetIncomeStatementTimeseriesRequest
+	(*GetIncomeStatementTimeseriesResponse)(nil), // 32: float.v1.GetIncomeStatementTimeseriesResponse
+	(*ListTransactionsRequest)(nil),              // 33: float.v1.ListTransactionsRequest
+	(*ListTransactionsResponse)(nil),             // 34: float.v1.ListTransactionsResponse
+	(*GetBalancesRequest)(nil),                   // 35: float.v1.GetBalancesRequest
+	(*GetBalancesResponse)(nil),                  // 36: float.v1.GetBalancesResponse
+	(*AccountRegisterRow)(nil),                   // 37: float.v1.AccountRegisterRow
+	(*GetAccountRegisterRequest)(nil),            // 38: float.v1.GetAccountRegisterRequest
+	(*GetAccountRegisterResponse)(nil),           // 39: float.v1.GetAccountRegisterResponse
+	(*ListAccountsRequest)(nil),                  // 40: float.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),                 // 41: float.v1.ListAccountsResponse
+	(*ListTagsRequest)(nil),                      // 42: float.v1.ListTagsRequest
+	(*ListTagsResponse)(nil),                     // 43: float.v1.ListTagsResponse
+	(*ListPayeesRequest)(nil),                    // 44: float.v1.ListPayeesRequest
+	(*ListPayeesResponse)(nil),                   // 45: float.v1.ListPayeesResponse
+	(*DeleteTransactionRequest)(nil),             // 46: float.v1.DeleteTransactionRequest
+	(*DeleteTransactionResponse)(nil),            // 47: float.v1.DeleteTransactionResponse
+	(*ModifyTagsRequest)(nil),                    // 48: float.v1.ModifyTagsRequest
+	(*ModifyTagsResponse)(nil),                   // 49: float.v1.ModifyTagsResponse
+	(*UpdateTransactionDateRequest)(nil),         // 50: float.v1.UpdateTransactionDateRequest
+	(*UpdateTransactionDateResponse)(nil),        // 51: float.v1.UpdateTransactionDateResponse
+	(*Cost)(nil),                                 // 52: float.v1.Cost
+	(*PostingInput)(nil),                         // 53: float.v1.PostingInput
+	(*AddTransactionRequest)(nil),                // 54: float.v1.AddTransactionRequest
+	(*AddTransactionResponse)(nil),               // 55: float.v1.AddTransactionResponse
+	(*UpdateTransactionRequest)(nil),             // 56: float.v1.UpdateTransactionRequest
+	(*UpdateTransactionResponse)(nil),            // 57: float.v1.UpdateTransactionResponse
+	(*UpdateTransactionStatusRequest)(nil),       // 58: float.v1.UpdateTransactionStatusRequest
+	(*UpdateTransactionStatusResponse)(nil),      // 59: float.v1.UpdateTransactionStatusResponse
+	(*PriceDirective)(nil),                       // 60: float.v1.PriceDirective
+	(*ListPricesRequest)(nil),                    // 61: float.v1.ListPricesRequest
+	(*ListPricesResponse)(nil),                   // 62: float.v1.ListPricesResponse
+	(*AddPriceRequest)(nil),                      // 63: float.v1.AddPriceRequest
+	(*AddPriceResponse)(nil),                     // 64: float.v1.AddPriceResponse
+	(*DeletePriceRequest)(nil),                   // 65: float.v1.DeletePriceRequest
+	(*DeletePriceResponse)(nil),                  // 66: float.v1.DeletePriceResponse
+	(*BackfillPricesRequest)(nil),                // 67: float.v1.BackfillPricesRequest
+	(*BackfillPricesResponse)(nil),               // 68: float.v1.BackfillPricesResponse
+	(*GeneratePricesFromCostRequest)(nil),        // 69: float.v1.GeneratePricesFromCostRequest
+	(*GeneratePricesFromCostResponse)(nil),       // 70: float.v1.GeneratePricesFromCostResponse
+	(*AccountDeclaration)(nil),                   // 71: float.v1.AccountDeclaration
+	(*ListAccountDeclarationsRequest)(nil),       // 72: float.v1.ListAccountDeclarationsRequest
+	(*ListAccountDeclarationsResponse)(nil),      // 73: float.v1.ListAccountDeclarationsResponse
+	(*DeclareAccountRequest)(nil),                // 74: float.v1.DeclareAccountRequest
+	(*DeclareAccountResponse)(nil),               // 75: float.v1.DeclareAccountResponse
+	(*DeleteAccountDeclarationRequest)(nil),      // 76: float.v1.DeleteAccountDeclarationRequest
+	(*DeleteAccountDeclarationResponse)(nil),     // 77: float.v1.DeleteAccountDeclarationResponse
+	(*SetAccountClosedRequest)(nil),              // 78: float.v1.SetAccountClosedRequest
+	(*SetAccountClosedResponse)(nil),             // 79: float.v1.SetAccountClosedResponse
+	(*AccountKind)(nil),                          // 80: float.v1.AccountKind
+	(*ListAccountKindsRequest)(nil),              // 81: float.v1.ListAccountKindsRequest
+	(*ListAccountKindsResponse)(nil),             // 82: float.v1.ListAccountKindsResponse
+	(*AccountMetadataUpdate)(nil),                // 83: float.v1.AccountMetadataUpdate
+	(*UpdateAccountMetadataRequest)(nil),         // 84: float.v1.UpdateAccountMetadataRequest
+	(*UpdateAccountMetadataResponse)(nil),        // 85: float.v1.UpdateAccountMetadataResponse
+	(*RenameAccountRequest)(nil),                 // 86: float.v1.RenameAccountRequest
+	(*RenameAccountResponse)(nil),                // 87: float.v1.RenameAccountResponse
+	(*MarkReviewedOperation)(nil),                // 88: float.v1.MarkReviewedOperation
+	(*AddTagOperation)(nil),                      // 89: float.v1.AddTagOperation
+	(*RemoveTagOperation)(nil),                   // 90: float.v1.RemoveTagOperation
+	(*SetPayeeOperation)(nil),                    // 91: float.v1.SetPayeeOperation
+	(*ClearPayeeOperation)(nil),                  // 92: float.v1.ClearPayeeOperation
+	(*DeleteOperation)(nil),                      // 93: float.v1.DeleteOperation
+	(*UpdateUnknownAccountOperation)(nil),        // 94: float.v1.UpdateUnknownAccountOperation
+	(*AttachDocumentOperation)(nil),              // 95: float.v1.AttachDocumentOperation
+	(*DetachDocumentOperation)(nil),              // 96: float.v1.DetachDocumentOperation
+	(*SetCategoryAccountOperation)(nil),          // 97: float.v1.SetCategoryAccountOperation
+	(*BulkEditOperation)(nil),                    // 98: float.v1.BulkEditOperation
+	(*BulkEditTransactionsRequest)(nil),          // 99: float.v1.BulkEditTransactionsRequest
+	(*BulkEditTransactionsResponse)(nil),         // 100: float.v1.BulkEditTransactionsResponse
+	(*BulkDeleteTransactionsRequest)(nil),        // 101: float.v1.BulkDeleteTransactionsRequest
+	(*BulkDeleteTransactionsProgress)(nil),       // 102: float.v1.BulkDeleteTransactionsProgress
+	(*BulkDeleteTransactionsResult)(nil),         // 103: float.v1.BulkDeleteTransactionsResult
+	(*BulkDeleteTransactionsResponse)(nil),       // 104: float.v1.BulkDeleteTransactionsResponse
+	(*Snapshot)(nil),                             // 105: float.v1.Snapshot
+	(*ListSnapshotsRequest)(nil),                 // 106: float.v1.ListSnapshotsRequest
+	(*ListSnapshotsResponse)(nil),                // 107: float.v1.ListSnapshotsResponse
+	(*RestoreSnapshotRequest)(nil),               // 108: float.v1.RestoreSnapshotRequest
+	(*RestoreSnapshotResponse)(nil),              // 109: float.v1.RestoreSnapshotResponse
+	(*UndoSnapshotRequest)(nil),                  // 110: float.v1.UndoSnapshotRequest
+	(*UndoSnapshotResponse)(nil),                 // 111: float.v1.UndoSnapshotResponse
+	(*FileDiff)(nil),                             // 112: float.v1.FileDiff
+	(*GetSnapshotDiffRequest)(nil),               // 113: float.v1.GetSnapshotDiffRequest
+	(*GetSnapshotDiffResponse)(nil),              // 114: float.v1.GetSnapshotDiffResponse
+	(*BankProfile)(nil),                          // 115: float.v1.BankProfile
+	(*ListBankProfilesRequest)(nil),              // 116: float.v1.ListBankProfilesRequest
+	(*ListBankProfilesResponse)(nil),             // 117: float.v1.ListBankProfilesResponse
+	(*CreateBankProfileRequest)(nil),             // 118: float.v1.CreateBankProfileRequest
+	(*CreateBankProfileResponse)(nil),            // 119: float.v1.CreateBankProfileResponse
+	(*GetBankProfileContentRequest)(nil),         // 120: float.v1.GetBankProfileContentRequest
+	(*GetBankProfileContentResponse)(nil),        // 121: float.v1.GetBankProfileContentResponse
+	(*UpdateBankProfileRequest)(nil),             // 122: float.v1.UpdateBankProfileRequest
+	(*UpdateBankProfileResponse)(nil),            // 123: float.v1.UpdateBankProfileResponse
+	(*DeleteBankProfileRequest)(nil),             // 124: float.v1.DeleteBankProfileRequest
+	(*DeleteBankProfileResponse)(nil),            // 125: float.v1.DeleteBankProfileResponse
+	(*PreviewImportRequest)(nil),                 // 126: float.v1.PreviewImportRequest
+	(*ImportCandidate)(nil),                      // 127: float.v1.ImportCandidate
+	(*PreviewImportResponse)(nil),                // 128: float.v1.PreviewImportResponse
+	(*ImportTransactionsRequest)(nil),            // 129: float.v1.ImportTransactionsRequest
+	(*ImportProgress)(nil),                       // 130: float.v1.ImportProgress
+	(*ImportTransactionsResult)(nil),             // 131: float.v1.ImportTransactionsResult
+	(*ImportTransactionsResponse)(nil),           // 132: float.v1.ImportTransactionsResponse
+	(*GetImportedTransactionsRequest)(nil),       // 133: float.v1.GetImportedTransactionsRequest
+	(*ImportSummary)(nil),                        // 134: float.v1.ImportSummary
+	(*StructuredTransaction)(nil),                // 135: float.v1.StructuredTransaction
+	(*ImportStructuredTransactionsRequest)(nil),  // 136: float.v1.ImportStructuredTransactionsRequest
+	(*ImportStructuredTransactionsResponse)(nil), // 137: float.v1.ImportStructuredTransactionsResponse
+	(*ListImportsRequest)(nil),                   // 138: float.v1.ListImportsRequest
+	(*ListImportsResponse)(nil),                  // 139: float.v1.ListImportsResponse
+	(*GetImportFileRequest)(nil),                 // 140: float.v1.GetImportFileRequest
+	(*GetImportFileResponse)(nil),                // 141: float.v1.GetImportFileResponse
+	(*TransactionRule)(nil),                      // 142: float.v1.TransactionRule
+	(*ListRulesRequest)(nil),                     // 143: float.v1.ListRulesRequest
+	(*ListRulesResponse)(nil),                    // 144: float.v1.ListRulesResponse
+	(*RuleInput)(nil),                            // 145: float.v1.RuleInput
+	(*AddRuleRequest)(nil),                       // 146: float.v1.AddRuleRequest
+	(*AddRuleResponse)(nil),                      // 147: float.v1.AddRuleResponse
+	(*UpdateRuleRequest)(nil),                    // 148: float.v1.UpdateRuleRequest
+	(*UpdateRuleResponse)(nil),                   // 149: float.v1.UpdateRuleResponse
+	(*DeleteRuleRequest)(nil),                    // 150: float.v1.DeleteRuleRequest
+	(*DeleteRuleResponse)(nil),                   // 151: float.v1.DeleteRuleResponse
+	(*TransactionTemplate)(nil),                  // 152: float.v1.TransactionTemplate
+	(*TemplatePosting)(nil),                      // 153: float.v1.TemplatePosting
+	(*ListTemplatesRequest)(nil),                 // 154: float.v1.ListTemplatesRequest
+	(*ListTemplatesResponse)(nil),                // 155: float.v1.ListTemplatesResponse
+	(*AddTemplateRequest)(nil),                   // 156: float.v1.AddTemplateRequest
+	(*UpdateTemplateRequest)(nil),                // 157: float.v1.UpdateTemplateRequest
+	(*DeleteTemplateRequest)(nil),                // 158: float.v1.DeleteTemplateRequest
+	(*DeleteTemplateResponse)(nil),               // 159: float.v1.DeleteTemplateResponse
+	(*PreviewApplyRulesRequest)(nil),             // 160: float.v1.PreviewApplyRulesRequest
+	(*RuleApplicationPreview)(nil),               // 161: float.v1.RuleApplicationPreview
+	(*PreviewApplyRulesResponse)(nil),            // 162: float.v1.PreviewApplyRulesResponse
+	(*ApplyRulesRequest)(nil),                    // 163: float.v1.ApplyRulesRequest
+	(*ApplyRulesProgress)(nil),                   // 164: float.v1.ApplyRulesProgress
+	(*ApplyRulesResult)(nil),                     // 165: float.v1.ApplyRulesResult
+	(*ApplyRulesResponse)(nil),                   // 166: float.v1.ApplyRulesResponse
+	(*Holding)(nil),                              // 167: float.v1.Holding
+	(*GetPortfolioHoldingsRequest)(nil),          // 168: float.v1.GetPortfolioHoldingsRequest
+	(*GetPortfolioHoldingsResponse)(nil),         // 169: float.v1.GetPortfolioHoldingsResponse
+	(*GetPortfolioTimeseriesRequest)(nil),        // 170: float.v1.GetPortfolioTimeseriesRequest
+	(*PortfolioTimeseriesSnapshot)(nil),          // 171: float.v1.PortfolioTimeseriesSnapshot
+	(*GetPortfolioTimeseriesResponse)(nil),       // 172: float.v1.GetPortfolioTimeseriesResponse
+	(*Document)(nil),                             // 173: float.v1.Document
+	(*UploadDocumentRequest)(nil),                // 174: float.v1.UploadDocumentRequest
+	(*UploadDocumentResponse)(nil),               // 175: float.v1.UploadDocumentResponse
+	(*ListDocumentsRequest)(nil),                 // 176: float.v1.ListDocumentsRequest
+	(*ListDocumentsResponse)(nil),                // 177: float.v1.ListDocumentsResponse
+	(*GetDocumentRequest)(nil),                   // 178: float.v1.GetDocumentRequest
+	(*GetDocumentResponse)(nil),                  // 179: float.v1.GetDocumentResponse
+	(*GetDocumentToolInput)(nil),                 // 180: float.v1.GetDocumentToolInput
+	(*GetDocumentContentRequest)(nil),            // 181: float.v1.GetDocumentContentRequest
+	(*GetDocumentContentResponse)(nil),           // 182: float.v1.GetDocumentContentResponse
+	(*UpdateDocumentRequest)(nil),                // 183: float.v1.UpdateDocumentRequest
+	(*UpdateDocumentResponse)(nil),               // 184: float.v1.UpdateDocumentResponse
+	(*DeleteDocumentRequest)(nil),                // 185: float.v1.DeleteDocumentRequest
+	(*DeleteDocumentResponse)(nil),               // 186: float.v1.DeleteDocumentResponse
+	(*StripeLinkedAccount)(nil),                  // 187: float.v1.StripeLinkedAccount
+	(*GetStripeConfigRequest)(nil),               // 188: float.v1.GetStripeConfigRequest
+	(*GetStripeConfigResponse)(nil),              // 189: float.v1.GetStripeConfigResponse
+	(*SetStripeDailyImportEnabledRequest)(nil),   // 190: float.v1.SetStripeDailyImportEnabledRequest
+	(*SetStripeDailyImportEnabledResponse)(nil),  // 191: float.v1.SetStripeDailyImportEnabledResponse
+	(*SetStripeCustomerIdRequest)(nil),           // 192: float.v1.SetStripeCustomerIdRequest
+	(*SetStripeCustomerIdResponse)(nil),          // 193: float.v1.SetStripeCustomerIdResponse
+	(*CreateStripeLinkSessionRequest)(nil),       // 194: float.v1.CreateStripeLinkSessionRequest
+	(*CreateStripeLinkSessionResponse)(nil),      // 195: float.v1.CreateStripeLinkSessionResponse
+	(*LinkedAccountInput)(nil),                   // 196: float.v1.LinkedAccountInput
+	(*CompleteStripeLinkingRequest)(nil),         // 197: float.v1.CompleteStripeLinkingRequest
+	(*CompleteStripeLinkingResponse)(nil),        // 198: float.v1.CompleteStripeLinkingResponse
+	(*ListStripeLinkedAccountsRequest)(nil),      // 199: float.v1.ListStripeLinkedAccountsRequest
+	(*ListStripeLinkedAccountsResponse)(nil),     // 200: float.v1.ListStripeLinkedAccountsResponse
+	(*UnlinkStripeAccountRequest)(nil),           // 201: float.v1.UnlinkStripeAccountRequest
+	(*UnlinkStripeAccountResponse)(nil),          // 202: float.v1.UnlinkStripeAccountResponse
+	(*SetStripeAccountImportFromRequest)(nil),    // 203: float.v1.SetStripeAccountImportFromRequest
+	(*SetStripeAccountImportFromResponse)(nil),   // 204: float.v1.SetStripeAccountImportFromResponse
+	(*FetchStripeTransactionsRequest)(nil),       // 205: float.v1.FetchStripeTransactionsRequest
+	(*FetchStripeTransactionsResponse)(nil),      // 206: float.v1.FetchStripeTransactionsResponse
+	(*ImportStripeTransactionsRequest)(nil),      // 207: float.v1.ImportStripeTransactionsRequest
+	(*AccountCandidates)(nil),                    // 208: float.v1.AccountCandidates
+	(*FetchAllStripeTransactionsRequest)(nil),    // 209: float.v1.FetchAllStripeTransactionsRequest
+	(*FetchAllStripeTransactionsResponse)(nil),   // 210: float.v1.FetchAllStripeTransactionsResponse
+	(*AccountTransactionSelection)(nil),          // 211: float.v1.AccountTransactionSelection
+	(*ImportAllStripeTransactionsRequest)(nil),   // 212: float.v1.ImportAllStripeTransactionsRequest
+	(*RefreshStripeAccountRequest)(nil),          // 213: float.v1.RefreshStripeAccountRequest
+	(*RefreshAllStripeAccountsRequest)(nil),      // 214: float.v1.RefreshAllStripeAccountsRequest
+	(*RefreshStripeAccountProgress)(nil),         // 215: float.v1.RefreshStripeAccountProgress
+	(*RefreshStripeAccountResult)(nil),           // 216: float.v1.RefreshStripeAccountResult
+	(*RefreshStripeAccountResponse)(nil),         // 217: float.v1.RefreshStripeAccountResponse
+	(*SuggestedRule)(nil),                        // 218: float.v1.SuggestedRule
+	(*SuggestRulesRequest)(nil),                  // 219: float.v1.SuggestRulesRequest
+	(*SuggestRulesResponse)(nil),                 // 220: float.v1.SuggestRulesResponse
+	(*RuleIssueGroup)(nil),                       // 221: float.v1.RuleIssueGroup
+	(*FindRuleIssuesRequest)(nil),                // 222: float.v1.FindRuleIssuesRequest
+	(*FindRuleIssuesResponse)(nil),               // 223: float.v1.FindRuleIssuesResponse
+	(*SuggestCategoriesRequest)(nil),             // 224: float.v1.SuggestCategoriesRequest
+	(*SuggestCategoriesResponse)(nil),            // 225: float.v1.SuggestCategoriesResponse
+	(*CategorySuggestions)(nil),                  // 226: float.v1.CategorySuggestions
+	(*CategoryCandidate)(nil),                    // 227: float.v1.CategoryCandidate
+	(*TranslateQueryRequest)(nil),                // 228: float.v1.TranslateQueryRequest
+	(*TranslateQueryResponse)(nil),               // 229: float.v1.TranslateQueryResponse
+	(*AskQuestionRequest)(nil),                   // 230: float.v1.AskQuestionRequest
+	(*AskQuestionResponse)(nil),                  // 231: float.v1.AskQuestionResponse
+	(*GetAlphaVantageConfigRequest)(nil),         // 232: float.v1.GetAlphaVantageConfigRequest
+	(*GetAlphaVantageConfigResponse)(nil),        // 233: float.v1.GetAlphaVantageConfigResponse
+	(*SetAlphaVantageApiKeyRequest)(nil),         // 234: float.v1.SetAlphaVantageApiKeyRequest
+	(*SetAlphaVantageApiKeyResponse)(nil),        // 235: float.v1.SetAlphaVantageApiKeyResponse
+	(*PriceUpdateSchedule)(nil),                  // 236: float.v1.PriceUpdateSchedule
+	(*ListPriceUpdateSchedulesRequest)(nil),      // 237: float.v1.ListPriceUpdateSchedulesRequest
+	(*ListPriceUpdateSchedulesResponse)(nil),     // 238: float.v1.ListPriceUpdateSchedulesResponse
+	(*SetPriceUpdateScheduleRequest)(nil),        // 239: float.v1.SetPriceUpdateScheduleRequest
+	(*SetPriceUpdateScheduleResponse)(nil),       // 240: float.v1.SetPriceUpdateScheduleResponse
+	(*GetAIConfigRequest)(nil),                   // 241: float.v1.GetAIConfigRequest
+	(*GetAIConfigResponse)(nil),                  // 242: float.v1.GetAIConfigResponse
+	(*SetAIModelRequest)(nil),                    // 243: float.v1.SetAIModelRequest
+	(*SetAIModelResponse)(nil),                   // 244: float.v1.SetAIModelResponse
+	(*SetAIPromptRequest)(nil),                   // 245: float.v1.SetAIPromptRequest
+	(*SetAIPromptResponse)(nil),                  // 246: float.v1.SetAIPromptResponse
+	(*SetAIDecisionModelRequest)(nil),            // 247: float.v1.SetAIDecisionModelRequest
+	(*SetAIDecisionModelResponse)(nil),           // 248: float.v1.SetAIDecisionModelResponse
+	(*GetGeneralConfigRequest)(nil),              // 249: float.v1.GetGeneralConfigRequest
+	(*GetGeneralConfigResponse)(nil),             // 250: float.v1.GetGeneralConfigResponse
+	(*SetTimezoneRequest)(nil),                   // 251: float.v1.SetTimezoneRequest
+	(*SetTimezoneResponse)(nil),                  // 252: float.v1.SetTimezoneResponse
+	(*GetNotificationConfigRequest)(nil),         // 253: float.v1.GetNotificationConfigRequest
+	(*GetNotificationConfigResponse)(nil),        // 254: float.v1.GetNotificationConfigResponse
+	(*UpdateNotificationConfigRequest)(nil),      // 255: float.v1.UpdateNotificationConfigRequest
+	(*UpdateNotificationConfigResponse)(nil),     // 256: float.v1.UpdateNotificationConfigResponse
+	(*SendTestNotificationRequest)(nil),          // 257: float.v1.SendTestNotificationRequest
+	(*SendTestNotificationResponse)(nil),         // 258: float.v1.SendTestNotificationResponse
+	(*GetPortfolioSettingsRequest)(nil),          // 259: float.v1.GetPortfolioSettingsRequest
+	(*GetPortfolioSettingsResponse)(nil),         // 260: float.v1.GetPortfolioSettingsResponse
+	(*UpdatePortfolioSettingsRequest)(nil),       // 261: float.v1.UpdatePortfolioSettingsRequest
+	(*UpdatePortfolioSettingsResponse)(nil),      // 262: float.v1.UpdatePortfolioSettingsResponse
+	(*RunHledgerQueryRequest)(nil),               // 263: float.v1.RunHledgerQueryRequest
+	(*RunHledgerQueryResponse)(nil),              // 264: float.v1.RunHledgerQueryResponse
+	(*ExportJournalRequest)(nil),                 // 265: float.v1.ExportJournalRequest
+	(*ExportJournalResponse)(nil),                // 266: float.v1.ExportJournalResponse
+	(*BalanceAssertion)(nil),                     // 267: float.v1.BalanceAssertion
+	(*AccountAssertionStatus)(nil),               // 268: float.v1.AccountAssertionStatus
+	(*GetBalanceAssertionStatusRequest)(nil),     // 269: float.v1.GetBalanceAssertionStatusRequest
+	(*GetBalanceAssertionStatusResponse)(nil),    // 270: float.v1.GetBalanceAssertionStatusResponse
+	(*UnmatchedTransfer)(nil),                    // 271: float.v1.UnmatchedTransfer
+	(*FindUnmatchedTransfersRequest)(nil),        // 272: float.v1.FindUnmatchedTransfersRequest
+	(*FindUnmatchedTransfersResponse)(nil),       // 273: float.v1.FindUnmatchedTransfersResponse
+	(*LogEntry)(nil),                             // 274: float.v1.LogEntry
+	(*StreamLogsRequest)(nil),                    // 275: float.v1.StreamLogsRequest
+	(*StreamLogsResponse)(nil),                   // 276: float.v1.StreamLogsResponse
+	nil,                                          // 277: float.v1.Transaction.TagsEntry
+	nil,                                          // 278: float.v1.AccountRegisterRow.TagsEntry
+	nil,                                          // 279: float.v1.ModifyTagsRequest.TagsEntry
+	nil,                                          // 280: float.v1.AddTransactionRequest.TagsEntry
+	nil,                                          // 281: float.v1.UpdateTransactionRequest.TagsEntry
+	nil,                                          // 282: float.v1.StructuredTransaction.TagsEntry
+	nil,                                          // 283: float.v1.TransactionRule.TagsEntry
+	nil,                                          // 284: float.v1.RuleInput.TagsEntry
+	nil,                                          // 285: float.v1.UpdateRuleRequest.TagsEntry
+	nil,                                          // 286: float.v1.TransactionTemplate.TagsEntry
+	nil,                                          // 287: float.v1.AddTemplateRequest.TagsEntry
+	nil,                                          // 288: float.v1.UpdateTemplateRequest.TagsEntry
+	nil,                                          // 289: float.v1.RuleApplicationPreview.AddTagsEntry
+	nil,                                          // 290: float.v1.SuggestedRule.TagsEntry
+	nil,                                          // 291: float.v1.LogEntry.AttrsEntry
 }
 var file_float_v1_ledger_proto_depIdxs = []int32{
-	51,  // 0: float.v1.Amount.cost:type_name -> float.v1.Cost
-	7,   // 1: float.v1.Amount.cost_basis:type_name -> float.v1.CostBasis
-	6,   // 2: float.v1.CostBasis.cost:type_name -> float.v1.Amount
-	6,   // 3: float.v1.Lot.units:type_name -> float.v1.Amount
-	6,   // 4: float.v1.Lot.unit_cost:type_name -> float.v1.Amount
-	6,   // 5: float.v1.Lot.total_cost:type_name -> float.v1.Amount
-	8,   // 6: float.v1.ListLotsResponse.lots:type_name -> float.v1.Lot
-	6,   // 7: float.v1.Posting.amounts:type_name -> float.v1.Amount
-	266, // 8: float.v1.Posting.balance_assertion:type_name -> float.v1.BalanceAssertion
-	11,  // 9: float.v1.Transaction.postings:type_name -> float.v1.Posting
-	276, // 10: float.v1.Transaction.tags:type_name -> float.v1.Transaction.TagsEntry
-	6,   // 11: float.v1.BalanceRow.amounts:type_name -> float.v1.Amount
-	13,  // 12: float.v1.BalanceReport.rows:type_name -> float.v1.BalanceRow
-	6,   // 13: float.v1.BalanceReport.total:type_name -> float.v1.Amount
-	6,   // 14: float.v1.Account.credit_limit:type_name -> float.v1.Amount
-	6,   // 15: float.v1.NetWorthSnapshot.assets:type_name -> float.v1.Amount
-	6,   // 16: float.v1.NetWorthSnapshot.liabilities:type_name -> float.v1.Amount
-	6,   // 17: float.v1.NetWorthSnapshot.net_worth:type_name -> float.v1.Amount
-	16,  // 18: float.v1.GetNetWorthTimeseriesResponse.snapshots:type_name -> float.v1.NetWorthSnapshot
-	0,   // 19: float.v1.GetNetWorthBreakdownRequest.interval:type_name -> float.v1.ReportInterval
-	1,   // 20: float.v1.NetWorthBreakdownRow.section:type_name -> float.v1.AccountSection
-	28,  // 21: float.v1.NetWorthBreakdownRow.per_period_amounts:type_name -> float.v1.AmountList
-	20,  // 22: float.v1.GetNetWorthBreakdownResponse.periods:type_name -> float.v1.NetWorthPeriod
-	21,  // 23: float.v1.GetNetWorthBreakdownResponse.rows:type_name -> float.v1.NetWorthBreakdownRow
-	28,  // 24: float.v1.GetNetWorthBreakdownResponse.assets:type_name -> float.v1.AmountList
-	28,  // 25: float.v1.GetNetWorthBreakdownResponse.liabilities:type_name -> float.v1.AmountList
-	28,  // 26: float.v1.GetNetWorthBreakdownResponse.net_worth:type_name -> float.v1.AmountList
-	28,  // 27: float.v1.GetNetWorthBreakdownResponse.liquid_net_worth:type_name -> float.v1.AmountList
-	25,  // 28: float.v1.GetCreditUtilizationResponse.utilization:type_name -> float.v1.CreditUtilization
-	6,   // 29: float.v1.CreditUtilization.limit:type_name -> float.v1.Amount
-	6,   // 30: float.v1.CreditUtilization.used:type_name -> float.v1.Amount
-	26,  // 31: float.v1.CreditUtilization.lines:type_name -> float.v1.CreditLine
-	6,   // 32: float.v1.CreditLine.limit:type_name -> float.v1.Amount
-	27,  // 33: float.v1.CreditLine.accounts:type_name -> float.v1.CreditLineAccount
-	6,   // 34: float.v1.CreditLineAccount.used:type_name -> float.v1.Amount
-	6,   // 35: float.v1.AmountList.amounts:type_name -> float.v1.Amount
-	28,  // 36: float.v1.IncomeStatementRow.per_period_amounts:type_name -> float.v1.AmountList
-	6,   // 37: float.v1.IncomeStatementRow.total_amounts:type_name -> float.v1.Amount
-	29,  // 38: float.v1.GetIncomeStatementTimeseriesResponse.rows:type_name -> float.v1.IncomeStatementRow
-	28,  // 39: float.v1.GetIncomeStatementTimeseriesResponse.net_amounts:type_name -> float.v1.AmountList
-	12,  // 40: float.v1.ListTransactionsResponse.transactions:type_name -> float.v1.Transaction
-	14,  // 41: float.v1.GetBalancesResponse.report:type_name -> float.v1.BalanceReport
-	6,   // 42: float.v1.AccountRegisterRow.change:type_name -> float.v1.Amount
-	6,   // 43: float.v1.AccountRegisterRow.running_total:type_name -> float.v1.Amount
-	277, // 44: float.v1.AccountRegisterRow.tags:type_name -> float.v1.AccountRegisterRow.TagsEntry
-	36,  // 45: float.v1.GetAccountRegisterResponse.rows:type_name -> float.v1.AccountRegisterRow
-	15,  // 46: float.v1.ListAccountsResponse.accounts:type_name -> float.v1.Account
-	278, // 47: float.v1.ModifyTagsRequest.tags:type_name -> float.v1.ModifyTagsRequest.TagsEntry
-	12,  // 48: float.v1.UpdateTransactionDateResponse.transaction:type_name -> float.v1.Transaction
-	51,  // 49: float.v1.PostingInput.cost:type_name -> float.v1.Cost
-	266, // 50: float.v1.PostingInput.balance_assertion:type_name -> float.v1.BalanceAssertion
-	7,   // 51: float.v1.PostingInput.cost_basis:type_name -> float.v1.CostBasis
-	52,  // 52: float.v1.AddTransactionRequest.postings:type_name -> float.v1.PostingInput
-	279, // 53: float.v1.AddTransactionRequest.tags:type_name -> float.v1.AddTransactionRequest.TagsEntry
-	12,  // 54: float.v1.AddTransactionResponse.transaction:type_name -> float.v1.Transaction
-	52,  // 55: float.v1.UpdateTransactionRequest.postings:type_name -> float.v1.PostingInput
-	280, // 56: float.v1.UpdateTransactionRequest.tags:type_name -> float.v1.UpdateTransactionRequest.TagsEntry
-	12,  // 57: float.v1.UpdateTransactionResponse.transaction:type_name -> float.v1.Transaction
-	12,  // 58: float.v1.UpdateTransactionStatusResponse.transaction:type_name -> float.v1.Transaction
-	6,   // 59: float.v1.PriceDirective.price:type_name -> float.v1.Amount
-	59,  // 60: float.v1.ListPricesResponse.prices:type_name -> float.v1.PriceDirective
-	59,  // 61: float.v1.AddPriceResponse.price:type_name -> float.v1.PriceDirective
-	59,  // 62: float.v1.BackfillPricesResponse.prices:type_name -> float.v1.PriceDirective
-	59,  // 63: float.v1.GeneratePricesFromCostResponse.added_prices:type_name -> float.v1.PriceDirective
-	2,   // 64: float.v1.AccountDeclaration.liquidity:type_name -> float.v1.Liquidity
-	6,   // 65: float.v1.AccountDeclaration.credit_limit:type_name -> float.v1.Amount
-	70,  // 66: float.v1.ListAccountDeclarationsResponse.declarations:type_name -> float.v1.AccountDeclaration
-	70,  // 67: float.v1.DeclareAccountResponse.declaration:type_name -> float.v1.AccountDeclaration
-	1,   // 68: float.v1.AccountKind.section:type_name -> float.v1.AccountSection
-	79,  // 69: float.v1.ListAccountKindsResponse.kinds:type_name -> float.v1.AccountKind
-	2,   // 70: float.v1.AccountMetadataUpdate.liquidity:type_name -> float.v1.Liquidity
-	6,   // 71: float.v1.AccountMetadataUpdate.credit_limit:type_name -> float.v1.Amount
-	82,  // 72: float.v1.UpdateAccountMetadataRequest.updates:type_name -> float.v1.AccountMetadataUpdate
-	87,  // 73: float.v1.BulkEditOperation.mark_reviewed:type_name -> float.v1.MarkReviewedOperation
-	88,  // 74: float.v1.BulkEditOperation.add_tag:type_name -> float.v1.AddTagOperation
-	89,  // 75: float.v1.BulkEditOperation.remove_tag:type_name -> float.v1.RemoveTagOperation
-	90,  // 76: float.v1.BulkEditOperation.set_payee:type_name -> float.v1.SetPayeeOperation
-	91,  // 77: float.v1.BulkEditOperation.clear_payee:type_name -> float.v1.ClearPayeeOperation
-	92,  // 78: float.v1.BulkEditOperation.delete:type_name -> float.v1.DeleteOperation
-	93,  // 79: float.v1.BulkEditOperation.update_unknown_account:type_name -> float.v1.UpdateUnknownAccountOperation
-	94,  // 80: float.v1.BulkEditOperation.attach_document:type_name -> float.v1.AttachDocumentOperation
-	95,  // 81: float.v1.BulkEditOperation.detach_document:type_name -> float.v1.DetachDocumentOperation
-	96,  // 82: float.v1.BulkEditOperation.set_category_account:type_name -> float.v1.SetCategoryAccountOperation
-	97,  // 83: float.v1.BulkEditTransactionsRequest.operations:type_name -> float.v1.BulkEditOperation
-	12,  // 84: float.v1.BulkEditTransactionsResponse.transactions:type_name -> float.v1.Transaction
-	101, // 85: float.v1.BulkDeleteTransactionsResponse.progress:type_name -> float.v1.BulkDeleteTransactionsProgress
-	102, // 86: float.v1.BulkDeleteTransactionsResponse.result:type_name -> float.v1.BulkDeleteTransactionsResult
-	104, // 87: float.v1.ListSnapshotsResponse.snapshots:type_name -> float.v1.Snapshot
-	111, // 88: float.v1.GetSnapshotDiffResponse.files:type_name -> float.v1.FileDiff
-	114, // 89: float.v1.ListBankProfilesResponse.profiles:type_name -> float.v1.BankProfile
-	114, // 90: float.v1.CreateBankProfileResponse.profile:type_name -> float.v1.BankProfile
-	114, // 91: float.v1.UpdateBankProfileResponse.profile:type_name -> float.v1.BankProfile
-	12,  // 92: float.v1.ImportCandidate.transaction:type_name -> float.v1.Transaction
-	126, // 93: float.v1.PreviewImportResponse.candidates:type_name -> float.v1.ImportCandidate
-	12,  // 94: float.v1.ImportTransactionsResult.transactions:type_name -> float.v1.Transaction
-	129, // 95: float.v1.ImportTransactionsResponse.progress:type_name -> float.v1.ImportProgress
-	130, // 96: float.v1.ImportTransactionsResponse.result:type_name -> float.v1.ImportTransactionsResult
-	52,  // 97: float.v1.StructuredTransaction.postings:type_name -> float.v1.PostingInput
-	281, // 98: float.v1.StructuredTransaction.tags:type_name -> float.v1.StructuredTransaction.TagsEntry
-	134, // 99: float.v1.ImportStructuredTransactionsRequest.transactions:type_name -> float.v1.StructuredTransaction
-	126, // 100: float.v1.ImportStructuredTransactionsResponse.candidates:type_name -> float.v1.ImportCandidate
-	12,  // 101: float.v1.ImportStructuredTransactionsResponse.transactions:type_name -> float.v1.Transaction
-	133, // 102: float.v1.ListImportsResponse.imports:type_name -> float.v1.ImportSummary
-	282, // 103: float.v1.TransactionRule.tags:type_name -> float.v1.TransactionRule.TagsEntry
-	141, // 104: float.v1.ListRulesResponse.rules:type_name -> float.v1.TransactionRule
-	283, // 105: float.v1.RuleInput.tags:type_name -> float.v1.RuleInput.TagsEntry
-	144, // 106: float.v1.AddRuleRequest.rules:type_name -> float.v1.RuleInput
-	141, // 107: float.v1.AddRuleResponse.rules:type_name -> float.v1.TransactionRule
-	284, // 108: float.v1.UpdateRuleRequest.tags:type_name -> float.v1.UpdateRuleRequest.TagsEntry
-	141, // 109: float.v1.UpdateRuleResponse.rule:type_name -> float.v1.TransactionRule
-	152, // 110: float.v1.TransactionTemplate.postings:type_name -> float.v1.TemplatePosting
-	285, // 111: float.v1.TransactionTemplate.tags:type_name -> float.v1.TransactionTemplate.TagsEntry
-	151, // 112: float.v1.ListTemplatesResponse.templates:type_name -> float.v1.TransactionTemplate
-	152, // 113: float.v1.AddTemplateRequest.postings:type_name -> float.v1.TemplatePosting
-	286, // 114: float.v1.AddTemplateRequest.tags:type_name -> float.v1.AddTemplateRequest.TagsEntry
-	152, // 115: float.v1.UpdateTemplateRequest.postings:type_name -> float.v1.TemplatePosting
-	287, // 116: float.v1.UpdateTemplateRequest.tags:type_name -> float.v1.UpdateTemplateRequest.TagsEntry
-	288, // 117: float.v1.RuleApplicationPreview.add_tags:type_name -> float.v1.RuleApplicationPreview.AddTagsEntry
-	160, // 118: float.v1.PreviewApplyRulesResponse.previews:type_name -> float.v1.RuleApplicationPreview
-	163, // 119: float.v1.ApplyRulesResponse.progress:type_name -> float.v1.ApplyRulesProgress
-	164, // 120: float.v1.ApplyRulesResponse.result:type_name -> float.v1.ApplyRulesResult
-	6,   // 121: float.v1.Holding.latest_price:type_name -> float.v1.Amount
-	6,   // 122: float.v1.Holding.current_value:type_name -> float.v1.Amount
-	6,   // 123: float.v1.Holding.book_value:type_name -> float.v1.Amount
-	6,   // 124: float.v1.Holding.unrealized_gain:type_name -> float.v1.Amount
-	166, // 125: float.v1.GetPortfolioHoldingsResponse.holdings:type_name -> float.v1.Holding
-	6,   // 126: float.v1.GetPortfolioHoldingsResponse.total_value:type_name -> float.v1.Amount
-	6,   // 127: float.v1.GetPortfolioHoldingsResponse.currency_totals:type_name -> float.v1.Amount
-	6,   // 128: float.v1.PortfolioTimeseriesSnapshot.total_value:type_name -> float.v1.Amount
-	6,   // 129: float.v1.PortfolioTimeseriesSnapshot.cost_basis:type_name -> float.v1.Amount
-	170, // 130: float.v1.GetPortfolioTimeseriesResponse.snapshots:type_name -> float.v1.PortfolioTimeseriesSnapshot
-	172, // 131: float.v1.UploadDocumentResponse.document:type_name -> float.v1.Document
-	3,   // 132: float.v1.ListDocumentsRequest.link_filter:type_name -> float.v1.DocumentLinkFilter
-	172, // 133: float.v1.ListDocumentsResponse.documents:type_name -> float.v1.Document
-	172, // 134: float.v1.GetDocumentResponse.document:type_name -> float.v1.Document
-	172, // 135: float.v1.UpdateDocumentResponse.document:type_name -> float.v1.Document
-	195, // 136: float.v1.CompleteStripeLinkingRequest.accounts:type_name -> float.v1.LinkedAccountInput
-	186, // 137: float.v1.CompleteStripeLinkingResponse.linked_accounts:type_name -> float.v1.StripeLinkedAccount
-	186, // 138: float.v1.ListStripeLinkedAccountsResponse.accounts:type_name -> float.v1.StripeLinkedAccount
-	186, // 139: float.v1.SetStripeAccountImportFromResponse.account:type_name -> float.v1.StripeLinkedAccount
-	126, // 140: float.v1.FetchStripeTransactionsResponse.candidates:type_name -> float.v1.ImportCandidate
-	186, // 141: float.v1.AccountCandidates.account:type_name -> float.v1.StripeLinkedAccount
-	126, // 142: float.v1.AccountCandidates.candidates:type_name -> float.v1.ImportCandidate
-	207, // 143: float.v1.FetchAllStripeTransactionsResponse.account_candidates:type_name -> float.v1.AccountCandidates
-	210, // 144: float.v1.ImportAllStripeTransactionsRequest.selections:type_name -> float.v1.AccountTransactionSelection
-	214, // 145: float.v1.RefreshStripeAccountResponse.progress:type_name -> float.v1.RefreshStripeAccountProgress
-	215, // 146: float.v1.RefreshStripeAccountResponse.result:type_name -> float.v1.RefreshStripeAccountResult
-	289, // 147: float.v1.SuggestedRule.tags:type_name -> float.v1.SuggestedRule.TagsEntry
-	217, // 148: float.v1.SuggestRulesResponse.suggestions:type_name -> float.v1.SuggestedRule
-	220, // 149: float.v1.FindRuleIssuesResponse.issues:type_name -> float.v1.RuleIssueGroup
-	225, // 150: float.v1.SuggestCategoriesResponse.suggestions:type_name -> float.v1.CategorySuggestions
-	226, // 151: float.v1.CategorySuggestions.candidates:type_name -> float.v1.CategoryCandidate
-	4,   // 152: float.v1.CategoryCandidate.source:type_name -> float.v1.SuggestionSource
-	5,   // 153: float.v1.PriceUpdateSchedule.interval:type_name -> float.v1.PriceUpdateInterval
-	235, // 154: float.v1.ListPriceUpdateSchedulesResponse.schedules:type_name -> float.v1.PriceUpdateSchedule
-	5,   // 155: float.v1.SetPriceUpdateScheduleRequest.interval:type_name -> float.v1.PriceUpdateInterval
-	6,   // 156: float.v1.BalanceAssertion.amount:type_name -> float.v1.Amount
-	6,   // 157: float.v1.AccountAssertionStatus.balance:type_name -> float.v1.Amount
-	12,  // 158: float.v1.AccountAssertionStatus.last_transaction:type_name -> float.v1.Transaction
-	267, // 159: float.v1.GetBalanceAssertionStatusResponse.accounts:type_name -> float.v1.AccountAssertionStatus
-	12,  // 160: float.v1.UnmatchedTransfer.transaction:type_name -> float.v1.Transaction
-	6,   // 161: float.v1.UnmatchedTransfer.amount:type_name -> float.v1.Amount
-	270, // 162: float.v1.FindUnmatchedTransfersResponse.transfers:type_name -> float.v1.UnmatchedTransfer
-	290, // 163: float.v1.LogEntry.attrs:type_name -> float.v1.LogEntry.AttrsEntry
-	273, // 164: float.v1.StreamLogsResponse.entry:type_name -> float.v1.LogEntry
-	32,  // 165: float.v1.LedgerService.ListTransactions:input_type -> float.v1.ListTransactionsRequest
-	37,  // 166: float.v1.LedgerService.GetAccountRegister:input_type -> float.v1.GetAccountRegisterRequest
-	34,  // 167: float.v1.LedgerService.GetBalances:input_type -> float.v1.GetBalancesRequest
-	39,  // 168: float.v1.LedgerService.ListAccounts:input_type -> float.v1.ListAccountsRequest
-	268, // 169: float.v1.LedgerService.GetBalanceAssertionStatus:input_type -> float.v1.GetBalanceAssertionStatusRequest
-	271, // 170: float.v1.LedgerService.FindUnmatchedTransfers:input_type -> float.v1.FindUnmatchedTransfersRequest
-	41,  // 171: float.v1.LedgerService.ListTags:input_type -> float.v1.ListTagsRequest
-	43,  // 172: float.v1.LedgerService.ListPayees:input_type -> float.v1.ListPayeesRequest
-	45,  // 173: float.v1.LedgerService.DeleteTransaction:input_type -> float.v1.DeleteTransactionRequest
-	47,  // 174: float.v1.LedgerService.ModifyTags:input_type -> float.v1.ModifyTagsRequest
-	49,  // 175: float.v1.LedgerService.UpdateTransactionDate:input_type -> float.v1.UpdateTransactionDateRequest
-	55,  // 176: float.v1.LedgerService.UpdateTransaction:input_type -> float.v1.UpdateTransactionRequest
-	53,  // 177: float.v1.LedgerService.AddTransaction:input_type -> float.v1.AddTransactionRequest
-	57,  // 178: float.v1.LedgerService.UpdateTransactionStatus:input_type -> float.v1.UpdateTransactionStatusRequest
-	17,  // 179: float.v1.LedgerService.GetNetWorthTimeseries:input_type -> float.v1.GetNetWorthTimeseriesRequest
-	19,  // 180: float.v1.LedgerService.GetNetWorthBreakdown:input_type -> float.v1.GetNetWorthBreakdownRequest
-	23,  // 181: float.v1.LedgerService.GetCreditUtilization:input_type -> float.v1.GetCreditUtilizationRequest
-	167, // 182: float.v1.LedgerService.GetPortfolioHoldings:input_type -> float.v1.GetPortfolioHoldingsRequest
-	169, // 183: float.v1.LedgerService.GetPortfolioTimeseries:input_type -> float.v1.GetPortfolioTimeseriesRequest
-	60,  // 184: float.v1.LedgerService.ListPrices:input_type -> float.v1.ListPricesRequest
-	62,  // 185: float.v1.LedgerService.AddPrice:input_type -> float.v1.AddPriceRequest
-	64,  // 186: float.v1.LedgerService.DeletePrice:input_type -> float.v1.DeletePriceRequest
-	66,  // 187: float.v1.LedgerService.BackfillPrices:input_type -> float.v1.BackfillPricesRequest
-	68,  // 188: float.v1.LedgerService.GeneratePricesFromCost:input_type -> float.v1.GeneratePricesFromCostRequest
-	71,  // 189: float.v1.LedgerService.ListAccountDeclarations:input_type -> float.v1.ListAccountDeclarationsRequest
-	73,  // 190: float.v1.LedgerService.DeclareAccount:input_type -> float.v1.DeclareAccountRequest
-	75,  // 191: float.v1.LedgerService.DeleteAccountDeclaration:input_type -> float.v1.DeleteAccountDeclarationRequest
-	85,  // 192: float.v1.LedgerService.RenameAccount:input_type -> float.v1.RenameAccountRequest
-	77,  // 193: float.v1.LedgerService.SetAccountClosed:input_type -> float.v1.SetAccountClosedRequest
-	80,  // 194: float.v1.LedgerService.ListAccountKinds:input_type -> float.v1.ListAccountKindsRequest
-	83,  // 195: float.v1.LedgerService.UpdateAccountMetadata:input_type -> float.v1.UpdateAccountMetadataRequest
-	98,  // 196: float.v1.LedgerService.BulkEditTransactions:input_type -> float.v1.BulkEditTransactionsRequest
-	100, // 197: float.v1.LedgerService.BulkDeleteTransactions:input_type -> float.v1.BulkDeleteTransactionsRequest
-	105, // 198: float.v1.LedgerService.ListSnapshots:input_type -> float.v1.ListSnapshotsRequest
-	107, // 199: float.v1.LedgerService.RestoreSnapshot:input_type -> float.v1.RestoreSnapshotRequest
-	109, // 200: float.v1.LedgerService.UndoSnapshot:input_type -> float.v1.UndoSnapshotRequest
-	112, // 201: float.v1.LedgerService.GetSnapshotDiff:input_type -> float.v1.GetSnapshotDiffRequest
-	30,  // 202: float.v1.LedgerService.GetIncomeStatementTimeseries:input_type -> float.v1.GetIncomeStatementTimeseriesRequest
-	115, // 203: float.v1.LedgerService.ListBankProfiles:input_type -> float.v1.ListBankProfilesRequest
-	117, // 204: float.v1.LedgerService.CreateBankProfile:input_type -> float.v1.CreateBankProfileRequest
-	119, // 205: float.v1.LedgerService.GetBankProfileContent:input_type -> float.v1.GetBankProfileContentRequest
-	121, // 206: float.v1.LedgerService.UpdateBankProfile:input_type -> float.v1.UpdateBankProfileRequest
-	123, // 207: float.v1.LedgerService.DeleteBankProfile:input_type -> float.v1.DeleteBankProfileRequest
-	125, // 208: float.v1.LedgerService.PreviewImport:input_type -> float.v1.PreviewImportRequest
-	128, // 209: float.v1.LedgerService.ImportTransactions:input_type -> float.v1.ImportTransactionsRequest
-	135, // 210: float.v1.LedgerService.ImportStructuredTransactions:input_type -> float.v1.ImportStructuredTransactionsRequest
-	132, // 211: float.v1.LedgerService.GetImportedTransactions:input_type -> float.v1.GetImportedTransactionsRequest
-	137, // 212: float.v1.LedgerService.ListImports:input_type -> float.v1.ListImportsRequest
-	139, // 213: float.v1.LedgerService.GetImportFile:input_type -> float.v1.GetImportFileRequest
-	142, // 214: float.v1.LedgerService.ListRules:input_type -> float.v1.ListRulesRequest
-	145, // 215: float.v1.LedgerService.AddRule:input_type -> float.v1.AddRuleRequest
-	147, // 216: float.v1.LedgerService.UpdateRule:input_type -> float.v1.UpdateRuleRequest
-	149, // 217: float.v1.LedgerService.DeleteRule:input_type -> float.v1.DeleteRuleRequest
-	159, // 218: float.v1.LedgerService.PreviewApplyRules:input_type -> float.v1.PreviewApplyRulesRequest
-	162, // 219: float.v1.LedgerService.ApplyRules:input_type -> float.v1.ApplyRulesRequest
-	153, // 220: float.v1.LedgerService.ListTemplates:input_type -> float.v1.ListTemplatesRequest
-	155, // 221: float.v1.LedgerService.AddTemplate:input_type -> float.v1.AddTemplateRequest
-	156, // 222: float.v1.LedgerService.UpdateTemplate:input_type -> float.v1.UpdateTemplateRequest
-	157, // 223: float.v1.LedgerService.DeleteTemplate:input_type -> float.v1.DeleteTemplateRequest
-	173, // 224: float.v1.LedgerService.UploadDocument:input_type -> float.v1.UploadDocumentRequest
-	175, // 225: float.v1.LedgerService.ListDocuments:input_type -> float.v1.ListDocumentsRequest
-	177, // 226: float.v1.LedgerService.GetDocument:input_type -> float.v1.GetDocumentRequest
-	180, // 227: float.v1.LedgerService.GetDocumentContent:input_type -> float.v1.GetDocumentContentRequest
-	182, // 228: float.v1.LedgerService.UpdateDocument:input_type -> float.v1.UpdateDocumentRequest
-	184, // 229: float.v1.LedgerService.DeleteDocument:input_type -> float.v1.DeleteDocumentRequest
-	187, // 230: float.v1.LedgerService.GetStripeConfig:input_type -> float.v1.GetStripeConfigRequest
-	193, // 231: float.v1.LedgerService.CreateStripeLinkSession:input_type -> float.v1.CreateStripeLinkSessionRequest
-	196, // 232: float.v1.LedgerService.CompleteStripeLinking:input_type -> float.v1.CompleteStripeLinkingRequest
-	198, // 233: float.v1.LedgerService.ListStripeLinkedAccounts:input_type -> float.v1.ListStripeLinkedAccountsRequest
-	200, // 234: float.v1.LedgerService.UnlinkStripeAccount:input_type -> float.v1.UnlinkStripeAccountRequest
-	202, // 235: float.v1.LedgerService.SetStripeAccountImportFrom:input_type -> float.v1.SetStripeAccountImportFromRequest
-	204, // 236: float.v1.LedgerService.FetchStripeTransactions:input_type -> float.v1.FetchStripeTransactionsRequest
-	206, // 237: float.v1.LedgerService.ImportStripeTransactions:input_type -> float.v1.ImportStripeTransactionsRequest
-	208, // 238: float.v1.LedgerService.FetchAllStripeTransactions:input_type -> float.v1.FetchAllStripeTransactionsRequest
-	211, // 239: float.v1.LedgerService.ImportAllStripeTransactions:input_type -> float.v1.ImportAllStripeTransactionsRequest
-	212, // 240: float.v1.LedgerService.RefreshStripeAccount:input_type -> float.v1.RefreshStripeAccountRequest
-	213, // 241: float.v1.LedgerService.RefreshAllStripeAccounts:input_type -> float.v1.RefreshAllStripeAccountsRequest
-	218, // 242: float.v1.LedgerService.SuggestRules:input_type -> float.v1.SuggestRulesRequest
-	221, // 243: float.v1.LedgerService.FindRuleIssues:input_type -> float.v1.FindRuleIssuesRequest
-	227, // 244: float.v1.LedgerService.TranslateQuery:input_type -> float.v1.TranslateQueryRequest
-	229, // 245: float.v1.LedgerService.AskQuestion:input_type -> float.v1.AskQuestionRequest
-	223, // 246: float.v1.LedgerService.SuggestCategories:input_type -> float.v1.SuggestCategoriesRequest
-	231, // 247: float.v1.LedgerService.GetAlphaVantageConfig:input_type -> float.v1.GetAlphaVantageConfigRequest
-	233, // 248: float.v1.LedgerService.SetAlphaVantageApiKey:input_type -> float.v1.SetAlphaVantageApiKeyRequest
-	236, // 249: float.v1.LedgerService.ListPriceUpdateSchedules:input_type -> float.v1.ListPriceUpdateSchedulesRequest
-	238, // 250: float.v1.LedgerService.SetPriceUpdateSchedule:input_type -> float.v1.SetPriceUpdateScheduleRequest
-	240, // 251: float.v1.LedgerService.GetAIConfig:input_type -> float.v1.GetAIConfigRequest
-	242, // 252: float.v1.LedgerService.SetAIModel:input_type -> float.v1.SetAIModelRequest
-	244, // 253: float.v1.LedgerService.SetAIPrompt:input_type -> float.v1.SetAIPromptRequest
-	246, // 254: float.v1.LedgerService.SetAIDecisionModel:input_type -> float.v1.SetAIDecisionModelRequest
-	191, // 255: float.v1.LedgerService.SetStripeCustomerId:input_type -> float.v1.SetStripeCustomerIdRequest
-	189, // 256: float.v1.LedgerService.SetStripeDailyImportEnabled:input_type -> float.v1.SetStripeDailyImportEnabledRequest
-	248, // 257: float.v1.LedgerService.GetGeneralConfig:input_type -> float.v1.GetGeneralConfigRequest
-	250, // 258: float.v1.LedgerService.SetTimezone:input_type -> float.v1.SetTimezoneRequest
-	252, // 259: float.v1.LedgerService.GetNotificationConfig:input_type -> float.v1.GetNotificationConfigRequest
-	254, // 260: float.v1.LedgerService.UpdateNotificationConfig:input_type -> float.v1.UpdateNotificationConfigRequest
-	256, // 261: float.v1.LedgerService.SendTestNotification:input_type -> float.v1.SendTestNotificationRequest
-	258, // 262: float.v1.LedgerService.GetPortfolioSettings:input_type -> float.v1.GetPortfolioSettingsRequest
-	260, // 263: float.v1.LedgerService.UpdatePortfolioSettings:input_type -> float.v1.UpdatePortfolioSettingsRequest
-	262, // 264: float.v1.LedgerService.RunHledgerQuery:input_type -> float.v1.RunHledgerQueryRequest
-	274, // 265: float.v1.LedgerService.StreamLogs:input_type -> float.v1.StreamLogsRequest
-	264, // 266: float.v1.LedgerService.ExportJournal:input_type -> float.v1.ExportJournalRequest
-	9,   // 267: float.v1.LedgerService.ListLots:input_type -> float.v1.ListLotsRequest
-	33,  // 268: float.v1.LedgerService.ListTransactions:output_type -> float.v1.ListTransactionsResponse
-	38,  // 269: float.v1.LedgerService.GetAccountRegister:output_type -> float.v1.GetAccountRegisterResponse
-	35,  // 270: float.v1.LedgerService.GetBalances:output_type -> float.v1.GetBalancesResponse
-	40,  // 271: float.v1.LedgerService.ListAccounts:output_type -> float.v1.ListAccountsResponse
-	269, // 272: float.v1.LedgerService.GetBalanceAssertionStatus:output_type -> float.v1.GetBalanceAssertionStatusResponse
-	272, // 273: float.v1.LedgerService.FindUnmatchedTransfers:output_type -> float.v1.FindUnmatchedTransfersResponse
-	42,  // 274: float.v1.LedgerService.ListTags:output_type -> float.v1.ListTagsResponse
-	44,  // 275: float.v1.LedgerService.ListPayees:output_type -> float.v1.ListPayeesResponse
-	46,  // 276: float.v1.LedgerService.DeleteTransaction:output_type -> float.v1.DeleteTransactionResponse
-	48,  // 277: float.v1.LedgerService.ModifyTags:output_type -> float.v1.ModifyTagsResponse
-	50,  // 278: float.v1.LedgerService.UpdateTransactionDate:output_type -> float.v1.UpdateTransactionDateResponse
-	56,  // 279: float.v1.LedgerService.UpdateTransaction:output_type -> float.v1.UpdateTransactionResponse
-	54,  // 280: float.v1.LedgerService.AddTransaction:output_type -> float.v1.AddTransactionResponse
-	58,  // 281: float.v1.LedgerService.UpdateTransactionStatus:output_type -> float.v1.UpdateTransactionStatusResponse
-	18,  // 282: float.v1.LedgerService.GetNetWorthTimeseries:output_type -> float.v1.GetNetWorthTimeseriesResponse
-	22,  // 283: float.v1.LedgerService.GetNetWorthBreakdown:output_type -> float.v1.GetNetWorthBreakdownResponse
-	24,  // 284: float.v1.LedgerService.GetCreditUtilization:output_type -> float.v1.GetCreditUtilizationResponse
-	168, // 285: float.v1.LedgerService.GetPortfolioHoldings:output_type -> float.v1.GetPortfolioHoldingsResponse
-	171, // 286: float.v1.LedgerService.GetPortfolioTimeseries:output_type -> float.v1.GetPortfolioTimeseriesResponse
-	61,  // 287: float.v1.LedgerService.ListPrices:output_type -> float.v1.ListPricesResponse
-	63,  // 288: float.v1.LedgerService.AddPrice:output_type -> float.v1.AddPriceResponse
-	65,  // 289: float.v1.LedgerService.DeletePrice:output_type -> float.v1.DeletePriceResponse
-	67,  // 290: float.v1.LedgerService.BackfillPrices:output_type -> float.v1.BackfillPricesResponse
-	69,  // 291: float.v1.LedgerService.GeneratePricesFromCost:output_type -> float.v1.GeneratePricesFromCostResponse
-	72,  // 292: float.v1.LedgerService.ListAccountDeclarations:output_type -> float.v1.ListAccountDeclarationsResponse
-	74,  // 293: float.v1.LedgerService.DeclareAccount:output_type -> float.v1.DeclareAccountResponse
-	76,  // 294: float.v1.LedgerService.DeleteAccountDeclaration:output_type -> float.v1.DeleteAccountDeclarationResponse
-	86,  // 295: float.v1.LedgerService.RenameAccount:output_type -> float.v1.RenameAccountResponse
-	78,  // 296: float.v1.LedgerService.SetAccountClosed:output_type -> float.v1.SetAccountClosedResponse
-	81,  // 297: float.v1.LedgerService.ListAccountKinds:output_type -> float.v1.ListAccountKindsResponse
-	84,  // 298: float.v1.LedgerService.UpdateAccountMetadata:output_type -> float.v1.UpdateAccountMetadataResponse
-	99,  // 299: float.v1.LedgerService.BulkEditTransactions:output_type -> float.v1.BulkEditTransactionsResponse
-	103, // 300: float.v1.LedgerService.BulkDeleteTransactions:output_type -> float.v1.BulkDeleteTransactionsResponse
-	106, // 301: float.v1.LedgerService.ListSnapshots:output_type -> float.v1.ListSnapshotsResponse
-	108, // 302: float.v1.LedgerService.RestoreSnapshot:output_type -> float.v1.RestoreSnapshotResponse
-	110, // 303: float.v1.LedgerService.UndoSnapshot:output_type -> float.v1.UndoSnapshotResponse
-	113, // 304: float.v1.LedgerService.GetSnapshotDiff:output_type -> float.v1.GetSnapshotDiffResponse
-	31,  // 305: float.v1.LedgerService.GetIncomeStatementTimeseries:output_type -> float.v1.GetIncomeStatementTimeseriesResponse
-	116, // 306: float.v1.LedgerService.ListBankProfiles:output_type -> float.v1.ListBankProfilesResponse
-	118, // 307: float.v1.LedgerService.CreateBankProfile:output_type -> float.v1.CreateBankProfileResponse
-	120, // 308: float.v1.LedgerService.GetBankProfileContent:output_type -> float.v1.GetBankProfileContentResponse
-	122, // 309: float.v1.LedgerService.UpdateBankProfile:output_type -> float.v1.UpdateBankProfileResponse
-	124, // 310: float.v1.LedgerService.DeleteBankProfile:output_type -> float.v1.DeleteBankProfileResponse
-	127, // 311: float.v1.LedgerService.PreviewImport:output_type -> float.v1.PreviewImportResponse
-	131, // 312: float.v1.LedgerService.ImportTransactions:output_type -> float.v1.ImportTransactionsResponse
-	136, // 313: float.v1.LedgerService.ImportStructuredTransactions:output_type -> float.v1.ImportStructuredTransactionsResponse
-	33,  // 314: float.v1.LedgerService.GetImportedTransactions:output_type -> float.v1.ListTransactionsResponse
-	138, // 315: float.v1.LedgerService.ListImports:output_type -> float.v1.ListImportsResponse
-	140, // 316: float.v1.LedgerService.GetImportFile:output_type -> float.v1.GetImportFileResponse
-	143, // 317: float.v1.LedgerService.ListRules:output_type -> float.v1.ListRulesResponse
-	146, // 318: float.v1.LedgerService.AddRule:output_type -> float.v1.AddRuleResponse
-	148, // 319: float.v1.LedgerService.UpdateRule:output_type -> float.v1.UpdateRuleResponse
-	150, // 320: float.v1.LedgerService.DeleteRule:output_type -> float.v1.DeleteRuleResponse
-	161, // 321: float.v1.LedgerService.PreviewApplyRules:output_type -> float.v1.PreviewApplyRulesResponse
-	165, // 322: float.v1.LedgerService.ApplyRules:output_type -> float.v1.ApplyRulesResponse
-	154, // 323: float.v1.LedgerService.ListTemplates:output_type -> float.v1.ListTemplatesResponse
-	151, // 324: float.v1.LedgerService.AddTemplate:output_type -> float.v1.TransactionTemplate
-	151, // 325: float.v1.LedgerService.UpdateTemplate:output_type -> float.v1.TransactionTemplate
-	158, // 326: float.v1.LedgerService.DeleteTemplate:output_type -> float.v1.DeleteTemplateResponse
-	174, // 327: float.v1.LedgerService.UploadDocument:output_type -> float.v1.UploadDocumentResponse
-	176, // 328: float.v1.LedgerService.ListDocuments:output_type -> float.v1.ListDocumentsResponse
-	178, // 329: float.v1.LedgerService.GetDocument:output_type -> float.v1.GetDocumentResponse
-	181, // 330: float.v1.LedgerService.GetDocumentContent:output_type -> float.v1.GetDocumentContentResponse
-	183, // 331: float.v1.LedgerService.UpdateDocument:output_type -> float.v1.UpdateDocumentResponse
-	185, // 332: float.v1.LedgerService.DeleteDocument:output_type -> float.v1.DeleteDocumentResponse
-	188, // 333: float.v1.LedgerService.GetStripeConfig:output_type -> float.v1.GetStripeConfigResponse
-	194, // 334: float.v1.LedgerService.CreateStripeLinkSession:output_type -> float.v1.CreateStripeLinkSessionResponse
-	197, // 335: float.v1.LedgerService.CompleteStripeLinking:output_type -> float.v1.CompleteStripeLinkingResponse
-	199, // 336: float.v1.LedgerService.ListStripeLinkedAccounts:output_type -> float.v1.ListStripeLinkedAccountsResponse
-	201, // 337: float.v1.LedgerService.UnlinkStripeAccount:output_type -> float.v1.UnlinkStripeAccountResponse
-	203, // 338: float.v1.LedgerService.SetStripeAccountImportFrom:output_type -> float.v1.SetStripeAccountImportFromResponse
-	205, // 339: float.v1.LedgerService.FetchStripeTransactions:output_type -> float.v1.FetchStripeTransactionsResponse
-	131, // 340: float.v1.LedgerService.ImportStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
-	209, // 341: float.v1.LedgerService.FetchAllStripeTransactions:output_type -> float.v1.FetchAllStripeTransactionsResponse
-	131, // 342: float.v1.LedgerService.ImportAllStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
-	216, // 343: float.v1.LedgerService.RefreshStripeAccount:output_type -> float.v1.RefreshStripeAccountResponse
-	216, // 344: float.v1.LedgerService.RefreshAllStripeAccounts:output_type -> float.v1.RefreshStripeAccountResponse
-	219, // 345: float.v1.LedgerService.SuggestRules:output_type -> float.v1.SuggestRulesResponse
-	222, // 346: float.v1.LedgerService.FindRuleIssues:output_type -> float.v1.FindRuleIssuesResponse
-	228, // 347: float.v1.LedgerService.TranslateQuery:output_type -> float.v1.TranslateQueryResponse
-	230, // 348: float.v1.LedgerService.AskQuestion:output_type -> float.v1.AskQuestionResponse
-	224, // 349: float.v1.LedgerService.SuggestCategories:output_type -> float.v1.SuggestCategoriesResponse
-	232, // 350: float.v1.LedgerService.GetAlphaVantageConfig:output_type -> float.v1.GetAlphaVantageConfigResponse
-	234, // 351: float.v1.LedgerService.SetAlphaVantageApiKey:output_type -> float.v1.SetAlphaVantageApiKeyResponse
-	237, // 352: float.v1.LedgerService.ListPriceUpdateSchedules:output_type -> float.v1.ListPriceUpdateSchedulesResponse
-	239, // 353: float.v1.LedgerService.SetPriceUpdateSchedule:output_type -> float.v1.SetPriceUpdateScheduleResponse
-	241, // 354: float.v1.LedgerService.GetAIConfig:output_type -> float.v1.GetAIConfigResponse
-	243, // 355: float.v1.LedgerService.SetAIModel:output_type -> float.v1.SetAIModelResponse
-	245, // 356: float.v1.LedgerService.SetAIPrompt:output_type -> float.v1.SetAIPromptResponse
-	247, // 357: float.v1.LedgerService.SetAIDecisionModel:output_type -> float.v1.SetAIDecisionModelResponse
-	192, // 358: float.v1.LedgerService.SetStripeCustomerId:output_type -> float.v1.SetStripeCustomerIdResponse
-	190, // 359: float.v1.LedgerService.SetStripeDailyImportEnabled:output_type -> float.v1.SetStripeDailyImportEnabledResponse
-	249, // 360: float.v1.LedgerService.GetGeneralConfig:output_type -> float.v1.GetGeneralConfigResponse
-	251, // 361: float.v1.LedgerService.SetTimezone:output_type -> float.v1.SetTimezoneResponse
-	253, // 362: float.v1.LedgerService.GetNotificationConfig:output_type -> float.v1.GetNotificationConfigResponse
-	255, // 363: float.v1.LedgerService.UpdateNotificationConfig:output_type -> float.v1.UpdateNotificationConfigResponse
-	257, // 364: float.v1.LedgerService.SendTestNotification:output_type -> float.v1.SendTestNotificationResponse
-	259, // 365: float.v1.LedgerService.GetPortfolioSettings:output_type -> float.v1.GetPortfolioSettingsResponse
-	261, // 366: float.v1.LedgerService.UpdatePortfolioSettings:output_type -> float.v1.UpdatePortfolioSettingsResponse
-	263, // 367: float.v1.LedgerService.RunHledgerQuery:output_type -> float.v1.RunHledgerQueryResponse
-	275, // 368: float.v1.LedgerService.StreamLogs:output_type -> float.v1.StreamLogsResponse
-	265, // 369: float.v1.LedgerService.ExportJournal:output_type -> float.v1.ExportJournalResponse
-	10,  // 370: float.v1.LedgerService.ListLots:output_type -> float.v1.ListLotsResponse
-	268, // [268:371] is the sub-list for method output_type
-	165, // [165:268] is the sub-list for method input_type
-	165, // [165:165] is the sub-list for extension type_name
-	165, // [165:165] is the sub-list for extension extendee
-	0,   // [0:165] is the sub-list for field type_name
+	52,  // 0: float.v1.Amount.cost:type_name -> float.v1.Cost
+	8,   // 1: float.v1.Amount.cost_basis:type_name -> float.v1.CostBasis
+	7,   // 2: float.v1.CostBasis.cost:type_name -> float.v1.Amount
+	7,   // 3: float.v1.Lot.units:type_name -> float.v1.Amount
+	7,   // 4: float.v1.Lot.unit_cost:type_name -> float.v1.Amount
+	7,   // 5: float.v1.Lot.total_cost:type_name -> float.v1.Amount
+	9,   // 6: float.v1.ListLotsResponse.lots:type_name -> float.v1.Lot
+	7,   // 7: float.v1.Posting.amounts:type_name -> float.v1.Amount
+	267, // 8: float.v1.Posting.balance_assertion:type_name -> float.v1.BalanceAssertion
+	0,   // 9: float.v1.Posting.type:type_name -> float.v1.PostingType
+	12,  // 10: float.v1.Transaction.postings:type_name -> float.v1.Posting
+	277, // 11: float.v1.Transaction.tags:type_name -> float.v1.Transaction.TagsEntry
+	7,   // 12: float.v1.BalanceRow.amounts:type_name -> float.v1.Amount
+	14,  // 13: float.v1.BalanceReport.rows:type_name -> float.v1.BalanceRow
+	7,   // 14: float.v1.BalanceReport.total:type_name -> float.v1.Amount
+	7,   // 15: float.v1.Account.credit_limit:type_name -> float.v1.Amount
+	7,   // 16: float.v1.NetWorthSnapshot.assets:type_name -> float.v1.Amount
+	7,   // 17: float.v1.NetWorthSnapshot.liabilities:type_name -> float.v1.Amount
+	7,   // 18: float.v1.NetWorthSnapshot.net_worth:type_name -> float.v1.Amount
+	17,  // 19: float.v1.GetNetWorthTimeseriesResponse.snapshots:type_name -> float.v1.NetWorthSnapshot
+	1,   // 20: float.v1.GetNetWorthBreakdownRequest.interval:type_name -> float.v1.ReportInterval
+	2,   // 21: float.v1.NetWorthBreakdownRow.section:type_name -> float.v1.AccountSection
+	29,  // 22: float.v1.NetWorthBreakdownRow.per_period_amounts:type_name -> float.v1.AmountList
+	21,  // 23: float.v1.GetNetWorthBreakdownResponse.periods:type_name -> float.v1.NetWorthPeriod
+	22,  // 24: float.v1.GetNetWorthBreakdownResponse.rows:type_name -> float.v1.NetWorthBreakdownRow
+	29,  // 25: float.v1.GetNetWorthBreakdownResponse.assets:type_name -> float.v1.AmountList
+	29,  // 26: float.v1.GetNetWorthBreakdownResponse.liabilities:type_name -> float.v1.AmountList
+	29,  // 27: float.v1.GetNetWorthBreakdownResponse.net_worth:type_name -> float.v1.AmountList
+	29,  // 28: float.v1.GetNetWorthBreakdownResponse.liquid_net_worth:type_name -> float.v1.AmountList
+	26,  // 29: float.v1.GetCreditUtilizationResponse.utilization:type_name -> float.v1.CreditUtilization
+	7,   // 30: float.v1.CreditUtilization.limit:type_name -> float.v1.Amount
+	7,   // 31: float.v1.CreditUtilization.used:type_name -> float.v1.Amount
+	27,  // 32: float.v1.CreditUtilization.lines:type_name -> float.v1.CreditLine
+	7,   // 33: float.v1.CreditLine.limit:type_name -> float.v1.Amount
+	28,  // 34: float.v1.CreditLine.accounts:type_name -> float.v1.CreditLineAccount
+	7,   // 35: float.v1.CreditLineAccount.used:type_name -> float.v1.Amount
+	7,   // 36: float.v1.AmountList.amounts:type_name -> float.v1.Amount
+	29,  // 37: float.v1.IncomeStatementRow.per_period_amounts:type_name -> float.v1.AmountList
+	7,   // 38: float.v1.IncomeStatementRow.total_amounts:type_name -> float.v1.Amount
+	30,  // 39: float.v1.GetIncomeStatementTimeseriesResponse.rows:type_name -> float.v1.IncomeStatementRow
+	29,  // 40: float.v1.GetIncomeStatementTimeseriesResponse.net_amounts:type_name -> float.v1.AmountList
+	13,  // 41: float.v1.ListTransactionsResponse.transactions:type_name -> float.v1.Transaction
+	15,  // 42: float.v1.GetBalancesResponse.report:type_name -> float.v1.BalanceReport
+	7,   // 43: float.v1.AccountRegisterRow.change:type_name -> float.v1.Amount
+	7,   // 44: float.v1.AccountRegisterRow.running_total:type_name -> float.v1.Amount
+	278, // 45: float.v1.AccountRegisterRow.tags:type_name -> float.v1.AccountRegisterRow.TagsEntry
+	37,  // 46: float.v1.GetAccountRegisterResponse.rows:type_name -> float.v1.AccountRegisterRow
+	16,  // 47: float.v1.ListAccountsResponse.accounts:type_name -> float.v1.Account
+	279, // 48: float.v1.ModifyTagsRequest.tags:type_name -> float.v1.ModifyTagsRequest.TagsEntry
+	13,  // 49: float.v1.UpdateTransactionDateResponse.transaction:type_name -> float.v1.Transaction
+	52,  // 50: float.v1.PostingInput.cost:type_name -> float.v1.Cost
+	267, // 51: float.v1.PostingInput.balance_assertion:type_name -> float.v1.BalanceAssertion
+	8,   // 52: float.v1.PostingInput.cost_basis:type_name -> float.v1.CostBasis
+	0,   // 53: float.v1.PostingInput.type:type_name -> float.v1.PostingType
+	53,  // 54: float.v1.AddTransactionRequest.postings:type_name -> float.v1.PostingInput
+	280, // 55: float.v1.AddTransactionRequest.tags:type_name -> float.v1.AddTransactionRequest.TagsEntry
+	13,  // 56: float.v1.AddTransactionResponse.transaction:type_name -> float.v1.Transaction
+	53,  // 57: float.v1.UpdateTransactionRequest.postings:type_name -> float.v1.PostingInput
+	281, // 58: float.v1.UpdateTransactionRequest.tags:type_name -> float.v1.UpdateTransactionRequest.TagsEntry
+	13,  // 59: float.v1.UpdateTransactionResponse.transaction:type_name -> float.v1.Transaction
+	13,  // 60: float.v1.UpdateTransactionStatusResponse.transaction:type_name -> float.v1.Transaction
+	7,   // 61: float.v1.PriceDirective.price:type_name -> float.v1.Amount
+	60,  // 62: float.v1.ListPricesResponse.prices:type_name -> float.v1.PriceDirective
+	60,  // 63: float.v1.AddPriceResponse.price:type_name -> float.v1.PriceDirective
+	60,  // 64: float.v1.BackfillPricesResponse.prices:type_name -> float.v1.PriceDirective
+	60,  // 65: float.v1.GeneratePricesFromCostResponse.added_prices:type_name -> float.v1.PriceDirective
+	3,   // 66: float.v1.AccountDeclaration.liquidity:type_name -> float.v1.Liquidity
+	7,   // 67: float.v1.AccountDeclaration.credit_limit:type_name -> float.v1.Amount
+	71,  // 68: float.v1.ListAccountDeclarationsResponse.declarations:type_name -> float.v1.AccountDeclaration
+	71,  // 69: float.v1.DeclareAccountResponse.declaration:type_name -> float.v1.AccountDeclaration
+	2,   // 70: float.v1.AccountKind.section:type_name -> float.v1.AccountSection
+	80,  // 71: float.v1.ListAccountKindsResponse.kinds:type_name -> float.v1.AccountKind
+	3,   // 72: float.v1.AccountMetadataUpdate.liquidity:type_name -> float.v1.Liquidity
+	7,   // 73: float.v1.AccountMetadataUpdate.credit_limit:type_name -> float.v1.Amount
+	83,  // 74: float.v1.UpdateAccountMetadataRequest.updates:type_name -> float.v1.AccountMetadataUpdate
+	88,  // 75: float.v1.BulkEditOperation.mark_reviewed:type_name -> float.v1.MarkReviewedOperation
+	89,  // 76: float.v1.BulkEditOperation.add_tag:type_name -> float.v1.AddTagOperation
+	90,  // 77: float.v1.BulkEditOperation.remove_tag:type_name -> float.v1.RemoveTagOperation
+	91,  // 78: float.v1.BulkEditOperation.set_payee:type_name -> float.v1.SetPayeeOperation
+	92,  // 79: float.v1.BulkEditOperation.clear_payee:type_name -> float.v1.ClearPayeeOperation
+	93,  // 80: float.v1.BulkEditOperation.delete:type_name -> float.v1.DeleteOperation
+	94,  // 81: float.v1.BulkEditOperation.update_unknown_account:type_name -> float.v1.UpdateUnknownAccountOperation
+	95,  // 82: float.v1.BulkEditOperation.attach_document:type_name -> float.v1.AttachDocumentOperation
+	96,  // 83: float.v1.BulkEditOperation.detach_document:type_name -> float.v1.DetachDocumentOperation
+	97,  // 84: float.v1.BulkEditOperation.set_category_account:type_name -> float.v1.SetCategoryAccountOperation
+	98,  // 85: float.v1.BulkEditTransactionsRequest.operations:type_name -> float.v1.BulkEditOperation
+	13,  // 86: float.v1.BulkEditTransactionsResponse.transactions:type_name -> float.v1.Transaction
+	102, // 87: float.v1.BulkDeleteTransactionsResponse.progress:type_name -> float.v1.BulkDeleteTransactionsProgress
+	103, // 88: float.v1.BulkDeleteTransactionsResponse.result:type_name -> float.v1.BulkDeleteTransactionsResult
+	105, // 89: float.v1.ListSnapshotsResponse.snapshots:type_name -> float.v1.Snapshot
+	112, // 90: float.v1.GetSnapshotDiffResponse.files:type_name -> float.v1.FileDiff
+	115, // 91: float.v1.ListBankProfilesResponse.profiles:type_name -> float.v1.BankProfile
+	115, // 92: float.v1.CreateBankProfileResponse.profile:type_name -> float.v1.BankProfile
+	115, // 93: float.v1.UpdateBankProfileResponse.profile:type_name -> float.v1.BankProfile
+	13,  // 94: float.v1.ImportCandidate.transaction:type_name -> float.v1.Transaction
+	127, // 95: float.v1.PreviewImportResponse.candidates:type_name -> float.v1.ImportCandidate
+	13,  // 96: float.v1.ImportTransactionsResult.transactions:type_name -> float.v1.Transaction
+	130, // 97: float.v1.ImportTransactionsResponse.progress:type_name -> float.v1.ImportProgress
+	131, // 98: float.v1.ImportTransactionsResponse.result:type_name -> float.v1.ImportTransactionsResult
+	53,  // 99: float.v1.StructuredTransaction.postings:type_name -> float.v1.PostingInput
+	282, // 100: float.v1.StructuredTransaction.tags:type_name -> float.v1.StructuredTransaction.TagsEntry
+	135, // 101: float.v1.ImportStructuredTransactionsRequest.transactions:type_name -> float.v1.StructuredTransaction
+	127, // 102: float.v1.ImportStructuredTransactionsResponse.candidates:type_name -> float.v1.ImportCandidate
+	13,  // 103: float.v1.ImportStructuredTransactionsResponse.transactions:type_name -> float.v1.Transaction
+	134, // 104: float.v1.ListImportsResponse.imports:type_name -> float.v1.ImportSummary
+	283, // 105: float.v1.TransactionRule.tags:type_name -> float.v1.TransactionRule.TagsEntry
+	142, // 106: float.v1.ListRulesResponse.rules:type_name -> float.v1.TransactionRule
+	284, // 107: float.v1.RuleInput.tags:type_name -> float.v1.RuleInput.TagsEntry
+	145, // 108: float.v1.AddRuleRequest.rules:type_name -> float.v1.RuleInput
+	142, // 109: float.v1.AddRuleResponse.rules:type_name -> float.v1.TransactionRule
+	285, // 110: float.v1.UpdateRuleRequest.tags:type_name -> float.v1.UpdateRuleRequest.TagsEntry
+	142, // 111: float.v1.UpdateRuleResponse.rule:type_name -> float.v1.TransactionRule
+	153, // 112: float.v1.TransactionTemplate.postings:type_name -> float.v1.TemplatePosting
+	286, // 113: float.v1.TransactionTemplate.tags:type_name -> float.v1.TransactionTemplate.TagsEntry
+	152, // 114: float.v1.ListTemplatesResponse.templates:type_name -> float.v1.TransactionTemplate
+	153, // 115: float.v1.AddTemplateRequest.postings:type_name -> float.v1.TemplatePosting
+	287, // 116: float.v1.AddTemplateRequest.tags:type_name -> float.v1.AddTemplateRequest.TagsEntry
+	153, // 117: float.v1.UpdateTemplateRequest.postings:type_name -> float.v1.TemplatePosting
+	288, // 118: float.v1.UpdateTemplateRequest.tags:type_name -> float.v1.UpdateTemplateRequest.TagsEntry
+	289, // 119: float.v1.RuleApplicationPreview.add_tags:type_name -> float.v1.RuleApplicationPreview.AddTagsEntry
+	161, // 120: float.v1.PreviewApplyRulesResponse.previews:type_name -> float.v1.RuleApplicationPreview
+	164, // 121: float.v1.ApplyRulesResponse.progress:type_name -> float.v1.ApplyRulesProgress
+	165, // 122: float.v1.ApplyRulesResponse.result:type_name -> float.v1.ApplyRulesResult
+	7,   // 123: float.v1.Holding.latest_price:type_name -> float.v1.Amount
+	7,   // 124: float.v1.Holding.current_value:type_name -> float.v1.Amount
+	7,   // 125: float.v1.Holding.book_value:type_name -> float.v1.Amount
+	7,   // 126: float.v1.Holding.unrealized_gain:type_name -> float.v1.Amount
+	167, // 127: float.v1.GetPortfolioHoldingsResponse.holdings:type_name -> float.v1.Holding
+	7,   // 128: float.v1.GetPortfolioHoldingsResponse.total_value:type_name -> float.v1.Amount
+	7,   // 129: float.v1.GetPortfolioHoldingsResponse.currency_totals:type_name -> float.v1.Amount
+	7,   // 130: float.v1.PortfolioTimeseriesSnapshot.total_value:type_name -> float.v1.Amount
+	7,   // 131: float.v1.PortfolioTimeseriesSnapshot.cost_basis:type_name -> float.v1.Amount
+	171, // 132: float.v1.GetPortfolioTimeseriesResponse.snapshots:type_name -> float.v1.PortfolioTimeseriesSnapshot
+	173, // 133: float.v1.UploadDocumentResponse.document:type_name -> float.v1.Document
+	4,   // 134: float.v1.ListDocumentsRequest.link_filter:type_name -> float.v1.DocumentLinkFilter
+	173, // 135: float.v1.ListDocumentsResponse.documents:type_name -> float.v1.Document
+	173, // 136: float.v1.GetDocumentResponse.document:type_name -> float.v1.Document
+	173, // 137: float.v1.UpdateDocumentResponse.document:type_name -> float.v1.Document
+	196, // 138: float.v1.CompleteStripeLinkingRequest.accounts:type_name -> float.v1.LinkedAccountInput
+	187, // 139: float.v1.CompleteStripeLinkingResponse.linked_accounts:type_name -> float.v1.StripeLinkedAccount
+	187, // 140: float.v1.ListStripeLinkedAccountsResponse.accounts:type_name -> float.v1.StripeLinkedAccount
+	187, // 141: float.v1.SetStripeAccountImportFromResponse.account:type_name -> float.v1.StripeLinkedAccount
+	127, // 142: float.v1.FetchStripeTransactionsResponse.candidates:type_name -> float.v1.ImportCandidate
+	187, // 143: float.v1.AccountCandidates.account:type_name -> float.v1.StripeLinkedAccount
+	127, // 144: float.v1.AccountCandidates.candidates:type_name -> float.v1.ImportCandidate
+	208, // 145: float.v1.FetchAllStripeTransactionsResponse.account_candidates:type_name -> float.v1.AccountCandidates
+	211, // 146: float.v1.ImportAllStripeTransactionsRequest.selections:type_name -> float.v1.AccountTransactionSelection
+	215, // 147: float.v1.RefreshStripeAccountResponse.progress:type_name -> float.v1.RefreshStripeAccountProgress
+	216, // 148: float.v1.RefreshStripeAccountResponse.result:type_name -> float.v1.RefreshStripeAccountResult
+	290, // 149: float.v1.SuggestedRule.tags:type_name -> float.v1.SuggestedRule.TagsEntry
+	218, // 150: float.v1.SuggestRulesResponse.suggestions:type_name -> float.v1.SuggestedRule
+	221, // 151: float.v1.FindRuleIssuesResponse.issues:type_name -> float.v1.RuleIssueGroup
+	226, // 152: float.v1.SuggestCategoriesResponse.suggestions:type_name -> float.v1.CategorySuggestions
+	227, // 153: float.v1.CategorySuggestions.candidates:type_name -> float.v1.CategoryCandidate
+	5,   // 154: float.v1.CategoryCandidate.source:type_name -> float.v1.SuggestionSource
+	6,   // 155: float.v1.PriceUpdateSchedule.interval:type_name -> float.v1.PriceUpdateInterval
+	236, // 156: float.v1.ListPriceUpdateSchedulesResponse.schedules:type_name -> float.v1.PriceUpdateSchedule
+	6,   // 157: float.v1.SetPriceUpdateScheduleRequest.interval:type_name -> float.v1.PriceUpdateInterval
+	7,   // 158: float.v1.BalanceAssertion.amount:type_name -> float.v1.Amount
+	7,   // 159: float.v1.AccountAssertionStatus.balance:type_name -> float.v1.Amount
+	13,  // 160: float.v1.AccountAssertionStatus.last_transaction:type_name -> float.v1.Transaction
+	268, // 161: float.v1.GetBalanceAssertionStatusResponse.accounts:type_name -> float.v1.AccountAssertionStatus
+	13,  // 162: float.v1.UnmatchedTransfer.transaction:type_name -> float.v1.Transaction
+	7,   // 163: float.v1.UnmatchedTransfer.amount:type_name -> float.v1.Amount
+	271, // 164: float.v1.FindUnmatchedTransfersResponse.transfers:type_name -> float.v1.UnmatchedTransfer
+	291, // 165: float.v1.LogEntry.attrs:type_name -> float.v1.LogEntry.AttrsEntry
+	274, // 166: float.v1.StreamLogsResponse.entry:type_name -> float.v1.LogEntry
+	33,  // 167: float.v1.LedgerService.ListTransactions:input_type -> float.v1.ListTransactionsRequest
+	38,  // 168: float.v1.LedgerService.GetAccountRegister:input_type -> float.v1.GetAccountRegisterRequest
+	35,  // 169: float.v1.LedgerService.GetBalances:input_type -> float.v1.GetBalancesRequest
+	40,  // 170: float.v1.LedgerService.ListAccounts:input_type -> float.v1.ListAccountsRequest
+	269, // 171: float.v1.LedgerService.GetBalanceAssertionStatus:input_type -> float.v1.GetBalanceAssertionStatusRequest
+	272, // 172: float.v1.LedgerService.FindUnmatchedTransfers:input_type -> float.v1.FindUnmatchedTransfersRequest
+	42,  // 173: float.v1.LedgerService.ListTags:input_type -> float.v1.ListTagsRequest
+	44,  // 174: float.v1.LedgerService.ListPayees:input_type -> float.v1.ListPayeesRequest
+	46,  // 175: float.v1.LedgerService.DeleteTransaction:input_type -> float.v1.DeleteTransactionRequest
+	48,  // 176: float.v1.LedgerService.ModifyTags:input_type -> float.v1.ModifyTagsRequest
+	50,  // 177: float.v1.LedgerService.UpdateTransactionDate:input_type -> float.v1.UpdateTransactionDateRequest
+	56,  // 178: float.v1.LedgerService.UpdateTransaction:input_type -> float.v1.UpdateTransactionRequest
+	54,  // 179: float.v1.LedgerService.AddTransaction:input_type -> float.v1.AddTransactionRequest
+	58,  // 180: float.v1.LedgerService.UpdateTransactionStatus:input_type -> float.v1.UpdateTransactionStatusRequest
+	18,  // 181: float.v1.LedgerService.GetNetWorthTimeseries:input_type -> float.v1.GetNetWorthTimeseriesRequest
+	20,  // 182: float.v1.LedgerService.GetNetWorthBreakdown:input_type -> float.v1.GetNetWorthBreakdownRequest
+	24,  // 183: float.v1.LedgerService.GetCreditUtilization:input_type -> float.v1.GetCreditUtilizationRequest
+	168, // 184: float.v1.LedgerService.GetPortfolioHoldings:input_type -> float.v1.GetPortfolioHoldingsRequest
+	170, // 185: float.v1.LedgerService.GetPortfolioTimeseries:input_type -> float.v1.GetPortfolioTimeseriesRequest
+	61,  // 186: float.v1.LedgerService.ListPrices:input_type -> float.v1.ListPricesRequest
+	63,  // 187: float.v1.LedgerService.AddPrice:input_type -> float.v1.AddPriceRequest
+	65,  // 188: float.v1.LedgerService.DeletePrice:input_type -> float.v1.DeletePriceRequest
+	67,  // 189: float.v1.LedgerService.BackfillPrices:input_type -> float.v1.BackfillPricesRequest
+	69,  // 190: float.v1.LedgerService.GeneratePricesFromCost:input_type -> float.v1.GeneratePricesFromCostRequest
+	72,  // 191: float.v1.LedgerService.ListAccountDeclarations:input_type -> float.v1.ListAccountDeclarationsRequest
+	74,  // 192: float.v1.LedgerService.DeclareAccount:input_type -> float.v1.DeclareAccountRequest
+	76,  // 193: float.v1.LedgerService.DeleteAccountDeclaration:input_type -> float.v1.DeleteAccountDeclarationRequest
+	86,  // 194: float.v1.LedgerService.RenameAccount:input_type -> float.v1.RenameAccountRequest
+	78,  // 195: float.v1.LedgerService.SetAccountClosed:input_type -> float.v1.SetAccountClosedRequest
+	81,  // 196: float.v1.LedgerService.ListAccountKinds:input_type -> float.v1.ListAccountKindsRequest
+	84,  // 197: float.v1.LedgerService.UpdateAccountMetadata:input_type -> float.v1.UpdateAccountMetadataRequest
+	99,  // 198: float.v1.LedgerService.BulkEditTransactions:input_type -> float.v1.BulkEditTransactionsRequest
+	101, // 199: float.v1.LedgerService.BulkDeleteTransactions:input_type -> float.v1.BulkDeleteTransactionsRequest
+	106, // 200: float.v1.LedgerService.ListSnapshots:input_type -> float.v1.ListSnapshotsRequest
+	108, // 201: float.v1.LedgerService.RestoreSnapshot:input_type -> float.v1.RestoreSnapshotRequest
+	110, // 202: float.v1.LedgerService.UndoSnapshot:input_type -> float.v1.UndoSnapshotRequest
+	113, // 203: float.v1.LedgerService.GetSnapshotDiff:input_type -> float.v1.GetSnapshotDiffRequest
+	31,  // 204: float.v1.LedgerService.GetIncomeStatementTimeseries:input_type -> float.v1.GetIncomeStatementTimeseriesRequest
+	116, // 205: float.v1.LedgerService.ListBankProfiles:input_type -> float.v1.ListBankProfilesRequest
+	118, // 206: float.v1.LedgerService.CreateBankProfile:input_type -> float.v1.CreateBankProfileRequest
+	120, // 207: float.v1.LedgerService.GetBankProfileContent:input_type -> float.v1.GetBankProfileContentRequest
+	122, // 208: float.v1.LedgerService.UpdateBankProfile:input_type -> float.v1.UpdateBankProfileRequest
+	124, // 209: float.v1.LedgerService.DeleteBankProfile:input_type -> float.v1.DeleteBankProfileRequest
+	126, // 210: float.v1.LedgerService.PreviewImport:input_type -> float.v1.PreviewImportRequest
+	129, // 211: float.v1.LedgerService.ImportTransactions:input_type -> float.v1.ImportTransactionsRequest
+	136, // 212: float.v1.LedgerService.ImportStructuredTransactions:input_type -> float.v1.ImportStructuredTransactionsRequest
+	133, // 213: float.v1.LedgerService.GetImportedTransactions:input_type -> float.v1.GetImportedTransactionsRequest
+	138, // 214: float.v1.LedgerService.ListImports:input_type -> float.v1.ListImportsRequest
+	140, // 215: float.v1.LedgerService.GetImportFile:input_type -> float.v1.GetImportFileRequest
+	143, // 216: float.v1.LedgerService.ListRules:input_type -> float.v1.ListRulesRequest
+	146, // 217: float.v1.LedgerService.AddRule:input_type -> float.v1.AddRuleRequest
+	148, // 218: float.v1.LedgerService.UpdateRule:input_type -> float.v1.UpdateRuleRequest
+	150, // 219: float.v1.LedgerService.DeleteRule:input_type -> float.v1.DeleteRuleRequest
+	160, // 220: float.v1.LedgerService.PreviewApplyRules:input_type -> float.v1.PreviewApplyRulesRequest
+	163, // 221: float.v1.LedgerService.ApplyRules:input_type -> float.v1.ApplyRulesRequest
+	154, // 222: float.v1.LedgerService.ListTemplates:input_type -> float.v1.ListTemplatesRequest
+	156, // 223: float.v1.LedgerService.AddTemplate:input_type -> float.v1.AddTemplateRequest
+	157, // 224: float.v1.LedgerService.UpdateTemplate:input_type -> float.v1.UpdateTemplateRequest
+	158, // 225: float.v1.LedgerService.DeleteTemplate:input_type -> float.v1.DeleteTemplateRequest
+	174, // 226: float.v1.LedgerService.UploadDocument:input_type -> float.v1.UploadDocumentRequest
+	176, // 227: float.v1.LedgerService.ListDocuments:input_type -> float.v1.ListDocumentsRequest
+	178, // 228: float.v1.LedgerService.GetDocument:input_type -> float.v1.GetDocumentRequest
+	181, // 229: float.v1.LedgerService.GetDocumentContent:input_type -> float.v1.GetDocumentContentRequest
+	183, // 230: float.v1.LedgerService.UpdateDocument:input_type -> float.v1.UpdateDocumentRequest
+	185, // 231: float.v1.LedgerService.DeleteDocument:input_type -> float.v1.DeleteDocumentRequest
+	188, // 232: float.v1.LedgerService.GetStripeConfig:input_type -> float.v1.GetStripeConfigRequest
+	194, // 233: float.v1.LedgerService.CreateStripeLinkSession:input_type -> float.v1.CreateStripeLinkSessionRequest
+	197, // 234: float.v1.LedgerService.CompleteStripeLinking:input_type -> float.v1.CompleteStripeLinkingRequest
+	199, // 235: float.v1.LedgerService.ListStripeLinkedAccounts:input_type -> float.v1.ListStripeLinkedAccountsRequest
+	201, // 236: float.v1.LedgerService.UnlinkStripeAccount:input_type -> float.v1.UnlinkStripeAccountRequest
+	203, // 237: float.v1.LedgerService.SetStripeAccountImportFrom:input_type -> float.v1.SetStripeAccountImportFromRequest
+	205, // 238: float.v1.LedgerService.FetchStripeTransactions:input_type -> float.v1.FetchStripeTransactionsRequest
+	207, // 239: float.v1.LedgerService.ImportStripeTransactions:input_type -> float.v1.ImportStripeTransactionsRequest
+	209, // 240: float.v1.LedgerService.FetchAllStripeTransactions:input_type -> float.v1.FetchAllStripeTransactionsRequest
+	212, // 241: float.v1.LedgerService.ImportAllStripeTransactions:input_type -> float.v1.ImportAllStripeTransactionsRequest
+	213, // 242: float.v1.LedgerService.RefreshStripeAccount:input_type -> float.v1.RefreshStripeAccountRequest
+	214, // 243: float.v1.LedgerService.RefreshAllStripeAccounts:input_type -> float.v1.RefreshAllStripeAccountsRequest
+	219, // 244: float.v1.LedgerService.SuggestRules:input_type -> float.v1.SuggestRulesRequest
+	222, // 245: float.v1.LedgerService.FindRuleIssues:input_type -> float.v1.FindRuleIssuesRequest
+	228, // 246: float.v1.LedgerService.TranslateQuery:input_type -> float.v1.TranslateQueryRequest
+	230, // 247: float.v1.LedgerService.AskQuestion:input_type -> float.v1.AskQuestionRequest
+	224, // 248: float.v1.LedgerService.SuggestCategories:input_type -> float.v1.SuggestCategoriesRequest
+	232, // 249: float.v1.LedgerService.GetAlphaVantageConfig:input_type -> float.v1.GetAlphaVantageConfigRequest
+	234, // 250: float.v1.LedgerService.SetAlphaVantageApiKey:input_type -> float.v1.SetAlphaVantageApiKeyRequest
+	237, // 251: float.v1.LedgerService.ListPriceUpdateSchedules:input_type -> float.v1.ListPriceUpdateSchedulesRequest
+	239, // 252: float.v1.LedgerService.SetPriceUpdateSchedule:input_type -> float.v1.SetPriceUpdateScheduleRequest
+	241, // 253: float.v1.LedgerService.GetAIConfig:input_type -> float.v1.GetAIConfigRequest
+	243, // 254: float.v1.LedgerService.SetAIModel:input_type -> float.v1.SetAIModelRequest
+	245, // 255: float.v1.LedgerService.SetAIPrompt:input_type -> float.v1.SetAIPromptRequest
+	247, // 256: float.v1.LedgerService.SetAIDecisionModel:input_type -> float.v1.SetAIDecisionModelRequest
+	192, // 257: float.v1.LedgerService.SetStripeCustomerId:input_type -> float.v1.SetStripeCustomerIdRequest
+	190, // 258: float.v1.LedgerService.SetStripeDailyImportEnabled:input_type -> float.v1.SetStripeDailyImportEnabledRequest
+	249, // 259: float.v1.LedgerService.GetGeneralConfig:input_type -> float.v1.GetGeneralConfigRequest
+	251, // 260: float.v1.LedgerService.SetTimezone:input_type -> float.v1.SetTimezoneRequest
+	253, // 261: float.v1.LedgerService.GetNotificationConfig:input_type -> float.v1.GetNotificationConfigRequest
+	255, // 262: float.v1.LedgerService.UpdateNotificationConfig:input_type -> float.v1.UpdateNotificationConfigRequest
+	257, // 263: float.v1.LedgerService.SendTestNotification:input_type -> float.v1.SendTestNotificationRequest
+	259, // 264: float.v1.LedgerService.GetPortfolioSettings:input_type -> float.v1.GetPortfolioSettingsRequest
+	261, // 265: float.v1.LedgerService.UpdatePortfolioSettings:input_type -> float.v1.UpdatePortfolioSettingsRequest
+	263, // 266: float.v1.LedgerService.RunHledgerQuery:input_type -> float.v1.RunHledgerQueryRequest
+	275, // 267: float.v1.LedgerService.StreamLogs:input_type -> float.v1.StreamLogsRequest
+	265, // 268: float.v1.LedgerService.ExportJournal:input_type -> float.v1.ExportJournalRequest
+	10,  // 269: float.v1.LedgerService.ListLots:input_type -> float.v1.ListLotsRequest
+	34,  // 270: float.v1.LedgerService.ListTransactions:output_type -> float.v1.ListTransactionsResponse
+	39,  // 271: float.v1.LedgerService.GetAccountRegister:output_type -> float.v1.GetAccountRegisterResponse
+	36,  // 272: float.v1.LedgerService.GetBalances:output_type -> float.v1.GetBalancesResponse
+	41,  // 273: float.v1.LedgerService.ListAccounts:output_type -> float.v1.ListAccountsResponse
+	270, // 274: float.v1.LedgerService.GetBalanceAssertionStatus:output_type -> float.v1.GetBalanceAssertionStatusResponse
+	273, // 275: float.v1.LedgerService.FindUnmatchedTransfers:output_type -> float.v1.FindUnmatchedTransfersResponse
+	43,  // 276: float.v1.LedgerService.ListTags:output_type -> float.v1.ListTagsResponse
+	45,  // 277: float.v1.LedgerService.ListPayees:output_type -> float.v1.ListPayeesResponse
+	47,  // 278: float.v1.LedgerService.DeleteTransaction:output_type -> float.v1.DeleteTransactionResponse
+	49,  // 279: float.v1.LedgerService.ModifyTags:output_type -> float.v1.ModifyTagsResponse
+	51,  // 280: float.v1.LedgerService.UpdateTransactionDate:output_type -> float.v1.UpdateTransactionDateResponse
+	57,  // 281: float.v1.LedgerService.UpdateTransaction:output_type -> float.v1.UpdateTransactionResponse
+	55,  // 282: float.v1.LedgerService.AddTransaction:output_type -> float.v1.AddTransactionResponse
+	59,  // 283: float.v1.LedgerService.UpdateTransactionStatus:output_type -> float.v1.UpdateTransactionStatusResponse
+	19,  // 284: float.v1.LedgerService.GetNetWorthTimeseries:output_type -> float.v1.GetNetWorthTimeseriesResponse
+	23,  // 285: float.v1.LedgerService.GetNetWorthBreakdown:output_type -> float.v1.GetNetWorthBreakdownResponse
+	25,  // 286: float.v1.LedgerService.GetCreditUtilization:output_type -> float.v1.GetCreditUtilizationResponse
+	169, // 287: float.v1.LedgerService.GetPortfolioHoldings:output_type -> float.v1.GetPortfolioHoldingsResponse
+	172, // 288: float.v1.LedgerService.GetPortfolioTimeseries:output_type -> float.v1.GetPortfolioTimeseriesResponse
+	62,  // 289: float.v1.LedgerService.ListPrices:output_type -> float.v1.ListPricesResponse
+	64,  // 290: float.v1.LedgerService.AddPrice:output_type -> float.v1.AddPriceResponse
+	66,  // 291: float.v1.LedgerService.DeletePrice:output_type -> float.v1.DeletePriceResponse
+	68,  // 292: float.v1.LedgerService.BackfillPrices:output_type -> float.v1.BackfillPricesResponse
+	70,  // 293: float.v1.LedgerService.GeneratePricesFromCost:output_type -> float.v1.GeneratePricesFromCostResponse
+	73,  // 294: float.v1.LedgerService.ListAccountDeclarations:output_type -> float.v1.ListAccountDeclarationsResponse
+	75,  // 295: float.v1.LedgerService.DeclareAccount:output_type -> float.v1.DeclareAccountResponse
+	77,  // 296: float.v1.LedgerService.DeleteAccountDeclaration:output_type -> float.v1.DeleteAccountDeclarationResponse
+	87,  // 297: float.v1.LedgerService.RenameAccount:output_type -> float.v1.RenameAccountResponse
+	79,  // 298: float.v1.LedgerService.SetAccountClosed:output_type -> float.v1.SetAccountClosedResponse
+	82,  // 299: float.v1.LedgerService.ListAccountKinds:output_type -> float.v1.ListAccountKindsResponse
+	85,  // 300: float.v1.LedgerService.UpdateAccountMetadata:output_type -> float.v1.UpdateAccountMetadataResponse
+	100, // 301: float.v1.LedgerService.BulkEditTransactions:output_type -> float.v1.BulkEditTransactionsResponse
+	104, // 302: float.v1.LedgerService.BulkDeleteTransactions:output_type -> float.v1.BulkDeleteTransactionsResponse
+	107, // 303: float.v1.LedgerService.ListSnapshots:output_type -> float.v1.ListSnapshotsResponse
+	109, // 304: float.v1.LedgerService.RestoreSnapshot:output_type -> float.v1.RestoreSnapshotResponse
+	111, // 305: float.v1.LedgerService.UndoSnapshot:output_type -> float.v1.UndoSnapshotResponse
+	114, // 306: float.v1.LedgerService.GetSnapshotDiff:output_type -> float.v1.GetSnapshotDiffResponse
+	32,  // 307: float.v1.LedgerService.GetIncomeStatementTimeseries:output_type -> float.v1.GetIncomeStatementTimeseriesResponse
+	117, // 308: float.v1.LedgerService.ListBankProfiles:output_type -> float.v1.ListBankProfilesResponse
+	119, // 309: float.v1.LedgerService.CreateBankProfile:output_type -> float.v1.CreateBankProfileResponse
+	121, // 310: float.v1.LedgerService.GetBankProfileContent:output_type -> float.v1.GetBankProfileContentResponse
+	123, // 311: float.v1.LedgerService.UpdateBankProfile:output_type -> float.v1.UpdateBankProfileResponse
+	125, // 312: float.v1.LedgerService.DeleteBankProfile:output_type -> float.v1.DeleteBankProfileResponse
+	128, // 313: float.v1.LedgerService.PreviewImport:output_type -> float.v1.PreviewImportResponse
+	132, // 314: float.v1.LedgerService.ImportTransactions:output_type -> float.v1.ImportTransactionsResponse
+	137, // 315: float.v1.LedgerService.ImportStructuredTransactions:output_type -> float.v1.ImportStructuredTransactionsResponse
+	34,  // 316: float.v1.LedgerService.GetImportedTransactions:output_type -> float.v1.ListTransactionsResponse
+	139, // 317: float.v1.LedgerService.ListImports:output_type -> float.v1.ListImportsResponse
+	141, // 318: float.v1.LedgerService.GetImportFile:output_type -> float.v1.GetImportFileResponse
+	144, // 319: float.v1.LedgerService.ListRules:output_type -> float.v1.ListRulesResponse
+	147, // 320: float.v1.LedgerService.AddRule:output_type -> float.v1.AddRuleResponse
+	149, // 321: float.v1.LedgerService.UpdateRule:output_type -> float.v1.UpdateRuleResponse
+	151, // 322: float.v1.LedgerService.DeleteRule:output_type -> float.v1.DeleteRuleResponse
+	162, // 323: float.v1.LedgerService.PreviewApplyRules:output_type -> float.v1.PreviewApplyRulesResponse
+	166, // 324: float.v1.LedgerService.ApplyRules:output_type -> float.v1.ApplyRulesResponse
+	155, // 325: float.v1.LedgerService.ListTemplates:output_type -> float.v1.ListTemplatesResponse
+	152, // 326: float.v1.LedgerService.AddTemplate:output_type -> float.v1.TransactionTemplate
+	152, // 327: float.v1.LedgerService.UpdateTemplate:output_type -> float.v1.TransactionTemplate
+	159, // 328: float.v1.LedgerService.DeleteTemplate:output_type -> float.v1.DeleteTemplateResponse
+	175, // 329: float.v1.LedgerService.UploadDocument:output_type -> float.v1.UploadDocumentResponse
+	177, // 330: float.v1.LedgerService.ListDocuments:output_type -> float.v1.ListDocumentsResponse
+	179, // 331: float.v1.LedgerService.GetDocument:output_type -> float.v1.GetDocumentResponse
+	182, // 332: float.v1.LedgerService.GetDocumentContent:output_type -> float.v1.GetDocumentContentResponse
+	184, // 333: float.v1.LedgerService.UpdateDocument:output_type -> float.v1.UpdateDocumentResponse
+	186, // 334: float.v1.LedgerService.DeleteDocument:output_type -> float.v1.DeleteDocumentResponse
+	189, // 335: float.v1.LedgerService.GetStripeConfig:output_type -> float.v1.GetStripeConfigResponse
+	195, // 336: float.v1.LedgerService.CreateStripeLinkSession:output_type -> float.v1.CreateStripeLinkSessionResponse
+	198, // 337: float.v1.LedgerService.CompleteStripeLinking:output_type -> float.v1.CompleteStripeLinkingResponse
+	200, // 338: float.v1.LedgerService.ListStripeLinkedAccounts:output_type -> float.v1.ListStripeLinkedAccountsResponse
+	202, // 339: float.v1.LedgerService.UnlinkStripeAccount:output_type -> float.v1.UnlinkStripeAccountResponse
+	204, // 340: float.v1.LedgerService.SetStripeAccountImportFrom:output_type -> float.v1.SetStripeAccountImportFromResponse
+	206, // 341: float.v1.LedgerService.FetchStripeTransactions:output_type -> float.v1.FetchStripeTransactionsResponse
+	132, // 342: float.v1.LedgerService.ImportStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
+	210, // 343: float.v1.LedgerService.FetchAllStripeTransactions:output_type -> float.v1.FetchAllStripeTransactionsResponse
+	132, // 344: float.v1.LedgerService.ImportAllStripeTransactions:output_type -> float.v1.ImportTransactionsResponse
+	217, // 345: float.v1.LedgerService.RefreshStripeAccount:output_type -> float.v1.RefreshStripeAccountResponse
+	217, // 346: float.v1.LedgerService.RefreshAllStripeAccounts:output_type -> float.v1.RefreshStripeAccountResponse
+	220, // 347: float.v1.LedgerService.SuggestRules:output_type -> float.v1.SuggestRulesResponse
+	223, // 348: float.v1.LedgerService.FindRuleIssues:output_type -> float.v1.FindRuleIssuesResponse
+	229, // 349: float.v1.LedgerService.TranslateQuery:output_type -> float.v1.TranslateQueryResponse
+	231, // 350: float.v1.LedgerService.AskQuestion:output_type -> float.v1.AskQuestionResponse
+	225, // 351: float.v1.LedgerService.SuggestCategories:output_type -> float.v1.SuggestCategoriesResponse
+	233, // 352: float.v1.LedgerService.GetAlphaVantageConfig:output_type -> float.v1.GetAlphaVantageConfigResponse
+	235, // 353: float.v1.LedgerService.SetAlphaVantageApiKey:output_type -> float.v1.SetAlphaVantageApiKeyResponse
+	238, // 354: float.v1.LedgerService.ListPriceUpdateSchedules:output_type -> float.v1.ListPriceUpdateSchedulesResponse
+	240, // 355: float.v1.LedgerService.SetPriceUpdateSchedule:output_type -> float.v1.SetPriceUpdateScheduleResponse
+	242, // 356: float.v1.LedgerService.GetAIConfig:output_type -> float.v1.GetAIConfigResponse
+	244, // 357: float.v1.LedgerService.SetAIModel:output_type -> float.v1.SetAIModelResponse
+	246, // 358: float.v1.LedgerService.SetAIPrompt:output_type -> float.v1.SetAIPromptResponse
+	248, // 359: float.v1.LedgerService.SetAIDecisionModel:output_type -> float.v1.SetAIDecisionModelResponse
+	193, // 360: float.v1.LedgerService.SetStripeCustomerId:output_type -> float.v1.SetStripeCustomerIdResponse
+	191, // 361: float.v1.LedgerService.SetStripeDailyImportEnabled:output_type -> float.v1.SetStripeDailyImportEnabledResponse
+	250, // 362: float.v1.LedgerService.GetGeneralConfig:output_type -> float.v1.GetGeneralConfigResponse
+	252, // 363: float.v1.LedgerService.SetTimezone:output_type -> float.v1.SetTimezoneResponse
+	254, // 364: float.v1.LedgerService.GetNotificationConfig:output_type -> float.v1.GetNotificationConfigResponse
+	256, // 365: float.v1.LedgerService.UpdateNotificationConfig:output_type -> float.v1.UpdateNotificationConfigResponse
+	258, // 366: float.v1.LedgerService.SendTestNotification:output_type -> float.v1.SendTestNotificationResponse
+	260, // 367: float.v1.LedgerService.GetPortfolioSettings:output_type -> float.v1.GetPortfolioSettingsResponse
+	262, // 368: float.v1.LedgerService.UpdatePortfolioSettings:output_type -> float.v1.UpdatePortfolioSettingsResponse
+	264, // 369: float.v1.LedgerService.RunHledgerQuery:output_type -> float.v1.RunHledgerQueryResponse
+	276, // 370: float.v1.LedgerService.StreamLogs:output_type -> float.v1.StreamLogsResponse
+	266, // 371: float.v1.LedgerService.ExportJournal:output_type -> float.v1.ExportJournalResponse
+	11,  // 372: float.v1.LedgerService.ListLots:output_type -> float.v1.ListLotsResponse
+	270, // [270:373] is the sub-list for method output_type
+	167, // [167:270] is the sub-list for method input_type
+	167, // [167:167] is the sub-list for extension type_name
+	167, // [167:167] is the sub-list for extension extendee
+	0,   // [0:167] is the sub-list for field type_name
 }
 
 func init() { file_float_v1_ledger_proto_init() }
@@ -17289,6 +17407,7 @@ func file_float_v1_ledger_proto_init() {
 	file_float_v1_ledger_proto_msgTypes[5].OneofWrappers = []any{}
 	file_float_v1_ledger_proto_msgTypes[6].OneofWrappers = []any{}
 	file_float_v1_ledger_proto_msgTypes[30].OneofWrappers = []any{}
+	file_float_v1_ledger_proto_msgTypes[46].OneofWrappers = []any{}
 	file_float_v1_ledger_proto_msgTypes[47].OneofWrappers = []any{}
 	file_float_v1_ledger_proto_msgTypes[76].OneofWrappers = []any{}
 	file_float_v1_ledger_proto_msgTypes[91].OneofWrappers = []any{
@@ -17328,7 +17447,7 @@ func file_float_v1_ledger_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_float_v1_ledger_proto_rawDesc), len(file_float_v1_ledger_proto_rawDesc)),
-			NumEnums:      6,
+			NumEnums:      7,
 			NumMessages:   285,
 			NumExtensions: 0,
 			NumServices:   1,

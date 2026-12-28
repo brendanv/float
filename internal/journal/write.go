@@ -106,22 +106,42 @@ func WriteTransaction(ctx context.Context, client *hledger.Client, dataDir strin
 }
 
 // InputFromTransaction builds a TransactionInput from a looked-up hledger.Transaction,
-// preserving all fields. Callers override specific fields before calling WriteTransaction.
+// preserving all fields. Callers override specific fields before calling WriteTransaction;
+// they change tags with AddTag, RemoveTag or ReplaceTags so repeated ones survive.
 func InputFromTransaction(t hledger.Transaction) (TransactionInput, error) {
 	date, err := time.Parse("2006-01-02", t.Date)
 	if err != nil {
 		return TransactionInput{}, fmt.Errorf("journal: parse date %q: %w", t.Date, err)
 	}
+	date2, err := secondaryDate(t)
+	if err != nil {
+		return TransactionInput{}, fmt.Errorf("journal: %w", err)
+	}
+	tags, repeated := userTagsFromTransaction(t)
 	return TransactionInput{
-		Date:        date,
-		Description: t.Description,
-		Comment:     freeTextComment(t.Comment),
-		Tags:        userTagsFromTransaction(t),
-		Postings:    postingsFromTransaction(t),
-		FID:         t.FID,
-		Status:      t.Status,
-		FloatMeta:   t.FloatMeta,
+		Date:         date,
+		Date2:        date2,
+		Description:  t.Description,
+		Comment:      freeTextComment(t.Comment),
+		Tags:         tags,
+		repeatedTags: repeated,
+		Postings:     postingsFromTransaction(t),
+		FID:          t.FID,
+		Status:       t.Status,
+		FloatMeta:    t.FloatMeta,
 	}, nil
+}
+
+// secondaryDate returns t's secondary date, or the zero time if it has none.
+func secondaryDate(t hledger.Transaction) (time.Time, error) {
+	if t.Date2 == nil {
+		return time.Time{}, nil
+	}
+	d, err := time.Parse("2006-01-02", *t.Date2)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse secondary date %q: %w", *t.Date2, err)
+	}
+	return d, nil
 }
 
 // postingsFromTransaction converts hledger postings to []PostingInput.
@@ -134,6 +154,8 @@ func postingsFromTransaction(t hledger.Transaction) []PostingInput {
 		pi := PostingInput{
 			Account: p.Account,
 			Comment: strings.TrimSpace(p.Comment),
+			Type:    p.Real,
+			Status:  p.Status,
 		}
 		if len(p.Amounts) > 0 {
 			a := p.Amounts[0]
@@ -201,18 +223,29 @@ func balanceAssertionInputFromHledger(ba *hledger.BalanceAssertion) *BalanceAsse
 	}
 }
 
-// userTagsFromTransaction extracts user-visible (non-float-) tags from t.Tags into a map.
-func userTagsFromTransaction(t hledger.Transaction) map[string]string {
-	tags := make(map[string]string, len(t.Tags))
+// userTagsFromTransaction extracts user-visible (non-float-) tags from t.Tags:
+// a map with the last value of each, and all values of those that occur more
+// than once. Either is nil if empty.
+func userTagsFromTransaction(t hledger.Transaction) (tags map[string]string, repeated map[string][]string) {
+	values := make(map[string][]string, len(t.Tags))
 	for _, tag := range t.Tags {
 		if !strings.HasPrefix(tag[0], hledger.HiddenMetaPrefix) {
-			tags[tag[0]] = tag[1]
+			values[tag[0]] = append(values[tag[0]], tag[1])
 		}
 	}
-	if len(tags) == 0 {
-		return nil
+	for k, vals := range values {
+		if tags == nil {
+			tags = make(map[string]string, len(values))
+		}
+		tags[k] = vals[len(vals)-1]
+		if len(vals) > 1 {
+			if repeated == nil {
+				repeated = make(map[string][]string)
+			}
+			repeated[k] = vals
+		}
 	}
-	return tags
+	return tags, repeated
 }
 
 // freeTextComment extracts the free-text portion from a parsed hledger Transaction.Comment.

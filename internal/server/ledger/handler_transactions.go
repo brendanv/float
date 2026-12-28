@@ -196,17 +196,9 @@ func (h *Handler) AddTransaction(ctx context.Context, req *connect.Request[float
 		}
 	}
 
-	postings := make([]journal.PostingInput, len(req.Msg.Postings))
-	for i, p := range req.Msg.Postings {
-		postings[i] = journal.PostingInput{
-			Account:          p.Account,
-			Commodity:        p.Commodity,
-			Quantity:         p.Quantity,
-			Comment:          p.Comment,
-			Cost:             protoToJournalCost(p.Cost),
-			CostBasis:        protoToJournalCostBasis(p.CostBasis),
-			BalanceAssertion: protoToJournalAssertion(p.BalanceAssertion),
-		}
+	postings, err := protoToJournalPostings(req.Msg.Postings)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	desc := req.Msg.Description
 	if req.Msg.Payee != "" {
@@ -222,7 +214,7 @@ func (h *Handler) AddTransaction(ctx context.Context, req *connect.Request[float
 	}
 
 	var fid string
-	err := h.lock.Do(ctx, fmt.Sprintf("add transaction: %s", desc), func() error {
+	err = h.lock.Do(ctx, fmt.Sprintf("add transaction: %s", desc), func() error {
 		var e error
 		fid, e = journal.AppendTransaction(ctx, h.hl, h.dataDir, tx)
 		return e
@@ -260,17 +252,9 @@ func (h *Handler) UpdateTransaction(ctx context.Context, req *connect.Request[fl
 		}
 	}
 
-	postings := make([]journal.PostingInput, len(req.Msg.Postings))
-	for i, p := range req.Msg.Postings {
-		postings[i] = journal.PostingInput{
-			Account:          p.Account,
-			Commodity:        p.Commodity,
-			Quantity:         p.Quantity,
-			Comment:          p.Comment,
-			Cost:             protoToJournalCost(p.Cost),
-			CostBasis:        protoToJournalCostBasis(p.CostBasis),
-			BalanceAssertion: protoToJournalAssertion(p.BalanceAssertion),
-		}
+	postings, err := protoToJournalPostings(req.Msg.Postings)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 
 	desc := req.Msg.Description
@@ -293,7 +277,7 @@ func (h *Handler) UpdateTransaction(ctx context.Context, req *connect.Request[fl
 	}
 
 	var updated hledger.Transaction
-	err := h.lock.Do(ctx, fmt.Sprintf("update transaction %s", fid), func() error {
+	err = h.lock.Do(ctx, fmt.Sprintf("update transaction %s", fid), func() error {
 		var e error
 		updated, e = journal.UpdateTransaction(ctx, h.hl, h.dataDir, fid, desc, req.Msg.Date, comment, tags, postings, req.Msg.Status)
 		return e
@@ -475,12 +459,9 @@ func applyBulkEditOps(t hledger.Transaction, input *journal.TransactionInput, op
 				input.Status = ""
 			}
 		case *floatv1.BulkEditOperation_AddTag:
-			if input.Tags == nil {
-				input.Tags = make(map[string]string)
-			}
-			input.Tags[v.AddTag.Key] = v.AddTag.Value
+			input.AddTag(v.AddTag.Key, v.AddTag.Value)
 		case *floatv1.BulkEditOperation_RemoveTag:
-			delete(input.Tags, v.RemoveTag.Key)
+			input.RemoveTag(v.RemoveTag.Key)
 		case *floatv1.BulkEditOperation_SetPayee:
 			note := t.Description // no "|": preserve full description as note
 			if t.Note != nil {
@@ -639,6 +620,67 @@ func approveMessage(fids []string, ops []*floatv1.BulkEditOperation) (string, bo
 		return fmt.Sprintf("approve %s as %q", target, category.Account), true
 	}
 	return fmt.Sprintf("return %s to review as %q", target, category.Account), true
+}
+
+// protoToJournalPostings converts and validates client postings. A type or
+// status the client left unset stays empty (see journal.PostingInput).
+func protoToJournalPostings(in []*floatv1.PostingInput) ([]journal.PostingInput, error) {
+	out := make([]journal.PostingInput, len(in))
+	for i, p := range in {
+		pi := journal.PostingInput{
+			Account:          p.Account,
+			Commodity:        p.Commodity,
+			Quantity:         p.Quantity,
+			Comment:          p.Comment,
+			Cost:             protoToJournalCost(p.Cost),
+			CostBasis:        protoToJournalCostBasis(p.CostBasis),
+			BalanceAssertion: protoToJournalAssertion(p.BalanceAssertion),
+		}
+		switch p.Type {
+		case floatv1.PostingType_POSTING_TYPE_UNSPECIFIED:
+		case floatv1.PostingType_POSTING_TYPE_REAL:
+			pi.Type = hledger.RealPosting
+		case floatv1.PostingType_POSTING_TYPE_VIRTUAL:
+			pi.Type = hledger.VirtualPosting
+		case floatv1.PostingType_POSTING_TYPE_BALANCED_VIRTUAL:
+			pi.Type = hledger.BalancedVirtualPosting
+		default:
+			return nil, fmt.Errorf("posting %d: unknown type %d", i, p.Type)
+		}
+		// Brackets around the account are hledger's syntax for the type.
+		if account, typ := unbracketAccount(p.Account); typ != "" {
+			if pi.Type != "" && pi.Type != typ {
+				return nil, fmt.Errorf("posting %d: the brackets around account %q contradict its type", i, p.Account)
+			}
+			pi.Account, pi.Type = account, typ
+		}
+		if p.Status != nil {
+			if err := validateTxStatus(*p.Status); err != nil {
+				return nil, fmt.Errorf("posting %d: %w", i, err)
+			}
+			pi.Status = *p.Status
+			if pi.Status == "" {
+				pi.Status = hledger.StatusUnmarked
+			}
+		}
+		out[i] = pi
+	}
+	return out, nil
+}
+
+// unbracketAccount splits "(name)" and "[name]" into the account name and the
+// virtual posting type the brackets stand for. For other names the type is "".
+func unbracketAccount(account string) (name, postingType string) {
+	a := strings.TrimSpace(account)
+	if len(a) > 2 {
+		switch inner := a[1 : len(a)-1]; {
+		case a[0] == '(' && a[len(a)-1] == ')':
+			return inner, hledger.VirtualPosting
+		case a[0] == '[' && a[len(a)-1] == ']':
+			return inner, hledger.BalancedVirtualPosting
+		}
+	}
+	return account, ""
 }
 
 func protoToJournalCost(c *floatv1.Cost) *journal.CostInput {

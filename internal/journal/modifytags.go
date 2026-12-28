@@ -11,6 +11,7 @@ import (
 // ModifyTags replaces all transaction-level user-visible tags on the transaction
 // identified by fid. tags is the complete desired set of non-float- tags.
 // The free-text comment, hidden meta, status, and postings are preserved unchanged.
+// A repeated tag is handled as in TransactionInput.ReplaceTags.
 // Callers must wrap in txlock.Do().
 func ModifyTags(ctx context.Context, client *hledger.Client, dataDir, fid string, tags map[string]string) error {
 	txns, err := client.Transactions(ctx, "code:"+fid)
@@ -36,7 +37,9 @@ func ModifyTags(ctx context.Context, client *hledger.Client, dataDir, fid string
 	if err != nil {
 		return fmt.Errorf("journal: modify-tags: %w", err)
 	}
-	input.Tags = tags
+	if err := input.ReplaceTags(tags); err != nil {
+		return fmt.Errorf("journal: modify-tags: fid %q: %w", fid, err)
+	}
 
 	if _, err := WriteTransaction(ctx, client, dataDir, input, src); err != nil {
 		return fmt.Errorf("journal: modify-tags: write: %w", err)

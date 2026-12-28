@@ -17,7 +17,8 @@ Text-level journal file manipulation: month files, transaction append/update/del
 - `DeleteTransaction(ctx, client, dataDir, fid)` — find by `code:<fid>` using hledger source positions and remove the text block.
 - `BatchDeleteTransactions(ctx, client, fids, onProgress)` — grouped deletion for bulk delete; emits progress.
 - `UpdateTransaction(ctx, client, dataDir, fid, description, newDate, comment, tags, postings, newStatus)` — replace editable transaction fields while preserving FID and hidden meta. A nil `comment` (`*string`) or nil `tags` keeps the existing value; non-nil (including `""`/empty map) replaces it. `freeTextComment` strips tags from the kept comment using hledger's tag syntax (value runs to the next comma), so a mixed line like `note, trip:paris` keeps `note` without writing the tag twice.
-- `UpdateTransactionDate(ctx, client, dataDir, fid, newDate)` — date-only update, including cross-month moves.
+  It keeps the secondary date, and refuses with `ErrWouldLoseData` if the existing transaction has virtual (or marked) postings and one of `postings` leaves `Type` (or `Status`) empty.
+- `UpdateTransactionDate(ctx, client, dataDir, fid, newDate)` — date-only update, including cross-month moves. The secondary date stays as it is.
 - `UpdateTransactionStatus(ctx, client, dataDir, fid, newStatus)` — status marker update (`""`, `"Pending"`, `"Cleared"`).
 - `ModifyTags(ctx, client, dataDir, fid, tags)` — replace user-visible tags while preserving hidden metadata and comments.
 - `ModifyFloatMeta(ctx, client, dataDir, fid, meta)` — replace hidden metadata while preserving user tags and comments.
@@ -27,11 +28,23 @@ Text-level journal file manipulation: month files, transaction append/update/del
 
 ## Formatting Types
 
-- `TransactionInput` — date, status, payee/description/comment, tags, postings, import batch, and Stripe transaction ID.
-- `PostingInput` — account, commodity/quantity, comment, optional cost, optional lot cost basis, optional simple balance assertion. No quantity means auto-balance: any commodity is ignored (a bare commodity would not parse).
+- `TransactionInput` — date, optional secondary date (`Date2`), status, payee/description/comment, tags, postings, import batch, and Stripe transaction ID.
+- `PostingInput` — account, commodity/quantity, comment, optional cost, optional lot cost basis, optional simple balance assertion, `Type` (real, virtual, balanced virtual; when it is set, `Account` doesn't include the brackets) and the posting's own `Status` mark. Empty `Type`/`Status` means "not stated". No quantity means auto-balance: any commodity is ignored (a bare commodity would not parse).
 - `CostInput` — unit or total cost annotations.
 - `CostBasisInput` — hledger lot selector/cost basis, rendered as `{DATE, "LABEL", COST}` before any `@` cost; empty parts are omitted and an all-empty value renders nothing.
 - `BalanceAssertionInput` — simple `=` balance assertion only.
+
+## What a rewrite must keep
+
+Every edit of an existing transaction goes hledger JSON → `InputFromTransaction` → `draftFormat`, so anything `TransactionInput` can't hold is silently dropped; `hledger check` doesn't notice (a balanced virtual posting written as a real one still balances). When adding a field to the input types, fill it in `InputFromTransaction` and extend `TestRewritePreservesTransaction` in `internal/server/ledger`. If an edit can't keep something, return `ErrWouldLoseData`.
+
+A tag can occur more than once (`p:1, p:2`). `TransactionInput.Tags` has the last value, like the API; the private `repeatedTags` has them all. Change the tags of an existing transaction only through (`tags.go`):
+
+- `AddTag` — sets a tag; for a repeated tag it adds the value instead.
+- `RemoveTag` — removes all values.
+- `ReplaceTags` — complete new set: a repeated tag stays whole if sent with its last value, goes if missing, and is refused (`ErrWouldLoseData`) with any other value.
+
+`txnHeaderRe` accepts the date forms hledger does (`-`, `/`, `.`, no leading zeros, `=DATE2`), so every transaction with a fid can be edited or deleted, and `MigrateFIDs` gives such transactions a code.
 
 ## Lots
 

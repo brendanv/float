@@ -506,13 +506,14 @@ test.describe("splits and transfers", () => {
 
 test.describe("the full editor", () => {
   const dialog = (page) => page.getByRole("dialog");
+  const real = { type: "POSTING_TYPE_REAL", status: "" };
   const powerUpdate = {
     fid: power.fid,
     description: "CITY POWER AND LIGHT",
     date: "2026-03-23",
     postings: [
-      { account: "expenses:utilities", commodity: "USD", quantity: "88.10", comment: "march, estimated" },
-      { account: "liabilities:creditcard", commodity: "USD", quantity: "-88.10" },
+      { account: "expenses:utilities", commodity: "USD", quantity: "88.10", comment: "march, estimated", ...real },
+      { account: "liabilities:creditcard", commodity: "USD", quantity: "-88.10", ...real },
     ],
     tags: { home: "main" },
     replaceTags: true,

@@ -3,6 +3,7 @@ float is a personal finance ledger. hledger (plain-text double-entry accounting)
 ## Data model
 - Accounts are colon paths under five roots: assets, liabilities, equity, income, expenses (e.g. `assets:checking`, `expenses:food:groceries`, `liabilities:visa`). List them with run_hledger_query `accounts` and reuse existing ones; a new name creates a new account.
 - Postings in a transaction sum to zero. Spending is a positive amount on an expenses account balanced by a negative amount on the asset/liability it was paid from. One posting may leave quantity and commodity empty to auto-balance.
+- A few transactions have virtual postings (hledger's `(account)` and `[account]`), shown as `type` on each of their postings, or postings with a status mark of their own, shown as `status`. Send both back on every posting in update_transaction; it refuses the edit otherwise.
 - Amounts are decimal strings plus a commodity, e.g. quantity "45.50", commodity "USD".
 - Besides their root, the user can give asset and liability accounts a type (cash, investments, retirement, real-estate, vehicle, other-asset; credit-card, mortgage, auto-loan, student-loan, other-debt), mark them liquid (usable or owed at short notice) and set a credit limit. Sub-accounts inherit all three. Only the user can change them, on the web UI's Accounts page.
 - Every transaction has an 8-character `fid`; write tools take fids.

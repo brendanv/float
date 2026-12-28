@@ -18,13 +18,13 @@ const setCategoryJournal = `2026-01-02 * (cccc0001) Opening
     assets:checking          100.00 USD
     equity:opening          -100.00 USD
 
-2026-01-05 (cccc0002) Corner Cafe | CARD 1234 CORNER CAFE
+2026-01-05=2026-01-20 (cccc0002) Corner Cafe | CARD 1234 CORNER CAFE
     ; ask about the tip
     ; trip:lisbon
     ; float-docs:11111111 22222222
     ; float-import:csv/2026-01-05-abcd1234
     ; float-stripe-txn:fctxn_123
-    expenses:unknown        12.50 USD  ; two coffees, seat:window
+    ! expenses:unknown      12.50 USD  ; two coffees, seat:window
     assets:checking        -12.50 USD = 87.50 USD  ; posted late
 
 2026-01-06 (cccc0003) Employer payroll
@@ -72,12 +72,6 @@ func setCategoryOp(account string) *floatv1.BulkEditOperation {
 	}}
 }
 
-func markReviewedOp(reviewed bool) *floatv1.BulkEditOperation {
-	return &floatv1.BulkEditOperation{Operation: &floatv1.BulkEditOperation_MarkReviewed{
-		MarkReviewed: &floatv1.MarkReviewedOperation{Reviewed: reviewed},
-	}}
-}
-
 func updateUnknownOp(account string) *floatv1.BulkEditOperation {
 	return &floatv1.BulkEditOperation{Operation: &floatv1.BulkEditOperation_UpdateUnknownAccount{
 		UpdateUnknownAccount: &floatv1.UpdateUnknownAccountOperation{Account: account},
@@ -108,8 +102,8 @@ func TestBulkEditSetCategory_ApproveAndTakeBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	approved := normalizeJournal(strings.NewReplacer(
-		"2026-01-05 (cccc0002)", "2026-01-05 * (cccc0002)",
-		"expenses:unknown        12.50", "expenses:dining out  12.50",
+		"2026-01-05=2026-01-20 (cccc0002)", "2026-01-05=2026-01-20 * (cccc0002)",
+		"expenses:unknown      12.50", "expenses:dining out  12.50",
 	).Replace(setCategoryJournal))
 
 	// Approving twice is the same as approving once.
@@ -162,7 +156,7 @@ func TestBulkEditSetCategory(t *testing.T) {
 			name:    "alone leaves the status",
 			fid:     "cccc0002",
 			ops:     []*floatv1.BulkEditOperation{setCategoryOp("expenses:food")},
-			replace: []string{"expenses:unknown        12.50", "expenses:food  12.50"},
+			replace: []string{"expenses:unknown      12.50", "expenses:food  12.50"},
 		},
 		{
 			name:       "keeps a cleared status",
