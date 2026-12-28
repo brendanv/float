@@ -395,7 +395,9 @@ function chartEndLabel(name, color, lastIndex) {
 
 // ChartEndLabels names several series at their line ends like chartEndLabel,
 // moving names apart where the lines end close together. Render it inside the
-// chart; `ends` is [{ name, value, color }] with each series' last value.
+// chart; `ends` is [{ name, value, color, textColor, dot }] with each series'
+// last value. `textColor` is for a line color too faint for text; `dot: false`
+// names something that isn't a line.
 const END_LABEL_GAP = 15
 
 function ChartEndLabels({ ends }) {
@@ -420,10 +422,10 @@ function ChartEndLabels({ ends }) {
   const x = plot.x + plot.width
   return (
     <g data-slot="chart-end-labels">
-      {labels.map(({ name, color, y, textY }) => (
+      {labels.map(({ name, color, textColor = color, dot = true, y, textY }) => (
         <g key={name}>
-          <circle cx={x} cy={y} r={3} fill={color} stroke="var(--background)" strokeWidth={1.5} />
-          <text x={x + 8} y={textY} dy="0.35em" fill={color} fontSize={11.5} fontWeight={500}>
+          {dot && <circle cx={x} cy={y} r={3} fill={color} stroke="var(--background)" strokeWidth={1.5} />}
+          <text x={x + 8} y={textY} dy="0.35em" fill={textColor} fontSize={11.5} fontWeight={500}>
             {name}
           </text>
         </g>
