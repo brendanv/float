@@ -77,6 +77,12 @@ const (
 	// LedgerServiceGetNetWorthTimeseriesProcedure is the fully-qualified name of the LedgerService's
 	// GetNetWorthTimeseries RPC.
 	LedgerServiceGetNetWorthTimeseriesProcedure = "/float.v1.LedgerService/GetNetWorthTimeseries"
+	// LedgerServiceGetNetWorthBreakdownProcedure is the fully-qualified name of the LedgerService's
+	// GetNetWorthBreakdown RPC.
+	LedgerServiceGetNetWorthBreakdownProcedure = "/float.v1.LedgerService/GetNetWorthBreakdown"
+	// LedgerServiceGetCreditUtilizationProcedure is the fully-qualified name of the LedgerService's
+	// GetCreditUtilization RPC.
+	LedgerServiceGetCreditUtilizationProcedure = "/float.v1.LedgerService/GetCreditUtilization"
 	// LedgerServiceGetPortfolioHoldingsProcedure is the fully-qualified name of the LedgerService's
 	// GetPortfolioHoldings RPC.
 	LedgerServiceGetPortfolioHoldingsProcedure = "/float.v1.LedgerService/GetPortfolioHoldings"
@@ -344,6 +350,8 @@ type LedgerServiceClient interface {
 	AddTransaction(context.Context, *connect.Request[v1.AddTransactionRequest]) (*connect.Response[v1.AddTransactionResponse], error)
 	UpdateTransactionStatus(context.Context, *connect.Request[v1.UpdateTransactionStatusRequest]) (*connect.Response[v1.UpdateTransactionStatusResponse], error)
 	GetNetWorthTimeseries(context.Context, *connect.Request[v1.GetNetWorthTimeseriesRequest]) (*connect.Response[v1.GetNetWorthTimeseriesResponse], error)
+	GetNetWorthBreakdown(context.Context, *connect.Request[v1.GetNetWorthBreakdownRequest]) (*connect.Response[v1.GetNetWorthBreakdownResponse], error)
+	GetCreditUtilization(context.Context, *connect.Request[v1.GetCreditUtilizationRequest]) (*connect.Response[v1.GetCreditUtilizationResponse], error)
 	GetPortfolioHoldings(context.Context, *connect.Request[v1.GetPortfolioHoldingsRequest]) (*connect.Response[v1.GetPortfolioHoldingsResponse], error)
 	GetPortfolioTimeseries(context.Context, *connect.Request[v1.GetPortfolioTimeseriesRequest]) (*connect.Response[v1.GetPortfolioTimeseriesResponse], error)
 	ListPrices(context.Context, *connect.Request[v1.ListPricesRequest]) (*connect.Response[v1.ListPricesResponse], error)
@@ -548,6 +556,18 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+LedgerServiceGetNetWorthTimeseriesProcedure,
 			connect.WithSchema(ledgerServiceMethods.ByName("GetNetWorthTimeseries")),
+			connect.WithClientOptions(opts...),
+		),
+		getNetWorthBreakdown: connect.NewClient[v1.GetNetWorthBreakdownRequest, v1.GetNetWorthBreakdownResponse](
+			httpClient,
+			baseURL+LedgerServiceGetNetWorthBreakdownProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("GetNetWorthBreakdown")),
+			connect.WithClientOptions(opts...),
+		),
+		getCreditUtilization: connect.NewClient[v1.GetCreditUtilizationRequest, v1.GetCreditUtilizationResponse](
+			httpClient,
+			baseURL+LedgerServiceGetCreditUtilizationProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("GetCreditUtilization")),
 			connect.WithClientOptions(opts...),
 		),
 		getPortfolioHoldings: connect.NewClient[v1.GetPortfolioHoldingsRequest, v1.GetPortfolioHoldingsResponse](
@@ -1074,6 +1094,8 @@ type ledgerServiceClient struct {
 	addTransaction               *connect.Client[v1.AddTransactionRequest, v1.AddTransactionResponse]
 	updateTransactionStatus      *connect.Client[v1.UpdateTransactionStatusRequest, v1.UpdateTransactionStatusResponse]
 	getNetWorthTimeseries        *connect.Client[v1.GetNetWorthTimeseriesRequest, v1.GetNetWorthTimeseriesResponse]
+	getNetWorthBreakdown         *connect.Client[v1.GetNetWorthBreakdownRequest, v1.GetNetWorthBreakdownResponse]
+	getCreditUtilization         *connect.Client[v1.GetCreditUtilizationRequest, v1.GetCreditUtilizationResponse]
 	getPortfolioHoldings         *connect.Client[v1.GetPortfolioHoldingsRequest, v1.GetPortfolioHoldingsResponse]
 	getPortfolioTimeseries       *connect.Client[v1.GetPortfolioTimeseriesRequest, v1.GetPortfolioTimeseriesResponse]
 	listPrices                   *connect.Client[v1.ListPricesRequest, v1.ListPricesResponse]
@@ -1233,6 +1255,16 @@ func (c *ledgerServiceClient) UpdateTransactionStatus(ctx context.Context, req *
 // GetNetWorthTimeseries calls float.v1.LedgerService.GetNetWorthTimeseries.
 func (c *ledgerServiceClient) GetNetWorthTimeseries(ctx context.Context, req *connect.Request[v1.GetNetWorthTimeseriesRequest]) (*connect.Response[v1.GetNetWorthTimeseriesResponse], error) {
 	return c.getNetWorthTimeseries.CallUnary(ctx, req)
+}
+
+// GetNetWorthBreakdown calls float.v1.LedgerService.GetNetWorthBreakdown.
+func (c *ledgerServiceClient) GetNetWorthBreakdown(ctx context.Context, req *connect.Request[v1.GetNetWorthBreakdownRequest]) (*connect.Response[v1.GetNetWorthBreakdownResponse], error) {
+	return c.getNetWorthBreakdown.CallUnary(ctx, req)
+}
+
+// GetCreditUtilization calls float.v1.LedgerService.GetCreditUtilization.
+func (c *ledgerServiceClient) GetCreditUtilization(ctx context.Context, req *connect.Request[v1.GetCreditUtilizationRequest]) (*connect.Response[v1.GetCreditUtilizationResponse], error) {
+	return c.getCreditUtilization.CallUnary(ctx, req)
 }
 
 // GetPortfolioHoldings calls float.v1.LedgerService.GetPortfolioHoldings.
@@ -1672,6 +1704,8 @@ type LedgerServiceHandler interface {
 	AddTransaction(context.Context, *connect.Request[v1.AddTransactionRequest]) (*connect.Response[v1.AddTransactionResponse], error)
 	UpdateTransactionStatus(context.Context, *connect.Request[v1.UpdateTransactionStatusRequest]) (*connect.Response[v1.UpdateTransactionStatusResponse], error)
 	GetNetWorthTimeseries(context.Context, *connect.Request[v1.GetNetWorthTimeseriesRequest]) (*connect.Response[v1.GetNetWorthTimeseriesResponse], error)
+	GetNetWorthBreakdown(context.Context, *connect.Request[v1.GetNetWorthBreakdownRequest]) (*connect.Response[v1.GetNetWorthBreakdownResponse], error)
+	GetCreditUtilization(context.Context, *connect.Request[v1.GetCreditUtilizationRequest]) (*connect.Response[v1.GetCreditUtilizationResponse], error)
 	GetPortfolioHoldings(context.Context, *connect.Request[v1.GetPortfolioHoldingsRequest]) (*connect.Response[v1.GetPortfolioHoldingsResponse], error)
 	GetPortfolioTimeseries(context.Context, *connect.Request[v1.GetPortfolioTimeseriesRequest]) (*connect.Response[v1.GetPortfolioTimeseriesResponse], error)
 	ListPrices(context.Context, *connect.Request[v1.ListPricesRequest]) (*connect.Response[v1.ListPricesResponse], error)
@@ -1872,6 +1906,18 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		LedgerServiceGetNetWorthTimeseriesProcedure,
 		svc.GetNetWorthTimeseries,
 		connect.WithSchema(ledgerServiceMethods.ByName("GetNetWorthTimeseries")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceGetNetWorthBreakdownHandler := connect.NewUnaryHandler(
+		LedgerServiceGetNetWorthBreakdownProcedure,
+		svc.GetNetWorthBreakdown,
+		connect.WithSchema(ledgerServiceMethods.ByName("GetNetWorthBreakdown")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceGetCreditUtilizationHandler := connect.NewUnaryHandler(
+		LedgerServiceGetCreditUtilizationProcedure,
+		svc.GetCreditUtilization,
+		connect.WithSchema(ledgerServiceMethods.ByName("GetCreditUtilization")),
 		connect.WithHandlerOptions(opts...),
 	)
 	ledgerServiceGetPortfolioHoldingsHandler := connect.NewUnaryHandler(
@@ -2410,6 +2456,10 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceUpdateTransactionStatusHandler.ServeHTTP(w, r)
 		case LedgerServiceGetNetWorthTimeseriesProcedure:
 			ledgerServiceGetNetWorthTimeseriesHandler.ServeHTTP(w, r)
+		case LedgerServiceGetNetWorthBreakdownProcedure:
+			ledgerServiceGetNetWorthBreakdownHandler.ServeHTTP(w, r)
+		case LedgerServiceGetCreditUtilizationProcedure:
+			ledgerServiceGetCreditUtilizationHandler.ServeHTTP(w, r)
 		case LedgerServiceGetPortfolioHoldingsProcedure:
 			ledgerServiceGetPortfolioHoldingsHandler.ServeHTTP(w, r)
 		case LedgerServiceGetPortfolioTimeseriesProcedure:
@@ -2645,6 +2695,14 @@ func (UnimplementedLedgerServiceHandler) UpdateTransactionStatus(context.Context
 
 func (UnimplementedLedgerServiceHandler) GetNetWorthTimeseries(context.Context, *connect.Request[v1.GetNetWorthTimeseriesRequest]) (*connect.Response[v1.GetNetWorthTimeseriesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetNetWorthTimeseries is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) GetNetWorthBreakdown(context.Context, *connect.Request[v1.GetNetWorthBreakdownRequest]) (*connect.Response[v1.GetNetWorthBreakdownResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetNetWorthBreakdown is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) GetCreditUtilization(context.Context, *connect.Request[v1.GetCreditUtilizationRequest]) (*connect.Response[v1.GetCreditUtilizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetCreditUtilization is not implemented"))
 }
 
 func (UnimplementedLedgerServiceHandler) GetPortfolioHoldings(context.Context, *connect.Request[v1.GetPortfolioHoldingsRequest]) (*connect.Response[v1.GetPortfolioHoldingsResponse], error) {

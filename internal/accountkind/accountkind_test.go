@@ -114,8 +114,11 @@ func TestResolveLimitsAndUnparsable(t *testing.T) {
 	if got := r.Resolve("liabilities:cards:visa").CreditLimit; got == nil || *got != (accountkind.Limit{Quantity: "15000", Commodity: "USD"}) {
 		t.Errorf("inherited limit = %v, want 15000 USD", got)
 	}
-	if got := r.Resolve("liabilities:cards:odd").CreditLimit; got != nil {
-		t.Errorf("unparsable limit = %v, want nil", got)
+	if got := r.Resolve("liabilities:cards:visa").CreditLimitAccount; got != "liabilities:cards" {
+		t.Errorf("inherited limit is set on %q, want liabilities:cards", got)
+	}
+	if got := r.Resolve("liabilities:cards:odd"); got.CreditLimit != nil || got.CreditLimitAccount != "" {
+		t.Errorf("unparsable limit = %v on %q, want none", got.CreditLimit, got.CreditLimitAccount)
 	}
 }
 
@@ -171,6 +174,28 @@ func TestParseLimit(t *testing.T) {
 		got, err := accountkind.ParseLimit(tt.quantity, tt.commodity)
 		if (err != nil) != (tt.want == "") || (err == nil && got.String() != tt.want) {
 			t.Errorf("ParseLimit(%q, %q) = %q, %v; want %q", tt.quantity, tt.commodity, got, err, tt.want)
+		}
+	}
+}
+
+func TestSumLimits(t *testing.T) {
+	tests := []struct {
+		quantities []string
+		want       string
+	}{
+		{nil, "0"},
+		{[]string{"15000"}, "15000"},
+		{[]string{"15000", "500.50", "0.125"}, "15500.625"},
+		{[]string{"0.01", "0.02"}, "0.03"},
+		{[]string{"9007199254740993", "9223372036854775807.1"}, "9232379236109516800.1"},
+	}
+	for _, tt := range tests {
+		var limits []accountkind.Limit
+		for _, q := range tt.quantities {
+			limits = append(limits, accountkind.Limit{Quantity: q, Commodity: "USD"})
+		}
+		if got := accountkind.SumLimits(limits); got != tt.want {
+			t.Errorf("SumLimits(%q) = %q, want %q", tt.quantities, got, tt.want)
 		}
 	}
 }

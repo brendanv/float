@@ -126,6 +126,13 @@ func (h *Handler) WarmEntries() []warm.Entry {
 			_, err := cachedIncomeStatement(ctx, h.cache, h.hl, "", "")
 			return err
 		}},
+		// Serves every monthly range that starts and ends on a month boundary.
+		// Daily and weekly ranges end tomorrow in the client's time zone, so
+		// their keys change every day and are loaded on demand.
+		{Name: "networthbreakdown", Load: func(ctx context.Context) error {
+			_, err := cachedNetWorthBreakdown(ctx, h.cache, h.hl, "", "", hledger.IntervalMonth)
+			return err
+		}},
 	}
 	for _, account := range h.recentAccounts.snapshot() {
 		account := account

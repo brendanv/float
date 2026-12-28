@@ -1,0 +1,35 @@
+; Account kinds, liquidity and prices for net worth breakdowns.
+account assets  ; type: A
+account liabilities  ; type: L
+account assets:bank  ; float-kind: cash, float-liquid: yes
+account assets:bank:cd  ; float-liquid: no
+account assets:house  ; float-kind: real-estate, float-liquid: no
+account assets:boat  ; float-kind: toys:boat, float-liquid: yes:really
+account assets:kayak  ; float-kind: toys:kayak
+account assets:old  ; float-kind: other-asset, float-closed:
+account liabilities:amex  ; float-kind: credit-card, float-liquid: yes
+account liabilities:odd  ; float-kind: cash
+
+P 2026-01-01 VT 100 USD
+P 2026-02-10 VT 110 USD
+
+2026-01-05 (aa000001) Opening
+    assets:bank:checking    500 USD
+    assets:bank:cd          300 USD
+    assets:house           9000 USD
+    assets:boat              40 USD
+    assets:kayak              5 USD
+    assets:brokerage          2 VT
+    assets:brokerage          3 XYZ
+    liabilities:amex        -50 USD
+    liabilities:odd          -1 USD
+    liabilities:mortgage  -7000 USD
+    equity:opening
+
+2026-02-05 (aa000002) Pay the card, twice
+    liabilities:amex        110 USD
+    assets:bank:checking
+
+2026-04-20 (aa000003) Move everything out of checking
+    assets:bank:cd          390 USD
+    assets:bank:checking

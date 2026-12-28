@@ -95,6 +95,10 @@ type Metadata struct {
 	Liquid bool
 	// CreditLimit is nil if there is no limit or it can't be parsed.
 	CreditLimit *Limit
+	// CreditLimitAccount is the account CreditLimit is set on: the account
+	// itself or an ancestor, whose sub-accounts then share the limit. "" if
+	// CreditLimit is nil.
+	CreditLimitAccount string
 }
 
 // Resolver looks up the metadata that applies to an account.
@@ -122,11 +126,14 @@ func NewResolver(decls []journal.AccountDeclaration) *Resolver {
 // that is present but empty also overrides an ancestor's.
 func (r *Resolver) Resolve(account string) Metadata {
 	var m journal.AccountMetadata
+	var limitAccount string
 	for name := account; ; {
 		d := r.declared[name]
 		m.Kind = firstSet(m.Kind, d.Kind)
 		m.Liquid = firstSet(m.Liquid, d.Liquid)
-		m.CreditLimit = firstSet(m.CreditLimit, d.CreditLimit)
+		if m.CreditLimit == nil && d.CreditLimit != nil {
+			m.CreditLimit, limitAccount = d.CreditLimit, name
+		}
 		i := strings.LastIndexByte(name, ':')
 		if i < 0 {
 			break
@@ -138,7 +145,9 @@ func (r *Resolver) Resolve(account string) Metadata {
 		out.Kind = *m.Kind
 	}
 	if m.CreditLimit != nil {
-		out.CreditLimit = ParseLimitTag(*m.CreditLimit)
+		if out.CreditLimit = ParseLimitTag(*m.CreditLimit); out.CreditLimit != nil {
+			out.CreditLimitAccount = limitAccount
+		}
 	}
 	return out
 }

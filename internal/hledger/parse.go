@@ -163,23 +163,55 @@ func parseAregisterRows(data []byte) ([]AregisterRow, error) {
 	return rows, nil
 }
 
+// periodDates is a [start, exclusive end] pair from a multi-period report. For
+// an empty journal hledger emits one period with null dates, read as "".
+type periodDates [2]struct {
+	Contents string `json:"contents"`
+}
+
+// parsePeriodicRow returns the amounts of the named row of a multi-period
+// `hledger bal -O json` report by period start date, or nil if the report has
+// no such row.
+func parsePeriodicRow(data []byte, name string) (map[string][]Amount, error) {
+	var raw struct {
+		PrDates []periodDates `json:"prDates"`
+		PrRows  []BSRow       `json:"prRows"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("parsePeriodicRow: unmarshal: %w", err)
+	}
+	for _, r := range raw.PrRows {
+		if r.Name != name {
+			continue
+		}
+		if len(r.Amounts) != len(raw.PrDates) {
+			return nil, fmt.Errorf("parsePeriodicRow: row %q has %d amounts for %d periods", name, len(r.Amounts), len(raw.PrDates))
+		}
+		byStart := make(map[string][]Amount, len(raw.PrDates))
+		for i, d := range raw.PrDates {
+			byStart[d[0].Contents] = r.Amounts[i]
+		}
+		return byStart, nil
+	}
+	return nil, nil
+}
+
 // parseBalanceSheetTimeseries parses the JSON object emitted by
 // `hledger bs --monthly -O json`. The format differs substantially from
 // `hledger bal`: it is a JSON object with cbrDates, cbrSubreports, and
-// cbrTotals rather than a simple two-element array.
-func parseBalanceSheetTimeseries(data []byte) (*BalanceSheetTimeseries, error) {
+// cbrTotals rather than a simple two-element array. Rows are dropped unless
+// keepRows is set, so cached totals don't hold on to per-account data.
+func parseBalanceSheetTimeseries(data []byte, keepRows bool) (*BalanceSheetTimeseries, error) {
 	// Intermediate structs that mirror hledger's JSON schema.
-	type dateEntry struct {
-		Contents string `json:"contents"`
-	}
 	type prrRow struct {
 		PrrAmounts [][]Amount `json:"prrAmounts"`
 	}
 	type prSubreport struct {
-		PrTotals prrRow `json:"prTotals"`
+		PrRows   []BSRow `json:"prRows"`
+		PrTotals prrRow  `json:"prTotals"`
 	}
 	type bsJSON struct {
-		CbrDates      [][]dateEntry     `json:"cbrDates"`
+		CbrDates      []periodDates     `json:"cbrDates"`
 		CbrSubreports []json.RawMessage `json:"cbrSubreports"`
 		CbrTotals     prrRow            `json:"cbrTotals"`
 	}
@@ -189,13 +221,10 @@ func parseBalanceSheetTimeseries(data []byte) (*BalanceSheetTimeseries, error) {
 		return nil, fmt.Errorf("parseBalanceSheetTimeseries: unmarshal: %w", err)
 	}
 
-	// Extract period start dates.
 	periods := make([]string, len(raw.CbrDates))
-	for i, pair := range raw.CbrDates {
-		if len(pair) < 1 {
-			return nil, fmt.Errorf("parseBalanceSheetTimeseries: period %d missing start date", i)
-		}
-		periods[i] = pair[0].Contents
+	ends := make([]string, len(raw.CbrDates))
+	for i, d := range raw.CbrDates {
+		periods[i], ends[i] = d[0].Contents, d[1].Contents
 	}
 
 	// Each element of cbrSubreports is a 2-element JSON array: [name, subreportObject].
@@ -213,14 +242,16 @@ func parseBalanceSheetTimeseries(data []byte) (*BalanceSheetTimeseries, error) {
 		if err := json.Unmarshal(pair[1], &sub); err != nil {
 			return nil, fmt.Errorf("parseBalanceSheetTimeseries: subreport %d data: %w", i, err)
 		}
-		subreports = append(subreports, BSSubreport{
-			Name:   name,
-			Totals: sub.PrTotals.PrrAmounts,
-		})
+		out := BSSubreport{Name: name, Totals: sub.PrTotals.PrrAmounts}
+		if keepRows {
+			out.Rows = sub.PrRows
+		}
+		subreports = append(subreports, out)
 	}
 
 	return &BalanceSheetTimeseries{
 		Periods:    periods,
+		PeriodEnds: ends,
 		Subreports: subreports,
 		NetWorth:   raw.CbrTotals.PrrAmounts,
 	}, nil

@@ -23,6 +23,7 @@ Typed Go wrapper around the `hledger` CLI. All accounting is delegated here — 
 - `AregisterRow` — `hledger areg -O json`, one row per transaction touching the focused account, with change and running balance computed by hledger.
 - `AccountNode` — account tree/flat node from `hledger accounts --types`.
 - `BalanceSheetTimeseries` — monthly balance sheet/net worth data from `hledger bs`.
+- `NetWorthBreakdown` — a `BalanceSheetTimeseries` whose `BSSubreport.Rows` hold one `BSRow` per account kind (name = the tag value, `""` for accounts without one), plus `Liquid`, the liquid net worth per period (nil when no liquid account has postings before the end of the range, which is different from zero).
 - `IncomeStatementTimeseries`, `ISSubreport`, `ISRow` — monthly income statement data from `hledger is`.
 - `CheckError` — returned by `Check()` when `hledger check` exits non-zero; `.Output` contains stderr.
 
@@ -34,6 +35,7 @@ Typed Go wrapper around the `hledger` CLI. All accounting is delegated here — 
 | `BalancesValued(ctx, valueSpec, opts, query...)` | `bal --infer-market-prices --value=<spec> -O json` | market-valued balances, e.g. `now,USD`; same `BalanceOpts` |
 | `BalancesCost(ctx, depth, query...)` | `bal -B -O json` | cost-basis balances |
 | `BalanceSheetTimeseries(ctx, begin, end)` | `bs --monthly --historical --layout=bare --infer-market-prices --value=end,USD -O json` | net worth timeseries |
+| `NetWorthBreakdown(ctx, begin, end, interval)` | `bs --pivot float-kind` + `bal --pivot float-liquid -E type:AL`, both with `--daily/--weekly/--monthly` and the `BalanceSheetTimeseries` flags | two concurrent invocations; see Net worth breakdown below |
 | `IncomeStatementTimeseries(ctx, begin, end)` | `is --monthly --tree -O json` | revenue/expense monthly dashboard |
 | `PortfolioTimeseries(ctx, accounts, begin)` | `bs ... --value=end,USD` | portfolio value for explicit holding accounts |
 | `PortfolioCostBasisTimeseries(ctx, accounts, begin)` | `bs ... --cost` | portfolio cost-basis timeseries |
@@ -64,6 +66,19 @@ Parsing helpers translate hledger's heterogeneous JSON arrays into typed structs
 
 All typed query methods (`Balances`, `Register`, `Transactions`, `Aregister`, ...) reject query terms starting with `-` with `ErrUnsafeQuery` — hledger parses flags anywhere in argv, so a flag-shaped query token could otherwise redirect output and bypass txlock.
 
+## Net worth breakdown
+
+`NetWorthBreakdown` never adds amounts: kind rows, section totals, net worth and liquid net worth are all rows or totals of the two hledger reports.
+
+- Pivoting regroups rows but keeps the Assets/Liabilities sections, so totals equal the unpivoted `BalanceSheetTimeseries` (`TestNetWorthBreakdownTotalsMatchBalanceSheet`).
+- In `bs` output liabilities are positive when owed, negative when overpaid. `bal` has the opposite sign.
+- Liquid net worth is the pivot row named exactly `yes`. Selecting with `tag:float-liquid=yes` instead would count accounts that override an inherited `yes` with `no`.
+- `bs` drops rows that are zero in every period. The liquid report uses `-E`, which keeps them, so zero and "no liquid accounts" can be told apart.
+- The two reports are matched by period start date, never by position.
+- A colon in a tag value nests the pivoted accounts, but flat reports still give each value its own row with its own amounts.
+- `end` is exclusive, but the period containing it is reported in full (monthly to 2026-12-29 ends 2026-12-31), so read `PeriodEnds` rather than assuming `end`. Weekly periods count from `begin`, and monthly ones too when `begin` isn't the 1st.
+- `ValidateRange` checks the dates (`ErrInvalidRange`). Bounding the number of periods is the caller's job.
+
 ## Lots
 
 `Lots` joins the unit report and the `-B` cost report by full account name, keeping only rows whose account passes `parseLotAccount` (a final `{DATE[, "LABEL"][, COST]}` segment). Date and label come from the account name, because `cbDate`/`cbLabel` in `bal --lots` amounts are null/unreliable; the cost text in the name is ignored and the structured `cbCost` is used for `UnitCost`. The JSON does not merge acquire and disposal amounts within a lot row, so net units are summed per commodity with exact mantissa arithmetic (`sumAmounts`), never floats. Lots with zero net units are skipped.
@@ -89,6 +104,7 @@ Fixtures (also used by `internal/journal`, `internal/server/ledger` and `cmd/flo
 
 - `simple.journal`, `empty.journal`, `hiddenmeta.journal`, `closed.journal`, `assertions.journal` — basic, hidden-meta, closed-account and assertion-variant cases.
 - `investments.journal` — `@` costs plus P directives for valued/cost balances and portfolio timeseries.
+- `kinds.journal` — account kinds, liquidity overrides, hand-edited tag values with colons, an overpaid card, and commodities with and without prices.
 - `lots.journal` — one block per lot behaviour: specific-ID, labelled, label-only and selectorless disposals, a FIFO disposal spanning lots (empty `{}` basis, fully-consumed lot), a lot transfer between accounts, fractional units, gains and losses.
 - `includes/` — multi-file layout like a real data dir (`main.journal` of includes, typed account declarations, prices, month files).
 - `invalid.journal`, `badassertion.journal`, `badlot.journal` — must fail `Check()`.

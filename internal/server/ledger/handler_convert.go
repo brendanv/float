@@ -273,3 +273,11 @@ func toProtoPriceDirective(p journal.Price) *floatv1.PriceDirective {
 		},
 	}
 }
+
+func toProtoAmountLists(perPeriod [][]hledger.Amount) []*floatv1.AmountList {
+	out := make([]*floatv1.AmountList, len(perPeriod))
+	for i, amounts := range perPeriod {
+		out[i] = &floatv1.AmountList{Amounts: toProtoAmounts(amounts)}
+	}
+	return out
+}

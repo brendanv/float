@@ -2,6 +2,7 @@ package accountkind
 
 import (
 	"fmt"
+	"math/big"
 	"regexp"
 	"strings"
 )
@@ -15,6 +16,26 @@ type Limit struct {
 
 // String is the float-credit-limit tag value, e.g. "15000 USD".
 func (l Limit) String() string { return l.Quantity + " " + l.Commodity }
+
+// SumLimits adds up limits in the same commodity and returns the quantity.
+func SumLimits(limits []Limit) string {
+	places := 0
+	for _, l := range limits {
+		_, frac, _ := strings.Cut(l.Quantity, ".")
+		places = max(places, len(frac))
+	}
+	sum := new(big.Int)
+	for _, l := range limits {
+		whole, frac, _ := strings.Cut(l.Quantity, ".")
+		n, _ := new(big.Int).SetString(whole+frac+strings.Repeat("0", places-len(frac)), 10)
+		sum.Add(sum, n)
+	}
+	s := fmt.Sprintf("%0*d", places+1, sum)
+	if places == 0 {
+		return s
+	}
+	return s[:len(s)-places] + "." + s[len(s)-places:]
+}
 
 var (
 	plainQuantityRe   = regexp.MustCompile(`^\d+(?:\.\d+)?$`)
