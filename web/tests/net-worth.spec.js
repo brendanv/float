@@ -2,7 +2,7 @@
 // states, against the household in mock-net-worth.js.
 import { test, expect } from "./fixtures.js";
 import { mockLedgerApi } from "./mock-api.js";
-import { HOUSEHOLD } from "./mock-net-worth.js";
+import { HOUSEHOLD, mockNetWorthBreakdown } from "./mock-net-worth.js";
 
 const NOW = "2026-03-28T12:00:00";
 
@@ -64,7 +64,7 @@ test("tiles, breakdown and hero agree", async ({ page }) => {
   await expect(used).toHaveAttribute("aria-valuenow", "6");
   await expect(section(page, "What you owe")).toContainText("$3,460.00 of $55,000 limit");
 
-  for (const name of ["Assets over time by account type", "Liquid net worth over time", "Net worth, assets and liabilities over time"]) {
+  for (const name of ["Assets over time by account type", "Real estate, mortgage and home equity over time", "Liquid net worth over time", "Net worth, assets and liabilities over time"]) {
     await expect(page.getByRole("application", { name })).toBeVisible();
   }
   await expect(page.getByRole("list", { name: "Account types" }).getByRole("listitem")).toHaveText([
@@ -190,6 +190,213 @@ test("the chart tooltip lists the stack from the top and follows the arrow keys"
   const tooltip = page.locator(".assets-chart .recharts-tooltip-wrapper");
   await expect(tooltip).toContainText("Apr 5, 2025");
   await expect(tooltip).toHaveText(/Total.*Vehicle.*Real estate.*Retirement.*Investments.*Cash/);
+});
+
+const homeEquity = (page) => section(page, "Home equity");
+const equityTooltip = (page) => page.locator(".home-equity-chart .recharts-tooltip-wrapper");
+
+const equityChart = (page) => page.getByRole("application", { name: "Real estate, mortgage and home equity over time" });
+
+// equityBands counts the grid points inside the positive ("above") and negative
+// ("under") equity band, after checking that every coordinate is a number.
+async function equityBands(page) {
+  return page.locator(".home-equity-chart").evaluate((chart) => {
+    const paths = [...chart.querySelectorAll(".recharts-area-area, .recharts-line-curve")];
+    if (paths.some((p) => /NaN|Infinity/.test(p.getAttribute("d")))) throw new Error("a path has a point that is no number");
+    const inside = (path) => {
+      const box = path.getBBox();
+      let count = 0;
+      for (let x = box.x + 1; x < box.x + box.width; x += 5) {
+        for (let y = box.y + 1; y < box.y + box.height; y += 5) {
+          if (path.isPointInFill(new DOMPoint(x, y))) count++;
+        }
+      }
+      return count;
+    };
+    const [above, under] = [...chart.querySelectorAll(".recharts-area-area")].map(inside);
+    return { above, under };
+  });
+}
+
+test.describe("home equity", () => {
+  const equity = (page) => homeEquity(page).getByRole("group", { name: "Equity", exact: true });
+  const ltv = (page) => homeEquity(page).getByRole("group", { name: "Loan to value", exact: true });
+  const home = (home, mortgage) => ({ netWorth: { rows: [
+    row("cash", () => 10000),
+    row("real-estate", home),
+    row("mortgage", mortgage),
+  ] } });
+
+  test("is all real estate minus all mortgages, for every range", async ({ page }) => {
+    await open(page, { netWorth: HOUSEHOLD });
+    await expect(homeEquity(page)).toContainText("All real estate minus all mortgages, past year");
+    await expect(equity(page)).toContainText("$140,000"); // 550,000 - 410,000
+    await expect(chip(equity(page))).toHaveText("+$20,264"); // from 539,200 - 419,464
+    await expect(chip(equity(page))).toHaveClass(/text-inflow/);
+    await expect(ltv(page)).toContainText("75%");
+    await expect(chip(ltv(page))).toHaveText("-3.2 pts"); // from 77.8%
+    await expect(chip(ltv(page))).toHaveClass(/text-inflow/);
+
+    // It sits between the lists it is made of and the next chart.
+    const titles = await page.locator('[data-slot="breakdown"] h2').allTextContents();
+    expect(titles).toEqual(["Assets over time", "Where your assets are", "What you owe", "Home equity", "Liquid net worth"]);
+
+    await equityChart(page).focus();
+    await expect(equityTooltip(page)).toHaveText(
+      "Mar 29, 2025Real estate$539,200.00Mortgage$419,464.00Equity$119,736.00Loan to value77.8%",
+    );
+
+    await range(page, "3M").click();
+    await expect(homeEquity(page)).toContainText("past 3 months");
+    await expect(equity(page)).toContainText("$140,000");
+    await expect(chip(equity(page))).toHaveText("+$4,114"); // from 548,200 - 412,314 on day -89
+    await expect(chip(ltv(page))).toHaveText("-0.7 pts");
+    await range(page, "All").click();
+    await expect(homeEquity(page)).toContainText("since Apr 2025");
+    await expect(equity(page)).toContainText("$140,000");
+  });
+
+  test("real estate and mortgage share a color, so names and line style tell them apart", async ({ page }) => {
+    await open(page, { netWorth: HOUSEHOLD });
+    const lines = page.locator(".home-equity-chart .recharts-line-curve");
+    await expect(lines).toHaveCount(2);
+    expect(await lines.nth(0).getAttribute("stroke")).toBe(await lines.nth(1).getAttribute("stroke"));
+    await expect(lines.nth(0)).not.toHaveAttribute("stroke-dasharray", /./);
+    await expect(lines.nth(1)).toHaveAttribute("stroke-dasharray", "5 4");
+    // Named from top to bottom, with the equity between them.
+    await expect(page.locator('.home-equity-chart [data-slot="chart-end-labels"] text')).toHaveText(["Real estate", "Equity", "Mortgage"]);
+    const [band, value, owed] = await Promise.all(
+      [page.locator(".home-equity-chart .recharts-area-area").first(), lines.nth(0), lines.nth(1)].map((l) => l.boundingBox()),
+    );
+    // The boxes of the lines include their stroke.
+    expect(Math.abs(band.y - value.y)).toBeLessThan(6);
+    expect(Math.abs(band.y + band.height - (owed.y + owed.height))).toBeLessThan(6);
+    const { above, under } = await equityBands(page);
+    expect(above).toBeGreaterThan(1000);
+    expect(under).toBe(0);
+  });
+
+  test("a mortgage paid off during the range", async ({ page }) => {
+    await open(page, home(() => 400000, ({ day }) => (day < -100 ? 20000 : 0)));
+    await expect(equity(page)).toContainText("$400,000");
+    await expect(chip(equity(page))).toHaveText("+$20,000");
+    await expect(ltv(page)).toContainText("0%");
+    await expect(chip(ltv(page))).toHaveText("-5.0 pts");
+    expect((await equityBands(page)).under).toBe(0);
+  });
+
+  test("a home bought during the range, with the loan booked first", async ({ page }) => {
+    // Weeks end on days -364, -357, ...: the loan is there from the fifth on, the
+    // house from the seventh.
+    await open(page, home(({ day }) => (day < -322 ? 0 : 500000), ({ day }) => (day < -336 ? 0 : 400000)));
+    await expect(equity(page)).toContainText("$100,000");
+    await expect(chip(equity(page))).toHaveText("+$100,000");
+    await expect(ltv(page)).toContainText("80%");
+    await expect(chip(ltv(page))).toHaveCount(0); // nothing to compare with
+
+    await equityChart(page).focus();
+    await expect(equityTooltip(page)).toHaveText("Mar 29, 2025Real estate$0.00Mortgage$0.00Equity$0.00");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+    await expect(equityTooltip(page)).toHaveText("May 3, 2025Real estate$0.00Mortgage$400,000.00");
+    await page.keyboard.press("ArrowRight");
+    await expect(equityTooltip(page)).toHaveText("May 10, 2025Real estate$500,000.00Mortgage$400,000.00Equity$100,000.00Loan to value80.0%");
+    // The loan alone is not negative equity.
+    expect((await equityBands(page)).under).toBe(0);
+  });
+
+  test("a home sold during the range", async ({ page }) => {
+    await open(page, home(({ day }) => (day < -50 ? 500000 : 0), ({ day }) => (day < -50 ? 300000 : 0)));
+    await expect(equity(page)).toContainText("$0");
+    await expect(chip(equity(page))).toHaveText("-$200,000");
+    await expect(ltv(page)).toContainText("—");
+    await expect(chip(ltv(page))).toHaveCount(0);
+    await expect(page.locator('.home-equity-chart [data-slot="chart-end-labels"] text')).toHaveText(["Real estate", "Mortgage"]);
+    expect((await equityBands(page)).under).toBe(0);
+  });
+
+  test("owing more than the home is worth", async ({ page }) => {
+    await open(page, home(({ day }) => (day < -182 ? 420000 : 350000), () => 400000));
+    await expect(equity(page)).toContainText("-$50,000");
+    await expect(equity(page).locator(".text-below").first()).toBeVisible();
+    await expect(chip(equity(page))).toHaveText("-$70,000");
+    await expect(chip(equity(page))).toHaveClass(/text-below/);
+    await expect(ltv(page)).toContainText("114%");
+    await expect(chip(ltv(page))).toHaveText("+19.0 pts");
+    await expect(chip(ltv(page))).toHaveClass(/text-below/);
+    await expect(page.locator('.home-equity-chart [data-slot="chart-end-labels"] text')).toHaveText(["Mortgage", "Equity", "Real estate"]);
+    const { above, under } = await equityBands(page);
+    expect(above).toBeGreaterThan(50);
+    expect(under).toBeGreaterThan(50);
+  });
+
+  test("an overpaid mortgage counts as 0%", async ({ page }) => {
+    await open(page, home(() => 300000, ({ day }) => (day < -30 ? 3000 : -500)));
+    await expect(equity(page)).toContainText("$300,500");
+    await expect(ltv(page)).toContainText("0%");
+    await expect(ltv(page)).not.toContainText("-0%");
+    await expect(chip(ltv(page))).toHaveText("-1.0 pts");
+    expect((await equityBands(page)).under).toBe(0);
+  });
+
+  test("a single period has figures but no change", async ({ page }) => {
+    await mockLedgerApi(page, home(() => 500000, () => 400000));
+    await page.route("**/GetNetWorthBreakdown", async (route) => {
+      const { interval } = JSON.parse(route.request().postData());
+      if (interval !== "REPORT_INTERVAL_MONTH") return route.fallback();
+      const report = mockNetWorthBreakdown({ begin: "2026-03-01", end: "2026-04-01", interval }, home(() => 500000, () => 400000).netWorth);
+      await route.fulfill({ json: report });
+    });
+    await page.clock.setFixedTime(new Date(NOW));
+    await page.goto("/#/trends");
+    await range(page, "All").click();
+    await expect(homeEquity(page)).toContainText("since Mar 2026");
+    await expect(equity(page)).toContainText("$100,000");
+    await expect(ltv(page)).toContainText("80%");
+    await expect(chip(homeEquity(page))).toHaveCount(0);
+    await expect(page.locator('.home-equity-chart [data-slot="chart-end-labels"] text')).toHaveCount(3);
+    await expect(equityChart(page)).toBeVisible();
+  });
+
+  test("a home or mortgage without a USD price is unknown, not zero", async ({ page }) => {
+    const HOUSE = [{ commodity: "HOUSE", quantity: "1" }];
+    await open(page, home(({ day }) => (day < -100 ? HOUSE : 500000), () => 400000));
+    await expect(homeEquity(page)).toContainText("HOUSE has no USD price for the start of this range and is left out there.");
+    await expect(equity(page)).toContainText("$100,000");
+    await expect(chip(homeEquity(page))).toHaveCount(0);
+    await equityChart(page).focus();
+    await expect(equityTooltip(page)).toHaveText("Mar 29, 2025Mortgage$400,000.00");
+
+    await open(page, home(() => 500000, () => [{ commodity: "EUR", quantity: "300000" }]));
+    await page.reload();
+    await expect(homeEquity(page)).toContainText("EUR has no USD price and is left out of these figures.");
+    await expect(equity(page)).toContainText("—");
+    await expect(ltv(page)).toContainText("—");
+  });
+
+  test("an unpriced part is named, and the rest still counts", async ({ page }) => {
+    await open(page, home(({ day }) => [
+      { commodity: "CABIN", quantity: "1" },
+      ...(day < -100 ? [{ commodity: "LOT", quantity: "1" }] : []),
+      usd("500000"),
+    ], () => 400000));
+    await expect(homeEquity(page)).toContainText(
+      "CABIN has no USD price and is left out of these figures. LOT has no USD price for the start of this range and is left out there.",
+    );
+    await expect(equity(page)).toContainText("$100,000");
+    await expect(ltv(page)).toContainText("80%");
+  });
+
+  for (const [name, rows] of [
+    ["a home owned outright", [row("cash", () => 1000), row("real-estate", () => 300000), row("credit-card", () => 50)]],
+    ["a mortgage without a home", [row("cash", () => 1000), row("mortgage", () => 200000)]],
+    ["types under the other section", [["LIABILITIES", "real-estate", () => 1000], ["ASSETS", "mortgage", () => 300]]],
+  ]) {
+    test(`is left out for ${name}`, async ({ page }) => {
+      await open(page, { netWorth: { rows } });
+      await expect(section(page, "What you owe")).toBeVisible();
+      await expect(homeEquity(page)).toHaveCount(0);
+    });
+  }
 });
 
 test("unclassified accounts link to setting their type", async ({ page }) => {
@@ -358,10 +565,16 @@ test.describe("phone", () => {
     expect(debts.x).toBe(assets.x);
     expect(debts.y).toBeGreaterThanOrEqual(assets.y + assets.height);
     const figures = page.locator('[data-slot="metric-tile"] .text-figure > *');
-    await expect(figures).toHaveCount(3); // the ratio is plain text
+    await expect(figures).toHaveCount(4); // the ratios are plain text
     for (const figure of await figures.all()) {
       const box = await figure.boundingBox();
       expect(box.x + box.width).toBeLessThanOrEqual(390 - 16 + 1);
+    }
+
+    const chart = await page.locator(".home-equity-chart").boundingBox();
+    for (const label of await page.locator('.home-equity-chart [data-slot="chart-end-labels"] text').all()) {
+      const box = await label.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(chart.x + chart.width);
     }
 
     // The tap areas reach 20px up and down from the middle of each link.

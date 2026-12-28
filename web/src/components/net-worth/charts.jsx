@@ -16,6 +16,7 @@ import {
   ChartTooltipRow,
   compactCurrency,
 } from "@/components/ui/chart";
+import { RATIO } from "./tiles.jsx";
 
 // The charts of a net worth breakdown (readBreakdown in lib/net-worth.js).
 // They share the x axis: one point per period, at the day its balances are
@@ -45,17 +46,19 @@ function xAxisProps(periods, interval) {
 const yAxisProps = { ...CHART_Y_AXIS, tickFormatter: (v) => compactCurrency(v, "USD", 2) };
 
 // tooltip lists the series under the pointer, in the order they are drawn from
-// top to bottom if `itemSorter` is given, else largest first.
-function tooltip(series, interval, itemSorter) {
+// top to bottom if `itemSorter` is given, else largest first. A series is in
+// USD unless it has its own `format`.
+function tooltip(series, interval, itemSorter, props) {
   return (
     <ChartTooltip
       {...(itemSorter && { itemSorter })}
+      {...props}
       content={(
         <ChartTooltipContent
           labelFormatter={(_, payload) => periodLabel({ asOfDate: payload[0].payload.asOf }, interval)}
           formatter={(value, name) => (
             <ChartTooltipRow color={series[name].color} label={series[name].label}>
-              <Amount value={value} commodity="USD" />
+              {series[name].format?.(value) ?? <Amount value={value} commodity="USD" />}
             </ChartTooltipRow>
           )}
         />
@@ -143,6 +146,73 @@ export function AssetsChart({ breakdown, interval, labelOf }) {
         </li>
       </ul>
     </div>
+  );
+}
+
+// HomeEquityChart draws what the real estate is worth and what is owed on it,
+// with the equity as the band between them. Both have the color of their
+// account type, which is the same one, so the mortgage is dashed. Where more is
+// owed than the real estate is worth, the band takes the color of debt.
+export function HomeEquityChart({ breakdown, interval, labelOf }) {
+  const { periods, homeEquity: { home, mortgage, equity, ltv } } = breakdown;
+  const color = kindColor("real-estate");
+  const series = {
+    home: { label: labelOf("real-estate"), color },
+    mortgage: { label: labelOf("mortgage"), color },
+    equity: { label: "Equity", color: "transparent" },
+    ltv: { label: "Loan to value", color: "transparent", format: RATIO.formatPoint },
+  };
+  const names = Object.keys(series);
+  const data = periods.map((p, i) => {
+    const [value, owed, difference] = [home[i], mortgage[i], equity.values[i]];
+    const top = Math.max(value, owed);
+    return {
+      asOf: p.asOfDate,
+      home: value,
+      mortgage: owed,
+      equity: difference,
+      ltv: ltv.values[i],
+      // Zero-width where the other one applies, so that they meet at a crossing.
+      above: difference === undefined ? undefined : [owed, top],
+      under: difference === undefined ? undefined : [value, top],
+    };
+  });
+  const line = { type: "monotone", stroke: color, strokeWidth: CHART_STROKE, dot: false, isAnimationActive: false };
+  const band = { type: "monotone", stroke: "none", tooltipType: "none", activeDot: false, isAnimationActive: false };
+
+  return (
+    <ChartFrame series={series} className="home-equity-chart h-72">
+      <ComposedChart
+        accessibilityLayer
+        aria-label={`${series.home.label}, ${series.mortgage.label.toLowerCase()} and home equity over time`}
+        data={data}
+        margin={{ top: 8, left: 4, right: 76, bottom: 0 }}
+      >
+        <CartesianGrid vertical={false} />
+        <XAxis {...xAxisProps(periods, interval)} />
+        <YAxis {...yAxisProps} />
+        {tooltip(series, interval, (item) => names.indexOf(item.dataKey), { includeHidden: true })}
+        <Area {...band} dataKey="above" fill={color} fillOpacity={0.14} />
+        <Area {...band} dataKey="under" fill="var(--below)" fillOpacity={0.2} />
+        <Line {...line} dataKey="home" />
+        <Line {...line} dataKey="mortgage" strokeDasharray="5 4" />
+        {/* For the tooltip only. */}
+        <Line dataKey="equity" hide />
+        <Line dataKey="ltv" hide />
+        <ChartEndLabels
+          ends={[
+            { name: series.home.label, value: home.at(-1), color, textColor: "var(--foreground)" },
+            { name: series.mortgage.label, value: mortgage.at(-1), color, textColor: "var(--foreground)" },
+            ...(equity.current ? [{
+              name: "Equity",
+              value: (home.at(-1) + mortgage.at(-1)) / 2,
+              textColor: "var(--muted-foreground)",
+              dot: false,
+            }] : []),
+          ]}
+        />
+      </ComposedChart>
+    </ChartFrame>
   );
 }
 

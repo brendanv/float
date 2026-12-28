@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils";
 
 const points = (ratio) => Math.round(ratio * 1000) / 10;
 
-// Tile is one figure of the report: now, its change over the range, and how it
-// got there. `rising` says whether going up is good or bad news.
-function Tile({ label, figure, rising = "good", format, formatChange, formatPoint = format, labels }) {
+// Tile is one figure of the report: now, its change over the range, and, with
+// `labels` for its points, how it got there. `rising` says whether going up is
+// good or bad news.
+export function Tile({ label, figure, rising = "good", format, formatChange, formatPoint = format, labels }) {
   const id = useId();
   const { values, current, change } = figure;
   // The tone follows the rounded change, so "$0" is never good or bad news.
@@ -25,26 +26,28 @@ function Tile({ label, figure, rising = "good", format, formatChange, formatPoin
           <DeltaChip tone={deltaTone(rising === "good" ? shown.rounded : -shown.rounded)}>{shown.text}</DeltaChip>
         )}
       </div>
-      <Sparkline
-        className="w-full"
-        endDot
-        values={values}
-        labels={labels}
-        formatValue={formatPoint}
-        label={`${label}, ${labels[0]} to today`}
-        axis={[labels[0], "Today"]}
-      />
+      {labels && (
+        <Sparkline
+          className="w-full"
+          endDot
+          values={values}
+          labels={labels}
+          formatValue={formatPoint}
+          label={`${label}, ${labels[0]} to today`}
+          axis={[labels[0], "Today"]}
+        />
+      )}
     </div>
   );
 }
 
-const MONEY = {
+export const MONEY = {
   format: (v) => <Amount value={v} commodity="USD" whole tone={v < 0 ? "below" : "ink"} />,
   formatPoint: (v) => <Amount value={v} commodity="USD" />,
   formatChange: (v) => ({ rounded: Math.round(v), text: <Amount value={v} commodity="USD" whole signed /> }),
 };
 
-const RATIO = {
+export const RATIO = {
   format: formatPercent,
   formatPoint: (v) => `${points(v).toFixed(1)}%`,
   formatChange: (v) => ({

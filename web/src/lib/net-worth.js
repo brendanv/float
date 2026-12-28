@@ -181,6 +181,7 @@ const isUnpriced = (a) => a.commodity !== "USD" && parseFloat(a.quantity) !== 0;
 //   price (left out of every figure).
 // - liquid: null if no account counts as liquid.
 // - debtRatio: debt / assets; points are undefined without assets.
+// - homeEquity: see readHomeEquity.
 // - unpriced: commodities left out { now, earlier } (the latter only in
 //   periods before the last).
 export function readBreakdown(report) {
@@ -195,9 +196,6 @@ export function readBreakdown(report) {
     })),
     total.current,
   );
-  const unpricedIn = (lists) => lists.flatMap(({ amounts }) => amounts.filter(isUnpriced).map((a) => a.commodity));
-  const now = new Set(unpricedIn(report.rows.flatMap((r) => r.perPeriodAmounts.slice(-1))));
-  const ever = new Set(unpricedIn(report.rows.flatMap((r) => r.perPeriodAmounts)));
   return {
     periods,
     assets,
@@ -207,7 +205,63 @@ export function readBreakdown(report) {
     debtRatio: series(assets.values.map((a, i) => (a > 0 ? Math.max(liabilities.values[i], 0) / a : undefined))),
     assetRows: rowsOf(AccountSection.ASSETS, assets),
     debtRows: rowsOf(AccountSection.LIABILITIES, liabilities),
-    unpriced: { now: [...now].sort(), earlier: [...ever].filter((c) => !now.has(c)).sort() },
+    homeEquity: readHomeEquity(report.rows),
+    unpriced: unpricedCommodities(report.rows),
+  };
+}
+
+function unpricedCommodities(rows) {
+  const names = (lists) => new Set(lists.flatMap(({ amounts }) => amounts.filter(isUnpriced).map((a) => a.commodity)));
+  const now = names(rows.flatMap((r) => r.perPeriodAmounts.slice(-1)));
+  const ever = names(rows.flatMap((r) => r.perPeriodAmounts));
+  return { now: [...now].sort(), earlier: [...ever].filter((c) => !now.has(c)).sort() };
+}
+
+// unpricedText says which commodities are left out. Those missing today matter
+// most: the ones that only lack an earlier price are named if there are none.
+export function unpricedText({ now, earlier }) {
+  const missing = now.length > 0 ? now : earlier;
+  const names = missing.length > 4 ? `${missing.slice(0, 3).join(", ")} and ${missing.length - 3} more` : missing.join(", ");
+  const [have, are] = missing.length === 1 ? ["has", "is"] : ["have", "are"];
+  return now.length > 0
+    ? `${names} ${have} no USD price and ${are} left out of these figures.`
+    : `${names} ${have} no USD price for the start of this range and ${are} left out there.`;
+}
+
+// readHomeEquity compares all real estate with all mortgages, or returns null
+// if the report doesn't have both. Points are undefined where a comparison
+// would mislead:
+// - home, mortgage: where the balance is known only in unpriced commodities;
+//   that isn't zero.
+// - equity: also where a mortgage has no real estate value to set it against
+//   (the loan is booked days before the house, or paid off days after a sale).
+// - ltv (mortgage / home): wherever there is no real estate value. An overpaid
+//   mortgage counts as 0%.
+// unpriced has the commodities left out, as in readBreakdown.
+function readHomeEquity(rows) {
+  const find = (section, kind) => rows.find((r) => r.section === section && r.kind === kind);
+  const homeRow = find(AccountSection.ASSETS, "real-estate");
+  const mortgageRow = find(AccountSection.LIABILITIES, "mortgage");
+  if (!homeRow || !mortgageRow) return null;
+
+  const known = ({ perPeriodAmounts: lists }) => usdSeries(lists).map(
+    (value, i) => (value === 0 && lists[i].amounts.some(isUnpriced) ? undefined : value),
+  );
+  const home = known(homeRow);
+  const mortgage = known(mortgageRow);
+  const equity = home.map((value, i) => {
+    const owed = mortgage[i];
+    if (value === undefined || owed === undefined || (value <= 0 && owed > 0)) return undefined;
+    return toCents(value - owed);
+  });
+  return {
+    home,
+    mortgage,
+    equity: series(equity),
+    ltv: series(home.map((value, i) => (
+      value > 0 && mortgage[i] !== undefined ? Math.max(mortgage[i], 0) / value : undefined
+    ))),
+    unpriced: unpricedCommodities([homeRow, mortgageRow]),
   };
 }
 

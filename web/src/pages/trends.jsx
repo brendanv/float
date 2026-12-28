@@ -15,6 +15,7 @@ import { Segmented } from "../components/segmented.jsx";
 import { BreakdownList } from "../components/net-worth/breakdown-list.jsx";
 import { AssetsChart, LiquidChart, NetWorthChart } from "../components/net-worth/charts.jsx";
 import { CreditUtilization } from "../components/net-worth/credit-utilization.jsx";
+import { HomeEquity } from "../components/net-worth/home-equity.jsx";
 import { NetWorthTiles } from "../components/net-worth/tiles.jsx";
 import { Notice } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import {
   periodLabel,
   readBreakdown,
   timeseriesBegin,
+  unpricedText,
 } from "@/lib/net-worth.js";
 import { cn } from "@/lib/utils";
 import {
@@ -75,16 +77,10 @@ function NetWorthHero({ breakdown, since }) {
 
 // UnpricedNotice says which commodities are missing from every figure below.
 function UnpricedNotice({ unpriced: { now, earlier } }) {
-  const missing = now.length > 0 ? now : earlier;
-  if (missing.length === 0) return null;
-  const names = missing.length > 4 ? `${missing.slice(0, 3).join(", ")} and ${missing.length - 3} more` : missing.join(", ");
-  const have = missing.length === 1 ? "has" : "have";
-  const are = missing.length === 1 ? "is" : "are";
+  if (now.length === 0 && earlier.length === 0) return null;
   return (
     <Notice variant="warning" action={<Link to="/prices" className="touch-target">Add prices</Link>}>
-      {now.length > 0
-        ? `${names} ${have} no USD price and ${are} left out of these figures.`
-        : `${names} ${have} no USD price for the start of this range and ${are} left out there.`}
+      {unpricedText({ now, earlier })}
     </Notice>
   );
 }
@@ -129,6 +125,8 @@ function Breakdown({ breakdown, interval, since, labelOf }) {
               <CreditUtilization className="mt-1 flex flex-col gap-5 border-t border-border pt-4" />
             </Section>
           </div>
+
+          <HomeEquity breakdown={breakdown} interval={interval} since={since} labelOf={labelOf} />
         </>
       ) : (
         <>
