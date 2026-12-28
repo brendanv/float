@@ -90,3 +90,56 @@ test("an unpriced commodity is named instead of silently missing", async ({ page
   await expect(kindRow(page, "investments")).toContainText("$2,100.00");
   await expect(kindRow(page, "investments")).toContainText("Not counted: 3 ACME");
 });
+
+test("home equity and loan to value follow hledger's balances of all real estate and mortgages", async ({ page, floatd }) => {
+  const post = (date, description, ...postings) => floatd.rpc("AddTransaction", {
+    date,
+    description,
+    postings: postings.map(([account, quantity, commodity = "USD"]) => ({ account, quantity, commodity })),
+  });
+  await post("2026-01-10", "Buy house", ["assets:house", "400000"], ["liabilities:mortgage", "-400000"]);
+  await post("2026-01-12", "Inherit cabin", ["assets:cabin", "1", "CABIN"], ["equity:gifts", "-1", "CABIN"]);
+  await floatd.rpc("AddPrice", { date: "2026-01-12", commodity: "CABIN", quantity: "100000", currency: "USD" });
+  await post("2026-02-05", "Mortgage payment", ["liabilities:mortgage", "1500"], ["assets:savings", "-1500"]);
+  await post("2026-02-10", "New estimate", ["assets:house", "2000"], ["equity:revaluation", "-2000"]);
+  await floatd.rpc("AddPrice", { date: "2026-02-20", commodity: "CABIN", quantity: "104000", currency: "USD" });
+  await floatd.rpc("UpdateAccountMetadata", { updates: [{ account: "assets:house", kind: "real-estate" }] });
+
+  const homeEquity = section(page, "Home equity");
+  const chip = (label) => homeEquity.getByRole("group", { name: label, exact: true }).locator('[data-slot="delta-chip"]');
+  await page.goto("/#/trends");
+  await settle(page);
+  await expect(section(page, "Where your assets are")).toBeVisible();
+  await expect(homeEquity).toHaveCount(0); // no mortgage yet
+
+  await floatd.rpc("UpdateAccountMetadata", { updates: [
+    { account: "assets:cabin", kind: "real-estate" },
+    { account: "liabilities:mortgage", kind: "mortgage" },
+  ] });
+  await page.reload();
+  await settle(page);
+  await expect(tile(page, "Equity")).toContainText("$107,500"); // 402,000 + 104,000 - 398,500
+  await expect(tile(page, "Loan to value")).toContainText("79%");
+  await expect(chip("Equity")).toHaveText("+$107,500"); // nothing a year ago
+  await expect(chip("Loan to value")).toHaveCount(0);
+
+  // Months compare January's end, 500,000 - 400,000, with February's.
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await settle(page);
+  await expect(homeEquity).toContainText("All real estate minus all mortgages, since Jan 2026");
+  await expect(tile(page, "Equity")).toContainText("$107,500");
+  await expect(chip("Equity")).toHaveText("+$7,500");
+  await expect(chip("Loan to value")).toHaveText("-1.2 pts"); // from 80% to 78.8%
+
+  const bs = await floatd.rpc("RunHledgerQuery", {
+    args: "bs --pivot float-kind -e 2026-02-28 --infer-market-prices --value=end,USD",
+  });
+  for (const line of [/real-estate +\|\| +506,000\.00 USD/, /mortgage +\|\| +398,500\.00 USD/]) {
+    expect(bs.stdout).toMatch(line);
+  }
+  await page.getByRole("application", { name: "Real estate, mortgage and home equity over time" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".home-equity-chart .recharts-tooltip-wrapper")).toHaveText(
+    "Feb 2026Real estate$506,000.00Mortgage$398,500.00Equity$107,500.00Loan to value78.8%",
+  );
+});
