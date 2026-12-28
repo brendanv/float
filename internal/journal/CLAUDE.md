@@ -29,10 +29,10 @@ Text-level journal file manipulation: month files, transaction append/update/del
 ## Formatting Types
 
 - `TransactionInput` — date, optional secondary date (`Date2`), status, payee/description/comment, tags, postings, import batch, and Stripe transaction ID.
-- `PostingInput` — account, commodity/quantity, comment, optional cost, optional lot cost basis, optional simple balance assertion, `Type` (real, virtual, balanced virtual; when it is set, `Account` doesn't include the brackets) and the posting's own `Status` mark. Empty `Type`/`Status` means "not stated". No quantity means auto-balance: any commodity is ignored (a bare commodity would not parse).
+- `PostingInput` — account, commodity/quantity, comment, optional cost, optional lot cost basis, optional balance assertion, `Type` (real, virtual, balanced virtual; when it is set, `Account` doesn't include the brackets) and the posting's own `Status` mark. Empty `Type`/`Status` means "not stated". No quantity means auto-balance: any commodity is ignored (a bare commodity would not parse).
 - `CostInput` — unit or total cost annotations.
 - `CostBasisInput` — hledger lot selector/cost basis, rendered as `{DATE, "LABEL", COST}` before any `@` cost; empty parts are omitted and an all-empty value renders nothing.
-- `BalanceAssertionInput` — simple `=` balance assertion only.
+- `BalanceAssertionInput` — balance assertion; `Inclusive`/`Total` select the `=*`, `==` and `==*` forms (neither is the simple `=`).
 
 ## What a rewrite must keep
 
@@ -52,7 +52,7 @@ Round-tripping (`InputFromTransaction`, `HledgerTxnToInput`) copies `acostbasis`
 
 Accepted consequence: for a lotful commodity, a round-tripped disposal is written with the selector hledger inferred (e.g. `{2026-01-15, $50}`), which pins that lot. Formatting via `print --infer-costs` on a temp file without the commodity's `lots:` directive may also add a redundant `@ COST` to acquires; this is valid and leaves lots unchanged.
 
-Balance assertions that are more complex than the simple `=` form are preserved by line-oriented rewrites but not represented in the public input type.
+All balance assertion forms survive a round trip.
 
 ## Month Files / Includes
 

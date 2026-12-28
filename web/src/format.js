@@ -53,9 +53,15 @@ export function formatCostBasis(cb) {
   return " {" + parts.join(", ") + "}";
 }
 
+// balanceAssertionOperator is the hledger syntax for an assertion's form:
+// =, =* (includes subaccounts), == (no other commodity) or ==*.
+export function balanceAssertionOperator(ba) {
+  return (ba?.total ? "==" : "=") + (ba?.inclusive ? "*" : "");
+}
+
 export function formatBalanceAssertion(ba) {
   if (!ba?.amount?.quantity) return "";
-  return " = " + formatCurrency(ba.amount.quantity, ba.amount.commodity);
+  return ` ${balanceAssertionOperator(ba)} ` + formatCurrency(ba.amount.quantity, ba.amount.commodity);
 }
 
 export function formatAmounts(amounts) {

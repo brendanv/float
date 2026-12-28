@@ -132,15 +132,17 @@ func toProtoCostBasis(cb *hledger.CostBasis) *floatv1.CostBasis {
 	return out
 }
 
-// toProtoBalanceAssertion exposes only the simple = form via gRPC.
-// Non-`=` variants (=*, ==, ==*) are preserved on disk by the journal
-// package but hidden from API responses.
+// toProtoBalanceAssertion converts any assertion form (=, =*, ==, ==*).
+// Clients send postings back wholesale in UpdateTransaction, so a form hidden
+// here would be deleted by the next edit.
 func toProtoBalanceAssertion(ba *hledger.BalanceAssertion) *floatv1.BalanceAssertion {
-	if ba == nil || ba.Inclusive || ba.Total {
+	if ba == nil {
 		return nil
 	}
 	return &floatv1.BalanceAssertion{
-		Amount: toProtoAmount(ba.Amount),
+		Amount:    toProtoAmount(ba.Amount),
+		Inclusive: ba.Inclusive,
+		Total:     ba.Total,
 	}
 }
 

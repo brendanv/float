@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
 import { filterAndSortAccountNames } from "@/lib/accounts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { balanceAssertionOperator } from "@/format.js";
 import { cn } from "@/lib/utils";
 import { PostingType } from "@/gen/float/v1/ledger_pb.js";
 
@@ -94,7 +95,16 @@ export function fieldsFromPosting(p) {
           costCommodity: lotCost?.commodity ?? "",
         }
       : undefined,
-    balanceAssertion: ba?.amount ? { commodity: ba.amount.commodity, quantity: ba.amount.quantity } : undefined,
+    // inclusive/total (=*, ==, ==*) aren't editable in the UI, but carried
+    // through so an update doesn't weaken the assertion to a plain =.
+    balanceAssertion: ba?.amount
+      ? {
+          commodity: ba.amount.commodity,
+          quantity: ba.amount.quantity,
+          inclusive: !!ba.inclusive,
+          total: !!ba.total,
+        }
+      : undefined,
   };
 }
 
@@ -220,7 +230,7 @@ function AssertionFields({ assertion, onChange, onRemove, label }) {
   return (
     <div className="ml-3 flex items-center gap-2 border-l border-border pl-3">
       <span className={SYNTAX_CHIP}>
-        =
+        {balanceAssertionOperator(a)}
       </span>
       <Input
         type="number"
@@ -521,6 +531,8 @@ export function toPostingInput(p) {
         commodity: commodityOr(p.balanceAssertion.commodity, baQuantity),
         quantity: baQuantity,
       },
+      inclusive: !!p.balanceAssertion.inclusive,
+      total: !!p.balanceAssertion.total,
     };
   }
   return out;

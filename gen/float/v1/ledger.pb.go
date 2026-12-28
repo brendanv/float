@@ -705,7 +705,7 @@ type Posting struct {
 	Account          string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
 	Amounts          []*Amount              `protobuf:"bytes,2,rep,name=amounts,proto3" json:"amounts,omitempty"`
 	Comment          string                 `protobuf:"bytes,3,opt,name=comment,proto3" json:"comment,omitempty"`
-	BalanceAssertion *BalanceAssertion      `protobuf:"bytes,4,opt,name=balance_assertion,json=balanceAssertion,proto3,oneof" json:"balance_assertion,omitempty"` // only set for the simple = form
+	BalanceAssertion *BalanceAssertion      `protobuf:"bytes,4,opt,name=balance_assertion,json=balanceAssertion,proto3,oneof" json:"balance_assertion,omitempty"` // unset when the posting has no assertion
 	LotRole          string                 `protobuf:"bytes,5,opt,name=lot_role,json=lotRole,proto3" json:"lot_role,omitempty"`                                  // "acquire", "dispose", "transfer-from", "transfer-to", "gain", or ""
 	Generated        bool                   `protobuf:"varint,6,opt,name=generated,proto3" json:"generated,omitempty"`                                            // true for an inferred gain posting that is not in the journal text
 	// Set on every posting of a transaction that has virtual ones; unspecified
@@ -3200,7 +3200,7 @@ type PostingInput struct {
 	Quantity         string                 `protobuf:"bytes,3,opt,name=quantity,proto3" json:"quantity,omitempty"`   // e.g. "45.00"; empty = auto-balance
 	Comment          string                 `protobuf:"bytes,4,opt,name=comment,proto3" json:"comment,omitempty"`
 	Cost             *Cost                  `protobuf:"bytes,5,opt,name=cost,proto3" json:"cost,omitempty"`                                                 // optional; e.g. 10 AAPL @ 175.00 USD
-	BalanceAssertion *BalanceAssertion      `protobuf:"bytes,6,opt,name=balance_assertion,json=balanceAssertion,proto3" json:"balance_assertion,omitempty"` // optional; the simple = form only
+	BalanceAssertion *BalanceAssertion      `protobuf:"bytes,6,opt,name=balance_assertion,json=balanceAssertion,proto3" json:"balance_assertion,omitempty"` // optional; omitting it on an update removes the posting's assertion
 	CostBasis        *CostBasis             `protobuf:"bytes,7,opt,name=cost_basis,json=costBasis,proto3" json:"cost_basis,omitempty"`                      // optional lot selector or cost basis
 	// optional; unspecified = real, unless account is written in hledger's
 	// brackets, "(account)" or "[account]". UpdateTransaction requires it on
@@ -14974,12 +14974,15 @@ func (x *ExportJournalResponse) GetFilename() string {
 }
 
 // BalanceAssertion is an hledger balance assertion attached to a posting.
-// Only the simple = form (single account, single commodity) is exposed via
-// the gRPC API. Postings with =* / == / ==* assertions in the journal file
-// are preserved on disk but their assertion is omitted from gRPC responses.
+// With neither flag it is the simple = form: the balance of amount's commodity
+// in this account, without subaccounts and ignoring other commodities. The flags
+// select the =* / == / ==* forms; when updating a transaction, send them back as
+// they were returned to keep the assertion's meaning.
 type BalanceAssertion struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Amount        *Amount                `protobuf:"bytes,1,opt,name=amount,proto3" json:"amount,omitempty"` // the asserted balance, e.g. {commodity: "$", quantity: "100.00"}
+	Amount        *Amount                `protobuf:"bytes,1,opt,name=amount,proto3" json:"amount,omitempty"`        // the asserted balance, e.g. {commodity: "$", quantity: "100.00"}
+	Inclusive     bool                   `protobuf:"varint,2,opt,name=inclusive,proto3" json:"inclusive,omitempty"` // the * in =* and ==*: the balance includes subaccounts
+	Total         bool                   `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`         // == and ==*: the account holds no other commodity
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15019,6 +15022,20 @@ func (x *BalanceAssertion) GetAmount() *Amount {
 		return x.Amount
 	}
 	return nil
+}
+
+func (x *BalanceAssertion) GetInclusive() bool {
+	if x != nil {
+		return x.Inclusive
+	}
+	return false
+}
+
+func (x *BalanceAssertion) GetTotal() bool {
+	if x != nil {
+		return x.Total
+	}
+	return false
 }
 
 // AccountAssertionStatus describes how far an asset/liability account may have
@@ -16523,9 +16540,11 @@ const file_float_v1_ledger_proto_rawDesc = "" +
 	"\x14ExportJournalRequest\"M\n" +
 	"\x15ExportJournalResponse\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\fR\acontent\x12\x1a\n" +
-	"\bfilename\x18\x02 \x01(\tR\bfilename\"<\n" +
+	"\bfilename\x18\x02 \x01(\tR\bfilename\"p\n" +
 	"\x10BalanceAssertion\x12(\n" +
-	"\x06amount\x18\x01 \x01(\v2\x10.float.v1.AmountR\x06amount\"\xe6\x02\n" +
+	"\x06amount\x18\x01 \x01(\v2\x10.float.v1.AmountR\x06amount\x12\x1c\n" +
+	"\tinclusive\x18\x02 \x01(\bR\tinclusive\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\bR\x05total\"\xe6\x02\n" +
 	"\x16AccountAssertionStatus\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12*\n" +

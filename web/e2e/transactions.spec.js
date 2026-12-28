@@ -50,6 +50,40 @@ test("inline description edit is saved and keeps the transaction's code", async 
   expect(after).toMatch(/expenses:misc\s+42\.00 USD/);
 });
 
+test("inline description edit keeps a == balance assertion", async ({ page, floatd }) => {
+  await floatd.rpc("AddTransaction", {
+    description: "Reconciled",
+    date: "2026-02-26",
+    postings: [
+      {
+        account: "assets:petty",
+        commodity: "USD",
+        quantity: "1.00",
+        balanceAssertion: { amount: { commodity: "USD", quantity: "1.00" }, total: true },
+      },
+      { account: "assets:checking" },
+    ],
+  });
+  expect(floatd.readFile("2026/02.journal")).toMatch(/ Reconciled\n(?:\s+;.*\n)*\s+assets:petty\s+1\.00 USD == 1\.00 USD\n/);
+
+  await page.goto("/#/transactions");
+  await rowFor(page, "Reconciled").getByTitle("Click to edit description").click();
+  const input = page.locator("tbody input:not([type=checkbox])").first();
+  await input.fill("Counted cash");
+  await input.press("Enter");
+  await expect(rowFor(page, "Counted cash")).toBeVisible();
+  expect(floatd.readFile("2026/02.journal")).toMatch(/ Counted cash\n(?:\s+;.*\n)*\s+assets:petty\s+1\.00 USD == 1\.00 USD\n/);
+
+  // The detail editor shows the operator and saves it too.
+  await rowFor(page, "Counted cash").getByRole("button", { name: /^Edit / }).click();
+  const form = page.locator("tbody form");
+  await expect(form.getByText("==", { exact: true })).toBeVisible();
+  await form.getByLabel("Description").fill("Counted cash again");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+  expect(floatd.readFile("2026/02.journal")).toMatch(/ Counted cash again\n(?:\s+;.*\n)*\s+assets:petty\s+1\.00 USD == 1\.00 USD\n/);
+});
+
 test("detail editor changes an amount and hledger rebalances", async ({ page, floatd }) => {
   await page.goto("/#/transactions");
   await rowFor(page, "Latte").getByRole("button", { name: /^Edit / }).click();
