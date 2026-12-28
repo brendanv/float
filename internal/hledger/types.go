@@ -22,6 +22,28 @@ const HiddenMetaPrefix = "float-"
 // hledger's accounting.
 const ClosedAccountTag = HiddenMetaPrefix + "closed"
 
+// Account-directive tags classifying asset and liability accounts. Like
+// ClosedAccountTag they don't affect accounting, but hledger can group by them
+// (`--pivot float-kind`). Sub-accounts inherit each tag separately from the
+// nearest ancestor that has it. Don't select by value: `tag:float-liquid=yes`
+// also matches an account that overrides an inherited "yes" with "no".
+const (
+	// KindAccountTag holds an internal/accountkind slug, e.g. "cash".
+	KindAccountTag = HiddenMetaPrefix + "kind"
+	// LiquidAccountTag is LiquidYes or LiquidNo.
+	LiquidAccountTag = HiddenMetaPrefix + "liquid"
+	// CreditLimitAccountTag holds a limit such as "15000 USD". No thousands
+	// separators: a comma ends a tag value.
+	CreditLimitAccountTag = HiddenMetaPrefix + "credit-limit"
+)
+
+// LiquidAccountTag values. Anything but LiquidYes, including no tag, counts as
+// not liquid.
+const (
+	LiquidYes = "yes"
+	LiquidNo  = "no"
+)
+
 const (
 	TagLotRole   = "_ptype"
 	TagGenerated = "_generated-posting"

@@ -112,6 +112,12 @@ const (
 	// LedgerServiceSetAccountClosedProcedure is the fully-qualified name of the LedgerService's
 	// SetAccountClosed RPC.
 	LedgerServiceSetAccountClosedProcedure = "/float.v1.LedgerService/SetAccountClosed"
+	// LedgerServiceListAccountKindsProcedure is the fully-qualified name of the LedgerService's
+	// ListAccountKinds RPC.
+	LedgerServiceListAccountKindsProcedure = "/float.v1.LedgerService/ListAccountKinds"
+	// LedgerServiceUpdateAccountMetadataProcedure is the fully-qualified name of the LedgerService's
+	// UpdateAccountMetadata RPC.
+	LedgerServiceUpdateAccountMetadataProcedure = "/float.v1.LedgerService/UpdateAccountMetadata"
 	// LedgerServiceBulkEditTransactionsProcedure is the fully-qualified name of the LedgerService's
 	// BulkEditTransactions RPC.
 	LedgerServiceBulkEditTransactionsProcedure = "/float.v1.LedgerService/BulkEditTransactions"
@@ -350,6 +356,8 @@ type LedgerServiceClient interface {
 	DeleteAccountDeclaration(context.Context, *connect.Request[v1.DeleteAccountDeclarationRequest]) (*connect.Response[v1.DeleteAccountDeclarationResponse], error)
 	RenameAccount(context.Context, *connect.Request[v1.RenameAccountRequest]) (*connect.Response[v1.RenameAccountResponse], error)
 	SetAccountClosed(context.Context, *connect.Request[v1.SetAccountClosedRequest]) (*connect.Response[v1.SetAccountClosedResponse], error)
+	ListAccountKinds(context.Context, *connect.Request[v1.ListAccountKindsRequest]) (*connect.Response[v1.ListAccountKindsResponse], error)
+	UpdateAccountMetadata(context.Context, *connect.Request[v1.UpdateAccountMetadataRequest]) (*connect.Response[v1.UpdateAccountMetadataResponse], error)
 	BulkEditTransactions(context.Context, *connect.Request[v1.BulkEditTransactionsRequest]) (*connect.Response[v1.BulkEditTransactionsResponse], error)
 	BulkDeleteTransactions(context.Context, *connect.Request[v1.BulkDeleteTransactionsRequest]) (*connect.ServerStreamForClient[v1.BulkDeleteTransactionsResponse], error)
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
@@ -612,6 +620,18 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+LedgerServiceSetAccountClosedProcedure,
 			connect.WithSchema(ledgerServiceMethods.ByName("SetAccountClosed")),
+			connect.WithClientOptions(opts...),
+		),
+		listAccountKinds: connect.NewClient[v1.ListAccountKindsRequest, v1.ListAccountKindsResponse](
+			httpClient,
+			baseURL+LedgerServiceListAccountKindsProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("ListAccountKinds")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAccountMetadata: connect.NewClient[v1.UpdateAccountMetadataRequest, v1.UpdateAccountMetadataResponse](
+			httpClient,
+			baseURL+LedgerServiceUpdateAccountMetadataProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("UpdateAccountMetadata")),
 			connect.WithClientOptions(opts...),
 		),
 		bulkEditTransactions: connect.NewClient[v1.BulkEditTransactionsRequest, v1.BulkEditTransactionsResponse](
@@ -1066,6 +1086,8 @@ type ledgerServiceClient struct {
 	deleteAccountDeclaration     *connect.Client[v1.DeleteAccountDeclarationRequest, v1.DeleteAccountDeclarationResponse]
 	renameAccount                *connect.Client[v1.RenameAccountRequest, v1.RenameAccountResponse]
 	setAccountClosed             *connect.Client[v1.SetAccountClosedRequest, v1.SetAccountClosedResponse]
+	listAccountKinds             *connect.Client[v1.ListAccountKindsRequest, v1.ListAccountKindsResponse]
+	updateAccountMetadata        *connect.Client[v1.UpdateAccountMetadataRequest, v1.UpdateAccountMetadataResponse]
 	bulkEditTransactions         *connect.Client[v1.BulkEditTransactionsRequest, v1.BulkEditTransactionsResponse]
 	bulkDeleteTransactions       *connect.Client[v1.BulkDeleteTransactionsRequest, v1.BulkDeleteTransactionsResponse]
 	listSnapshots                *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
@@ -1271,6 +1293,16 @@ func (c *ledgerServiceClient) RenameAccount(ctx context.Context, req *connect.Re
 // SetAccountClosed calls float.v1.LedgerService.SetAccountClosed.
 func (c *ledgerServiceClient) SetAccountClosed(ctx context.Context, req *connect.Request[v1.SetAccountClosedRequest]) (*connect.Response[v1.SetAccountClosedResponse], error) {
 	return c.setAccountClosed.CallUnary(ctx, req)
+}
+
+// ListAccountKinds calls float.v1.LedgerService.ListAccountKinds.
+func (c *ledgerServiceClient) ListAccountKinds(ctx context.Context, req *connect.Request[v1.ListAccountKindsRequest]) (*connect.Response[v1.ListAccountKindsResponse], error) {
+	return c.listAccountKinds.CallUnary(ctx, req)
+}
+
+// UpdateAccountMetadata calls float.v1.LedgerService.UpdateAccountMetadata.
+func (c *ledgerServiceClient) UpdateAccountMetadata(ctx context.Context, req *connect.Request[v1.UpdateAccountMetadataRequest]) (*connect.Response[v1.UpdateAccountMetadataResponse], error) {
+	return c.updateAccountMetadata.CallUnary(ctx, req)
 }
 
 // BulkEditTransactions calls float.v1.LedgerService.BulkEditTransactions.
@@ -1652,6 +1684,8 @@ type LedgerServiceHandler interface {
 	DeleteAccountDeclaration(context.Context, *connect.Request[v1.DeleteAccountDeclarationRequest]) (*connect.Response[v1.DeleteAccountDeclarationResponse], error)
 	RenameAccount(context.Context, *connect.Request[v1.RenameAccountRequest]) (*connect.Response[v1.RenameAccountResponse], error)
 	SetAccountClosed(context.Context, *connect.Request[v1.SetAccountClosedRequest]) (*connect.Response[v1.SetAccountClosedResponse], error)
+	ListAccountKinds(context.Context, *connect.Request[v1.ListAccountKindsRequest]) (*connect.Response[v1.ListAccountKindsResponse], error)
+	UpdateAccountMetadata(context.Context, *connect.Request[v1.UpdateAccountMetadataRequest]) (*connect.Response[v1.UpdateAccountMetadataResponse], error)
 	BulkEditTransactions(context.Context, *connect.Request[v1.BulkEditTransactionsRequest]) (*connect.Response[v1.BulkEditTransactionsResponse], error)
 	BulkDeleteTransactions(context.Context, *connect.Request[v1.BulkDeleteTransactionsRequest], *connect.ServerStream[v1.BulkDeleteTransactionsResponse]) error
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
@@ -1910,6 +1944,18 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		LedgerServiceSetAccountClosedProcedure,
 		svc.SetAccountClosed,
 		connect.WithSchema(ledgerServiceMethods.ByName("SetAccountClosed")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceListAccountKindsHandler := connect.NewUnaryHandler(
+		LedgerServiceListAccountKindsProcedure,
+		svc.ListAccountKinds,
+		connect.WithSchema(ledgerServiceMethods.ByName("ListAccountKinds")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceUpdateAccountMetadataHandler := connect.NewUnaryHandler(
+		LedgerServiceUpdateAccountMetadataProcedure,
+		svc.UpdateAccountMetadata,
+		connect.WithSchema(ledgerServiceMethods.ByName("UpdateAccountMetadata")),
 		connect.WithHandlerOptions(opts...),
 	)
 	ledgerServiceBulkEditTransactionsHandler := connect.NewUnaryHandler(
@@ -2388,6 +2434,10 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceRenameAccountHandler.ServeHTTP(w, r)
 		case LedgerServiceSetAccountClosedProcedure:
 			ledgerServiceSetAccountClosedHandler.ServeHTTP(w, r)
+		case LedgerServiceListAccountKindsProcedure:
+			ledgerServiceListAccountKindsHandler.ServeHTTP(w, r)
+		case LedgerServiceUpdateAccountMetadataProcedure:
+			ledgerServiceUpdateAccountMetadataHandler.ServeHTTP(w, r)
 		case LedgerServiceBulkEditTransactionsProcedure:
 			ledgerServiceBulkEditTransactionsHandler.ServeHTTP(w, r)
 		case LedgerServiceBulkDeleteTransactionsProcedure:
@@ -2643,6 +2693,14 @@ func (UnimplementedLedgerServiceHandler) RenameAccount(context.Context, *connect
 
 func (UnimplementedLedgerServiceHandler) SetAccountClosed(context.Context, *connect.Request[v1.SetAccountClosedRequest]) (*connect.Response[v1.SetAccountClosedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SetAccountClosed is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) ListAccountKinds(context.Context, *connect.Request[v1.ListAccountKindsRequest]) (*connect.Response[v1.ListAccountKindsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.ListAccountKinds is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) UpdateAccountMetadata(context.Context, *connect.Request[v1.UpdateAccountMetadataRequest]) (*connect.Response[v1.UpdateAccountMetadataResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.UpdateAccountMetadata is not implemented"))
 }
 
 func (UnimplementedLedgerServiceHandler) BulkEditTransactions(context.Context, *connect.Request[v1.BulkEditTransactionsRequest]) (*connect.Response[v1.BulkEditTransactionsResponse], error) {

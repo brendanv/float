@@ -66,6 +66,10 @@ export function undoLabel({ method, request, response }) {
       return "Account declaration deleted";
     case "SetAccountClosed":
       return request?.closed ? "Account closed" : "Account reopened";
+    case "UpdateAccountMetadata": {
+      const n = request?.updates?.length ?? 0;
+      return n === 1 ? "Account type saved" : `${countLabel(n, "account type")} saved`;
+    }
     case "RestoreSnapshot":
       return "Snapshot restored";
     case "UploadDocument":

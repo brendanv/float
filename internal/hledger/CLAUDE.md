@@ -100,4 +100,5 @@ Fixtures (also used by `internal/journal`, `internal/server/ledger` and `cmd/flo
 - `FIDLen = 8` — length of a float transaction code.
 - `HiddenMetaPrefix = "float-"` — internal metadata tag prefix filtered from user-facing APIs.
 - `ClosedAccountTag = "float-closed"` — account-directive tag marking an account closed. hledger inherits account tags to sub-accounts, so `tag:float-closed` / `not:tag:float-closed` match a closed account and everything beneath it. It does not affect accounting.
+- `KindAccountTag = "float-kind"`, `LiquidAccountTag = "float-liquid"` (`LiquidYes`/`LiquidNo`), `CreditLimitAccountTag = "float-credit-limit"` — account classification. Sub-accounts inherit each tag separately from the nearest ancestor that has it. Group by them with `--pivot`; never select by value (`tag:float-liquid=yes` also matches an account that overrides an inherited `yes` with `no`). `tag:float-credit-limit` alone (presence) is safe.
 - `AccountType*` constants mirror hledger account type letters (`A`, `L`, `E`, `R`, `X`, `C`, `V`).

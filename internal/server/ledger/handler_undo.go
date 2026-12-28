@@ -37,6 +37,7 @@ var undoableProcedures = map[string]bool{
 	floatv1connect.LedgerServiceDeletePriceProcedure:                  true,
 	floatv1connect.LedgerServiceDeleteAccountDeclarationProcedure:     true,
 	floatv1connect.LedgerServiceSetAccountClosedProcedure:             true,
+	floatv1connect.LedgerServiceUpdateAccountMetadataProcedure:        true,
 	floatv1connect.LedgerServiceRestoreSnapshotProcedure:              true,
 	floatv1connect.LedgerServiceUploadDocumentProcedure:               true,
 	floatv1connect.LedgerServiceUpdateDocumentProcedure:               true,

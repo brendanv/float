@@ -24,13 +24,16 @@ const rpcMethods = new Map(LedgerService.methods.map((m) => [m.name, m]));
 
 export const mockAccounts = [
   { name: "assets", fullName: "assets", type: "A" },
-  { name: "checking", fullName: "assets:checking", type: "A" },
+  { name: "checking", fullName: "assets:checking", type: "A", kind: "cash", liquid: true },
   { name: "savings", fullName: "assets:savings", type: "A" },
   { name: "liabilities", fullName: "liabilities", type: "L" },
   {
     name: "creditcard",
     fullName: "liabilities:creditcard",
     type: "L",
+    kind: "credit-card",
+    liquid: true,
+    creditLimit: { commodity: "USD", quantity: "15000" },
   },
   { name: "expenses", fullName: "expenses", type: "X" },
   { name: "groceries", fullName: "expenses:groceries", type: "X" },
@@ -1146,7 +1149,7 @@ export const mockImportCandidates = [
 ];
 
 export const mockAccountDeclarations = [
-  { name: "assets:checking", hasPostings: true },
+  { name: "assets:checking", hasPostings: true, kind: "cash", liquidity: "LIQUIDITY_LIQUID" },
   { name: "assets:savings", hasPostings: true },
   { name: "expenses:dining", hasPostings: true },
   { name: "expenses:groceries", hasPostings: true },
@@ -1166,9 +1169,32 @@ export const mockAccountDeclarations = [
   },
   { name: "expenses:housing:insurance", hasPostings: false },
   { name: "income:salary", hasPostings: true },
-  { name: "liabilities:creditcard", hasPostings: true },
+  {
+    name: "liabilities:creditcard",
+    hasPostings: true,
+    kind: "credit-card",
+    liquidity: "LIQUIDITY_LIQUID",
+    creditLimit: { commodity: "USD", quantity: "15000" },
+  },
   { name: "assets:oldbank", hasPostings: false, closed: true },
 ];
+
+// The server's catalog (internal/accountkind).
+export const mockAccountKinds = [
+  ["cash", "Cash", "ASSETS", true],
+  ["investments", "Investments", "ASSETS", true],
+  ["retirement", "Retirement", "ASSETS", false],
+  ["real-estate", "Real estate", "ASSETS", false],
+  ["vehicle", "Vehicle", "ASSETS", false],
+  ["other-asset", "Other asset", "ASSETS", false],
+  ["credit-card", "Credit card", "LIABILITIES", true],
+  ["mortgage", "Mortgage", "LIABILITIES", false],
+  ["auto-loan", "Auto loan", "LIABILITIES", false],
+  ["student-loan", "Student loan", "LIABILITIES", false],
+  ["other-debt", "Other debt", "LIABILITIES", false],
+].map(([slug, label, section, defaultLiquid]) => ({
+  slug, label, section: `ACCOUNT_SECTION_${section}`, defaultLiquid,
+}));
 
 export const mockPortfolioHoldings = {
   holdings: [
@@ -1701,6 +1727,7 @@ export const UNDOABLE_METHODS = new Set([
   "DeletePrice",
   "DeleteAccountDeclaration",
   "SetAccountClosed",
+  "UpdateAccountMetadata",
   "RestoreSnapshot",
   "UploadDocument",
   "UpdateDocument",
@@ -2236,7 +2263,11 @@ export async function mockLedgerApi(
         body = {};
         break;
       case "SetAccountClosed":
+      case "UpdateAccountMetadata":
         body = {};
+        break;
+      case "ListAccountKinds":
+        body = { kinds: mockAccountKinds };
         break;
       case "ListPrices":
         body = { prices: prices ?? mockPrices };

@@ -40,6 +40,7 @@ src/
 ├── style.css          # Global styles + Tailwind base/theme
 ├── components/
 │   ├── ui/            # shadcn/ui components
+│   ├── accounts/      # AccountTypeDialog (one account), SetAccountTypesDialog (all unclassified accounts)
 │   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions, transaction attachments
 │   └── *.jsx          # shared app components and tables/forms
 ├── hooks/
@@ -47,6 +48,7 @@ src/
 │   └── use-documents.js # document queries (list, all documents, labels, metadata, bytes, blob URL, linked transactions)
 ├── lib/
 │   ├── utils.js       # cn() helper (clsx + tailwind-merge)
+│   ├── account-kinds.js # account types: what applies to an account, suggestions from names, rows of the bulk dialog
 │   ├── documents.js   # document helpers: size cap, accepted types, inline-safe/text type checks, type labels, CSV text preview, names/dates
 │   └── pwa.js         # service worker registration (prod only), install prompt, theme-color sync
 └── pages/             # one file per route
@@ -66,7 +68,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | `/portfolio` | `PortfolioPage` | Investments › Holdings | Portfolio value hero, value chart, returns, allocation, holdings |
 | `/lots` | `LotsPage` | Investments › Lots | Open lots with acquisition date, units, and cost basis |
 | `/prices` | `PricesPage` | Investments › Prices | Commodity prices, per-commodity auto-update interval, and Alpha Vantage backfill |
-| `/accounts` | `AccountsPage` | Organize › Accounts | Account tree (declared + used): declare, rename, delete, close/reopen |
+| `/accounts` | `AccountsPage` | Organize › Accounts | Account tree (declared + used): declare, rename, delete, close/reopen; type chip per asset/liability row (faint when inherited) opening `AccountTypeDialog`, and "Set account types" for all accounts without one |
 | `/payees` | `PayeesPage` | Organize › Payees | Payee list and descriptions without a payee |
 | `/rules` | `RulesPage` | Organize › Rules | Categorization rules, AI suggestions, issue detection, preview/apply |
 | `/templates` | `TemplatesPage` | Organize › Templates | Saved transaction templates |
@@ -96,7 +98,7 @@ The UI follows the Waterline language (tokens in `src/style.css`). Prefer these 
 | `PageHeader`, `Section`, `MetricHero`, `DeltaChip`, `Sparkline`, `Eyebrow` (`page-header.jsx`, `page.jsx`) | Page title + actions slot (grouped routes pass no `title`: the group header draws it); flat sections (heading, hairline, action slot); hero figures. |
 | `Segmented`, `SectionTabs`, `TagChip` | Small option toggles, group tabs (rendered by the shell), quiet `#tag` chips. |
 | `ui/chart.jsx` helpers | `CHART_STROKE`, `CHART_X_AXIS`/`CHART_Y_AXIS`, `ChartAreaFill`, `chartEndLabel`, `ChartTooltipRow`; animations off. |
-| `ROW_ACTION` (`lib/utils.js`) | Hover/focus-revealed row actions (rows carry `group/row`; touch always shows them). The only row-action helper. |
+| `ROW_ACTION` (`lib/utils.js`) | Hover/focus-revealed row actions (rows carry `group/row`; touch always shows them). The only row-action helper. Where they would crowd a phone row (Accounts), use one `DropdownMenu` below the mobile breakpoint instead. |
 | `ON_ACCENT` (`lib/utils.js`) | On any `bg-accent` selected/editing container: promotes `text-faint` to muted (faint is under 4.5:1 on accent). |
 | `NET_WORTH_SUMMARY_PARAMS`/`netWorthSummary` (`lib/net-worth.js`) | Current net worth (open asset/liability accounts, valued; hledger's report total). Overview and Trends share it; floatd pre-warms it. |
 | `downloadBlob` (`lib/download.js`) | Saving RPC bytes/text as a file. |
@@ -137,6 +139,8 @@ After any ledger mutation call `invalidateLedgerQueries(queryClient)` from `quer
 Documents: after uploading, editing, deleting, attaching or detaching a document call `invalidateDocumentQueries(queryClient)` (documents list their linked transactions and transactions their document IDs, so both refresh). A document's bytes (`queryKeys.documentContent`) never change for an ID, so invalidation skips them. Render bytes only through `DocumentViewer`/`useBlobUrl`, which show PDFs and the allowed image types inline and offer anything else as a download. The exception is text documents (`isTextType`: `text/csv`, `text/plain`, `text/markdown`, `application/json`): an import's original CSV (`Document.importBatchId` set) or a `.csv`/`.txt`/`.md`/`.json` the user uploaded as an attachment (no `importBatchId`; the server accepts them by extension plus UTF-8 text bytes, and `DOCUMENT_TYPES`/`DOCUMENT_ACCEPT` list them). Markdown and JSON are shown as source, never rendered. `DocumentViewer` decodes it as UTF-8 into a monospace `<pre>` (text content, never a blob URL; `textPreview` caps it at 2,000 lines / 512 KiB with a download offer), and `isInlineType` stays false for it. `documentTypeLabel` names types ("PDF", "CSV file", "Text file", ...) and `DocumentThumbnail` gives CSVs a spreadsheet icon. The mock store holds one such document (`MOCK_IMPORT_CSV_ID`, batch `MOCK_IMPORT_BATCH_ID`, linked to `MOCK_IMPORT_CSV_FIDS`), and that `mockImports` batch carries its `documentId`. Single deletes of an unlinked document don't confirm (undo covers it); a linked one asks first because it also changes those transactions (`unlink: true`). `DocumentDetailDialog` closes itself (through its host's `onOpenChange(false)`) when the document turns out to be gone, e.g. its upload was undone; `useDocument` doesn't retry a NotFound.
 
 Transaction attachments live in `components/documents/transaction-attachments.jsx`: `AttachmentIndicator` (the paperclip in a row's description cell on desktop and next to the amount on phone cards; a button that opens the document, or a menu of them when there are several, except on phone rows that open the editor on tap, where it is a labelled glyph), `TransactionAttachments` (the editor's Attachments section, rendered by `EditableDetailRow` after its form because it saves at once: open, detach, Attach existing, Upload & attach) and `AttachDocumentDialog` (DocumentPicker → one `BulkEditTransactions` `attachDocument`, also the bulk bar's Attach document). The add-transaction form has no attachments (links need a saved FID); attach from the editor after saving. Register rows carry `documentIds` too. Attach/detach are bulk edits, labelled "Document attached/detached" by `undoLabel`; the `BulkEditTransactions` mock applies them to the document store, and mocked transactions and register rows report `documentIds` from it.
+
+Account types ("kind" in the API): labels, sections and default liquidity come from `ListAccountKinds`, never from JS; show an unknown slug as it is. `Account.kind`/`liquid`/`creditLimit` are what applies to an account, `AccountDeclaration`'s are what is set on it. An account that isn't in `ListAccounts` (a parent nobody declared or posted to) takes its parent's values: use `accountMetadataLookup`. `planAccountTypes` decides the bulk dialog's rows so a type isn't written to both a parent and its sub-accounts.
 
 Build hledger query tokens from UI values with `src/lib/hledger-query.js`: `payee:`/`desc:`/`tag:` values are regexes, so literal names must go through `escapeRegex`/`exactRegex` (e.g. `SQ *COFFEE`), and `dateRangeQuery` handles open-ended ranges. `isHledgerQuery` decides whether search text is a raw hledger query (sent as tokens, shown in mono) or literal description text.
 

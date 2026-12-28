@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/accountkind"
 	"github.com/brendanv/float/internal/config"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
@@ -28,9 +29,14 @@ func (h *Handler) ListAccounts(ctx context.Context, req *connect.Request[floatv1
 	if err != nil {
 		return nil, rpcErr(ctx, err, "hledger closed accounts failed")
 	}
+	decls, err := journal.ListAccountDeclarations(h.dataDir)
+	if err != nil {
+		return nil, rpcErr(ctx, err, "list account declarations failed")
+	}
+	metadata := accountkind.NewResolver(decls)
 	accounts := make([]*floatv1.Account, len(nodes))
 	for i, n := range nodes {
-		accounts[i] = toProtoAccount(n)
+		accounts[i] = toProtoAccount(n, metadata.Resolve(n.FullName))
 		accounts[i].Closed = closed[n.FullName]
 	}
 	return connect.NewResponse(&floatv1.ListAccountsResponse{Accounts: accounts}), nil
