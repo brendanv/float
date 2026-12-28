@@ -5,6 +5,7 @@ golangci-lint = "2.11.3"
 hledger = "2.0"
 air = "latest"
 bun = "1.3.9"
+node = "22.24.0"
 
 [env]
 VAULT_DATA_DIR = "{{config_root}}/data"
