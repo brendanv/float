@@ -37,6 +37,14 @@ message ListLotsResponse {
   repeated Lot lots = 1;
 }
 
+// PostingType says whether a posting is real or one of hledger's virtual kinds.
+enum PostingType {
+  POSTING_TYPE_UNSPECIFIED = 0;
+  POSTING_TYPE_REAL = 1;             // an ordinary posting
+  POSTING_TYPE_VIRTUAL = 2;          // "(account)": need not balance
+  POSTING_TYPE_BALANCED_VIRTUAL = 3; // "[account]": balances with the other balanced virtual postings only
+}
+
 message Posting {
   string account = 1;
   repeated Amount amounts = 2;
@@ -44,6 +52,13 @@ message Posting {
   optional BalanceAssertion balance_assertion = 4; // only set for the simple = form
   string lot_role = 5;  // "acquire", "dispose", "transfer-from", "transfer-to", "gain", or ""
   bool generated = 6;   // true for an inferred gain posting that is not in the journal text
+  // Set on every posting of a transaction that has virtual ones; unspecified
+  // means all postings are real. The brackets are not part of account.
+  PostingType type = 7;
+  // The posting's own mark: "", "Pending" (!) or "Cleared" (*), separate from
+  // the transaction's status. Set (possibly to "") on every posting of a
+  // transaction where any posting has a mark, else unset.
+  optional string status = 8;
 }
 
 message Transaction {
@@ -53,7 +68,7 @@ message Transaction {
   string comment = 4;
   repeated Posting postings = 5;
   string status = 6; // "", "Pending" (!), or "Cleared" (*); empty means Unmarked
-  map<string, string> tags = 7; // non-fid tags on the transaction
+  map<string, string> tags = 7; // non-fid tags on the transaction; for a tag that occurs more than once, its last value
   optional string payee = 8; // part before "|" in description; nil if no "|"
   optional string note = 9;  // part after "|" in description; nil if no "|"
   optional string import_batch_id = 10;       // import batch ID this transaction was imported in; nil if not imported
@@ -316,7 +331,10 @@ message DeleteTransactionResponse {}
 
 message ModifyTagsRequest {
   string fid = 1;
-  map<string, string> tags = 2; // complete desired set of non-fid tags
+  // Complete desired set of non-fid tags. A tag that occurs more than once
+  // keeps all its values if sent with the value Transaction.tags shows; another
+  // value for it is refused (failed_precondition).
+  map<string, string> tags = 2;
 }
 
 message ModifyTagsResponse {}
@@ -344,6 +362,15 @@ message PostingInput {
   Cost cost = 5;         // optional; e.g. 10 AAPL @ 175.00 USD
   BalanceAssertion balance_assertion = 6; // optional; the simple = form only
   CostBasis cost_basis = 7; // optional lot selector or cost basis
+  // optional; unspecified = real, unless account is written in hledger's
+  // brackets, "(account)" or "[account]". UpdateTransaction requires it on
+  // every posting (POSTING_TYPE_REAL for ordinary ones) if the existing
+  // transaction has virtual postings.
+  PostingType type = 8;
+  // optional; the posting's own mark: "", "Pending" or "Cleared". Most
+  // transactions only use the transaction's status. UpdateTransaction requires
+  // it on every posting ("" for none) if any existing posting has a mark.
+  optional string status = 9;
 }
 
 message AddTransactionRequest {
@@ -368,9 +395,9 @@ message UpdateTransactionRequest {
   string description = 2; // required; replaces existing
   string date = 3; // "YYYY-MM-DD"; empty = keep existing date
   string comment = 4; // free-text (non-tag) transaction comment; if non-empty (or replace_comment is set), replaces the existing one; otherwise it is kept
-  repeated PostingInput postings = 5; // required; replaces all existing postings (send each posting's comment back to keep it)
+  repeated PostingInput postings = 5; // required; replaces all existing postings (send each posting's comment, type and status back to keep them)
   string payee = 6; // optional; if set, description becomes "payee | description"
-  map<string, string> tags = 7; // if non-empty (or replace_tags is set), replaces all user-visible tags; otherwise tags are kept
+  map<string, string> tags = 7; // if non-empty (or replace_tags is set), replaces all user-visible tags; otherwise tags are kept. A repeated tag is handled as in ModifyTagsRequest.tags
   string status = 8; // optional; if non-empty, overrides the transaction status ("", "Pending", "Cleared")
   bool replace_tags = 9; // when true, tags replaces all user-visible tags even if empty, so an empty map clears them
   bool replace_comment = 10; // when true, comment replaces the existing comment even if empty, so "" clears it
@@ -564,11 +591,15 @@ message MarkReviewedOperation {
   bool reviewed = 1; // true → "Cleared", false → "" (Unmarked)
 }
 
+// AddTagOperation sets a tag, replacing its current value. On a transaction
+// where the tag occurs more than once, the value is added to the others.
 message AddTagOperation {
   string key = 1;
   string value = 2;
 }
 
+// RemoveTagOperation removes a tag, with all its values if it occurs more than
+// once.
 message RemoveTagOperation {
   string key = 1;
 }

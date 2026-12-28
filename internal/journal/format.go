@@ -47,18 +47,36 @@ type PostingInput struct {
 	Cost             *CostInput             // optional cost annotation
 	CostBasis        *CostBasisInput        // optional lot selector / cost basis
 	BalanceAssertion *BalanceAssertionInput // optional balance assertion (= / =* / == / ==*)
+
+	// Type is hledger.RealPosting, VirtualPosting or BalancedVirtualPosting;
+	// the latter two put brackets around Account. Empty means not stated:
+	// Account is written as is, and UpdateTransaction refuses it when the
+	// transaction has virtual postings.
+	Type string
+	// Status is the posting's own mark: hledger.StatusUnmarked, StatusPending
+	// or StatusCleared. Empty means not stated: no mark is written, and
+	// UpdateTransaction refuses it when the transaction has marked postings.
+	Status string
 }
 
 // TransactionInput represents a transaction to be written.
 type TransactionInput struct {
 	Date        time.Time
+	Date2       time.Time // optional secondary date (DATE=DATE2); zero means none
 	Description string
 	Comment     string            // optional transaction-level free-text comment (without "; " prefix)
 	Tags        map[string]string // optional user-visible tags (keys must NOT have hledger.HiddenMetaPrefix)
-	Postings    []PostingInput
-	FID         string            // optional; if empty, WriteTransaction mints a new fid
-	Status      string            // "", "Pending" (!), or "Cleared" (*); empty means Unmarked
-	FloatMeta   map[string]string // optional internal metadata; keys must have hledger.HiddenMetaPrefix
+
+	// repeatedTags holds every value, in order, of the tags in Tags that occur
+	// more than once; Tags has their last one. Edit the tags of an existing
+	// transaction with AddTag, RemoveTag and ReplaceTags, which keep the two
+	// in step.
+	repeatedTags map[string][]string
+
+	Postings  []PostingInput
+	FID       string            // optional; if empty, WriteTransaction mints a new fid
+	Status    string            // "", "Pending" (!), or "Cleared" (*); empty means Unmarked
+	FloatMeta map[string]string // optional internal metadata; keys must have hledger.HiddenMetaPrefix
 }
 
 // postingAmountString builds the hledger amount string for a posting.
@@ -124,19 +142,38 @@ func postingAssertionString(p PostingInput) string {
 	return " " + op + " " + p.BalanceAssertion.Quantity + " " + p.BalanceAssertion.Commodity
 }
 
+// statusMark returns the hledger mark for a transaction or posting status,
+// with a trailing space, or "" if it is unmarked.
+func statusMark(status string) string {
+	switch status {
+	case hledger.StatusPending:
+		return "! "
+	case hledger.StatusCleared:
+		return "* "
+	}
+	return ""
+}
+
+func postingAccountString(p PostingInput) string {
+	switch p.Type {
+	case hledger.VirtualPosting:
+		return "(" + strings.TrimSpace(p.Account) + ")"
+	case hledger.BalancedVirtualPosting:
+		return "[" + strings.TrimSpace(p.Account) + "]"
+	}
+	return p.Account
+}
+
 // draftFormat renders a TransactionInput + fid as minimal hledger journal text.
 // Output is valid for hledger to parse but not canonically formatted.
 // Used internally as input to FormatViaHledger.
 func draftFormat(tx TransactionInput, fid string) string {
 	var b strings.Builder
-	statusPart := ""
-	switch tx.Status {
-	case "Pending":
-		statusPart = "! "
-	case "Cleared":
-		statusPart = "* "
+	date := tx.Date.Format("2006-01-02")
+	if !tx.Date2.IsZero() {
+		date += "=" + tx.Date2.Format("2006-01-02")
 	}
-	fmt.Fprintf(&b, "%s %s(%s) %s\n", tx.Date.Format("2006-01-02"), statusPart, fid, tx.Description)
+	fmt.Fprintf(&b, "%s %s(%s) %s\n", date, statusMark(tx.Status), fid, tx.Description)
 	for _, line := range strings.Split(tx.Comment, "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" {
@@ -150,7 +187,9 @@ func draftFormat(tx TransactionInput, fid string) string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			fmt.Fprintf(&b, "    ; %s:%s\n", k, tx.Tags[k])
+			for _, v := range tx.tagValues(k) {
+				fmt.Fprintf(&b, "    ; %s:%s\n", k, v)
+			}
 		}
 	}
 	if len(tx.FloatMeta) > 0 {
@@ -169,7 +208,7 @@ func draftFormat(tx TransactionInput, fid string) string {
 		// hledger requires the assertion to appear directly after the
 		// amount and BEFORE any inline comment.
 		assertStr := postingAssertionString(p)
-		head := "    " + p.Account
+		head := "    " + statusMark(p.Status) + postingAccountString(p)
 		if amtStr != "" {
 			head += "  " + amtStr
 		}

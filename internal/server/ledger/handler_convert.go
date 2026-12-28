@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	floatv1 "github.com/brendanv/float/gen/float/v1"
@@ -16,6 +17,7 @@ func toProtoTransaction(t hledger.Transaction) *floatv1.Transaction {
 	for i, p := range t.Postings {
 		postings[i] = toProtoPosting(p)
 	}
+	addPostingTypesAndStatuses(postings, t.Postings)
 	// Normalize hledger's "Unmarked" to "" for consistency with the proto contract.
 	status := t.Status
 	if status == "Unmarked" {
@@ -63,6 +65,38 @@ func toProtoPosting(p hledger.Posting) *floatv1.Posting {
 		BalanceAssertion: toProtoBalanceAssertion(p.BalanceAssertion),
 		LotRole:          p.LotRole(),
 		Generated:        p.Generated(),
+	}
+}
+
+// addPostingTypesAndStatuses sets type on every posting if any of them is
+// virtual, and status on every posting if any of them is marked. Sent back
+// unchanged, that is what UpdateTransaction requires for such a transaction;
+// ordinary transactions stay free of it.
+func addPostingTypesAndStatuses(out []*floatv1.Posting, in []hledger.Posting) {
+	virtual := slices.ContainsFunc(in, func(p hledger.Posting) bool {
+		return p.Real == hledger.VirtualPosting || p.Real == hledger.BalancedVirtualPosting
+	})
+	marked := slices.ContainsFunc(in, func(p hledger.Posting) bool {
+		return p.Status == hledger.StatusPending || p.Status == hledger.StatusCleared
+	})
+	for i, p := range in {
+		if virtual {
+			switch p.Real {
+			case hledger.VirtualPosting:
+				out[i].Type = floatv1.PostingType_POSTING_TYPE_VIRTUAL
+			case hledger.BalancedVirtualPosting:
+				out[i].Type = floatv1.PostingType_POSTING_TYPE_BALANCED_VIRTUAL
+			default:
+				out[i].Type = floatv1.PostingType_POSTING_TYPE_REAL
+			}
+		}
+		if marked {
+			status := p.Status
+			if status == hledger.StatusUnmarked {
+				status = ""
+			}
+			out[i].Status = &status
+		}
 	}
 }
 

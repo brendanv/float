@@ -30,6 +30,8 @@ function defaultPostings(initialPostings) {
       quantity: p.quantity || "",
       ...(p.cost ? { cost: p.cost } : {}),
       ...(p.lot ? { lot: p.lot } : {}),
+      // Duplicating a virtual posting must not turn it into a real one.
+      ...(p.type ? { type: p.type } : {}),
     }));
   }
   return [

@@ -445,7 +445,7 @@ func TestFreeTextCommentMatchesHledgerTags(t *testing.T) {
 			if err != nil || len(txns) != 1 {
 				t.Fatalf("Transactions: %v (%d)", err, len(txns))
 			}
-			gotTags := userTagsFromTransaction(txns[0])
+			gotTags, _ := userTagsFromTransaction(txns[0])
 			if len(gotTags) != len(tt.wantTags) {
 				t.Fatalf("hledger tags = %v, want %v (test case disagrees with hledger)", gotTags, tt.wantTags)
 			}

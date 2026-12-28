@@ -11,16 +11,21 @@ import (
 	"github.com/brendanv/float/internal/hledger"
 )
 
+// headerDatePattern matches the date of a transaction header as hledger accepts
+// it: "-", "/" or "." separators, optional leading zeros, and an optional
+// secondary date, whose year may be left out.
+const headerDatePattern = `\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}(?:=(?:\d{4}[/\-.])?\d{1,2}[/\-.]\d{1,2})?`
+
 var (
-	txnHeaderRe = regexp.MustCompile(`^\d{4}[/\-]\d{2}[/\-]\d{2} `)
+	txnHeaderRe = regexp.MustCompile(`^` + headerDatePattern + `[ \t]`)
 	fidTagRe    = regexp.MustCompile(`fid:[0-9a-f]{8}`)
 	codeFieldRe = regexp.MustCompile(`\([0-9a-f]{8}\)`)
 	includeRe   = regexp.MustCompile(`^include\s+(.+)`)
 )
 
-// headerPrefixRe captures the date and optional status marker at the start of a
+// headerPrefixRe captures the date(s) and optional status marker at the start of a
 // transaction header line. Groups: 1=date+space, 2=optional status marker.
-var headerPrefixRe = regexp.MustCompile(`^(\d{4}[/\-]\d{2}[/\-]\d{2} )(?:([!*]) )?`)
+var headerPrefixRe = regexp.MustCompile(`^(` + headerDatePattern + `[ \t])(?:([!*]) )?`)
 
 // MigrateFIDs scans all journal files included from main.journal in dataDir.
 // It performs a two-phase migration:

@@ -201,20 +201,14 @@ func structuredToInput(st *floatv1.StructuredTransaction, rulesList []rules.Rule
 	if len(st.Postings) < 2 {
 		return zero, "", errors.New("at least 2 postings are required")
 	}
-	postings := make([]journal.PostingInput, len(st.Postings))
 	for i, p := range st.Postings {
 		if strings.TrimSpace(p.Account) == "" {
 			return zero, "", fmt.Errorf("posting %d: account is required", i)
 		}
-		postings[i] = journal.PostingInput{
-			Account:          p.Account,
-			Commodity:        p.Commodity,
-			Quantity:         p.Quantity,
-			Comment:          p.Comment,
-			Cost:             protoToJournalCost(p.Cost),
-			CostBasis:        protoToJournalCostBasis(p.CostBasis),
-			BalanceAssertion: protoToJournalAssertion(p.BalanceAssertion),
-		}
+	}
+	postings, err := protoToJournalPostings(st.Postings)
+	if err != nil {
+		return zero, "", err
 	}
 	var tags map[string]string
 	if len(st.Tags) > 0 {

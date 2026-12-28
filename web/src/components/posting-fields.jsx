@@ -5,6 +5,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { filterAndSortAccountNames } from "@/lib/accounts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { PostingType } from "@/gen/float/v1/ledger_pb.js";
 
 // Literal hledger syntax chips (@, { }, =) in front of a posting's extra
 // fields.
@@ -79,6 +80,9 @@ export function fieldsFromPosting(p) {
     // Not editable in the UI, but carried through so an update doesn't drop
     // the posting's comment (and any posting tags such as date:).
     comment: p.comment ?? "",
+    // Likewise a virtual posting's type and the posting's own status mark.
+    type: p.type,
+    status: p.status,
     commodity: a ? a.commodity : "",
     quantity: a ? a.quantity : "",
     cost,
@@ -471,13 +475,20 @@ function commodityOr(commodity, quantity) {
 // cost field if it has no quantity, so the backend doesn't try to write an `@`
 // annotation with an empty price. The
 // posting comment is passed through untouched: UpdateTransaction replaces all
-// postings, so omitting it would delete it.
+// postings, so omitting it would delete it. type and status are always sent,
+// because UpdateTransaction refuses a posting without them when the
+// transaction has virtual or marked postings. The exception is an account
+// typed in hledger's brackets, "(account)" or "[account]", which states the
+// type itself.
 export function toPostingInput(p) {
   const quantity = String(p.quantity ?? "").trim();
+  const account = (p.account || "").trim();
   const out = {
-    account: (p.account || "").trim(),
+    account,
     commodity: commodityOr(p.commodity, quantity),
     quantity,
+    type: /^(\(.+\)|\[.+\])$/.test(account) ? PostingType.UNSPECIFIED : p.type || PostingType.REAL,
+    status: p.status ?? "",
   };
   if (p.comment) out.comment = p.comment;
   if (p.cost && p.cost.quantity && String(p.cost.quantity).trim()) {
