@@ -42,6 +42,10 @@ type Result struct {
 	Matches  int  // reviewed transactions with the same merchant or payee
 	Decisive bool // history alone was consistent enough to answer
 
+	// PayeeOnly means Matches are transactions whose payee, not bank
+	// description, is this merchant. That is weaker evidence: see Confident.
+	PayeeOnly bool
+
 	NoneFits  bool // the model thinks no category fits; Guesses still holds its ranking
 	Truncated bool // the model didn't see the whole request
 	Usage     ai.DecisionUsage
@@ -144,6 +148,8 @@ func Combine(history, model Result) Result {
 }
 
 // Confident reports whether the first guess is reliable enough to preselect.
+// History that only matched past payees isn't, however consistent: no backtest
+// has shown how often it is right.
 func (r Result) Confident() bool {
 	if len(r.Guesses) == 0 {
 		return false
@@ -152,7 +158,7 @@ func (r Result) Confident() bool {
 	case SourceRule:
 		return true
 	case SourceHistory:
-		return r.Decisive
+		return r.Decisive && !r.PayeeOnly
 	case SourceModel:
 		return g.Probability >= confidentProbability && !r.NoneFits
 	}

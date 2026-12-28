@@ -51,6 +51,19 @@ func TestScoreEval(t *testing.T) {
 			model:   categorize.Result{Err: errors.New("boom")},
 			latency: time.Hour,
 		},
+		// Seen only as a payee: consistent but wrong, then right but seen once.
+		{
+			truth:   "a",
+			history: categorize.Result{Matches: 2, Decisive: true, PayeeOnly: true, Guesses: past("b")},
+			model:   categorize.Result{Guesses: guesses(0.95, "a"), Usage: usage},
+			latency: 25 * time.Millisecond,
+		},
+		{
+			truth:   "a",
+			history: categorize.Result{Matches: 1, PayeeOnly: true, Guesses: past("a")},
+			model:   categorize.Result{Guesses: guesses(0.95, "a"), Usage: usage},
+			latency: 25 * time.Millisecond,
+		},
 		// New, truth third.
 		{truth: "a", mostUsed: []string{"a"}, model: categorize.Result{Guesses: guesses(0.4, "b", "c", "a"), Usage: usage}, latency: 30 * time.Millisecond},
 		// New, "none" won with the truth still ranked first.
@@ -65,16 +78,18 @@ func TestScoreEval(t *testing.T) {
 	got := scoreEval(items, true)
 	want := evalReport{
 		segments: []evalSegment{
-			{"All", 8, []strategyScore{{"most used", 1, 2, 3}, {"history only", 2, 3, 3}, {"model only", 3, 4, 6}, {"tiered", 4, 6, 7}}},
+			{"All", 10, []strategyScore{{"most used", 1, 2, 3}, {"history only", 3, 4, 5}, {"model only", 5, 6, 8}, {"tiered", 5, 7, 9}}},
 			{"Seen merchants", 3, []strategyScore{{"most used", 0, 1, 1}, {"history only", 2, 3, 3}, {"model only", 1, 1, 2}, {"tiered", 2, 3, 3}}},
+			{"Seen only as a payee", 2, []strategyScore{{"most used", 0, 0, 0}, {"history only", 1, 1, 2}, {"model only", 2, 2, 2}, {"tiered", 1, 1, 2}}},
 			{"New merchants", 5, []strategyScore{{"most used", 1, 1, 2}, {"history only", 0, 0, 0}, {"model only", 2, 3, 4}, {"tiered", 2, 3, 4}}},
 		},
 		decisive:         1,
 		decisiveRight:    1,
+		payeeDecisive:    1,
 		preselected:      3,
 		preselectedRight: 2,
 		bands: []confidenceBand{
-			{"< 0.5", 0, 2, 1}, {"0.5 - 0.7", 0.5, 0, 0}, {"0.7 - 0.9", 0.7, 1, 1}, {">= 0.9", 0.9, 3, 1},
+			{"< 0.5", 0, 2, 1}, {"0.5 - 0.7", 0.5, 0, 0}, {"0.7 - 0.9", 0.7, 1, 1}, {">= 0.9", 0.9, 5, 3},
 		},
 		noneFits:        1,
 		failed:          1,
@@ -84,9 +99,9 @@ func TestScoreEval(t *testing.T) {
 		truncated:       1,
 		latencyP50:      25 * time.Millisecond,
 		latencyP95:      50 * time.Millisecond,
-		inputTokens:     700,
-		outputTokens:    14,
-		cost:            3.5,
+		inputTokens:     900,
+		outputTokens:    18,
+		cost:            4.5,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)

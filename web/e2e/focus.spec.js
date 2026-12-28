@@ -152,6 +152,18 @@ test("approvals, a deferral and their undo reach the journal", async ({ page, fl
   expect(await floatd.rpc("GetBalances", {})).toEqual(balances);
 });
 
+test("a raw bank line gets its guess from a past payee, not preselected", async ({ page, floatd }) => {
+  // The fixture has "Landlord | January rent" and "Landlord | February rent".
+  await addUnreviewed(floatd, {
+    date: "2026-02-27", description: "LANDLORD #0042", amount: "1525.00", category: "expenses:unknown",
+  });
+
+  await page.goto("/#/focus");
+  await expectCard(page, "LANDLORD #0042", "1 of 3");
+  await expect(guess(page, "expenses:housing:rent")).toContainText("2 past transactions");
+  await expect(card(page).locator("[data-slot=category-row][aria-pressed=true]")).toHaveCount(0);
+});
+
 test("leaving right after an approval from the account search still saves it", async ({ page, floatd }) => {
   const mystery = fidOf(floatd, "Mystery Merchant");
   const before = entry(floatd, mystery);

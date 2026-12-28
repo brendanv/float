@@ -41,9 +41,10 @@ type confidenceBand struct {
 }
 
 type evalReport struct {
-	segments []evalSegment // all, seen merchants, new merchants
+	segments []evalSegment // all, seen merchants, seen only as a payee, new merchants
 
-	decisive, decisiveRight int
+	decisive, decisiveRight           int // without those seen only as a payee
+	payeeDecisive, payeeDecisiveRight int // seen only as a payee; never preselected
 
 	// Model only.
 	preselected      int // confident tiered guesses
@@ -64,25 +65,34 @@ type evalReport struct {
 // scoreEval computes the backtest metrics. Every item counts in every
 // strategy's denominator, whether or not it got a guess.
 func scoreEval(items []evalItem, withModel bool) evalReport {
-	var seen, unseen []evalItem
+	var seen, seenAsPayee, unseen []evalItem
 	for _, it := range items {
-		if it.history.Matches > 0 {
+		switch {
+		case it.history.PayeeOnly:
+			seenAsPayee = append(seenAsPayee, it)
+		case it.history.Matches > 0:
 			seen = append(seen, it)
-		} else {
+		default:
 			unseen = append(unseen, it)
 		}
 	}
 	r := evalReport{segments: []evalSegment{
 		scoreSegment("All", items, withModel),
 		scoreSegment("Seen merchants", seen, withModel),
+		scoreSegment("Seen only as a payee", seenAsPayee, withModel),
 		scoreSegment("New merchants", unseen, withModel),
 	}}
 	for _, it := range items {
-		if it.history.Decisive {
-			r.decisive++
-			if guessRank(guessed(it.history), it.truth) == 1 {
-				r.decisiveRight++
-			}
+		if !it.history.Decisive {
+			continue
+		}
+		n, right := &r.decisive, &r.decisiveRight
+		if it.history.PayeeOnly {
+			n, right = &r.payeeDecisive, &r.payeeDecisiveRight
+		}
+		*n++
+		if guessRank(guessed(it.history), it.truth) == 1 {
+			*right++
 		}
 	}
 	if withModel {

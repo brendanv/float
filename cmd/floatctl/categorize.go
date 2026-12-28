@@ -270,7 +270,9 @@ merchants; history has nothing to go on there, so it always scores 0.
 	if newMerchants.n < smallSegment {
 		p("CAUTION: only %d new-merchant transactions, too few to judge the model by. Try a larger --n.\n", newMerchants.n)
 	}
-	p("History was decisive for %d, and right for %s of those.\n", r.decisive, percent(r.decisiveRight, r.decisive))
+	p("History was decisive for %d seen merchants, and right for %s of those.\n", r.decisive, percent(r.decisiveRight, r.decisive))
+	p("Seen only as a payee, it was as consistent for %d (never preselected), and right for %s of those.\n",
+		r.payeeDecisive, percent(r.payeeDecisiveRight, r.payeeDecisive))
 	if set.closed > 0 {
 		p("%d transactions use a category account that is now closed; the model isn't offered it, so it misses those.\n", set.closed)
 	}

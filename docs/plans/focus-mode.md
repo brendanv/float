@@ -22,7 +22,9 @@ A category guess comes from the first tier that can answer:
 
 1. **Rule**: `rules.Match`. Mostly for transactions imported before the rule existed.
 2. **History**: reviewed transactions with the same payee or normalized
-   description, ranked by how often each category was used.
+   description, ranked by how often each category was used. If there are none,
+   those whose payee is this description's merchant (see
+   [Matching past payees](#matching-past-payees)).
 3. **Decision model**: Jev picks from the user's own category accounts. Asked
    only about merchants with no history at all.
 
@@ -143,6 +145,23 @@ Most confident guesses in the second table are for seen merchants, so 99.5%
 may overstate how reliable >= 0.9 is for new ones. Another reason to preselect only,
 never approve.
 
+### Matching past payees
+
+Added after PR 3; the results above are from before it. A raw bank line with no
+payee (`CORNER GROCER #0042`) didn't match a reviewed `Corner Grocer | Weekly
+groceries`, because raw descriptions were only compared with raw descriptions.
+Now, if nothing matches directly, the line's merchant key is compared with the
+merchant keys of past payees. Only equal keys match.
+
+- Direct matches win outright instead of being pooled with payee matches, so
+  guesses for the "seen merchants" above can't change.
+- A payee match means the model isn't asked, so fewer requests are sent.
+- It is never preselected, however consistent, because its accuracy is
+  **not measured yet**. The eval reports these transactions as "Seen only as a
+  payee", taken from the "new merchants" above, and says how often the consistent
+  ones were right. If that is close to the 99.9% of decisive direct history, drop
+  the exception in `Result.Confident`.
+
 ## PR 2: `SuggestCategories` RPC and settings
 
 ```proto
@@ -167,7 +186,8 @@ message CategoryCandidate {
 
 - Only transactions with a clear category posting (`rules.CategoryPostingIndex`)
   get guesses. Splits and account-to-account transfers go to the full editor.
-- `confident` means a rule matched, history is decisive, or the model's first
+- `confident` means a rule matched, history is decisive (and not from payees
+  alone), or the model's first
   guess has probability >= 0.9 and it didn't answer "none". The decision lives in
   `internal/categorize`.
 - Closed accounts are never suggested from history; past transactions in them
