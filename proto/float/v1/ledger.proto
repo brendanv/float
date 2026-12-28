@@ -91,17 +91,114 @@ message Account {
 message NetWorthSnapshot {
   string date = 1; // Start date of period, "YYYY-MM-DD"
   repeated Amount assets = 2; // Total assets for this period
-  repeated Amount liabilities = 3; // Total liabilities (negative by hledger convention)
-  repeated Amount net_worth = 4; // Net worth = assets + liabilities
+  repeated Amount liabilities = 3; // Total liabilities as a positive amount owed (negative if overpaid)
+  repeated Amount net_worth = 4; // Net worth = assets - liabilities
 }
 
 message GetNetWorthTimeseriesRequest {
   string begin = 1; // Optional "YYYY-MM-DD"; no value = all time
-  string end = 2; // Optional "YYYY-MM-DD"; no value = today
+  string end = 2; // Optional "YYYY-MM-DD", exclusive; no value = through the last transaction or price
 }
 
 message GetNetWorthTimeseriesResponse {
   repeated NetWorthSnapshot snapshots = 1;
+}
+
+// ReportInterval is the length of a report's periods.
+enum ReportInterval {
+  REPORT_INTERVAL_UNSPECIFIED = 0; // same as month
+  REPORT_INTERVAL_DAY = 1;
+  REPORT_INTERVAL_WEEK = 2; // 7-day periods counted from the start of the range
+  REPORT_INTERVAL_MONTH = 3; // calendar months if the range starts on the 1st, else months counted from its start
+}
+
+// GetNetWorthBreakdownRequest asks for net worth over time, by account kind.
+// A period that contains `end` is reported in full, so it can finish later
+// than `end`. For periods to finish exactly at `end`, use days, weeks with a
+// multiple of 7 days between `begin` and `end`, or months between two firsts of
+// a month. To end today, set `end` to tomorrow.
+message GetNetWorthBreakdownRequest {
+  // First day, "YYYY-MM-DD". Required for day and week. Empty for months: from
+  // the first transaction or price in the journal.
+  string begin = 1;
+  // Day after the last day, "YYYY-MM-DD". Required for day and week. Empty for
+  // months: through the last transaction or price in the journal.
+  string end = 2;
+  // At most 400 daily or weekly periods, or 1200 monthly ones.
+  ReportInterval interval = 3;
+}
+
+// NetWorthPeriod is one period of a GetNetWorthBreakdownResponse.
+message NetWorthPeriod {
+  string start_date = 1; // first day, "YYYY-MM-DD"
+  string as_of_date = 2; // last day, "YYYY-MM-DD"; amounts are balances at the end of it
+}
+
+// NetWorthBreakdownRow is the total of all accounts of one kind.
+message NetWorthBreakdownRow {
+  AccountSection section = 1;
+  // Slug from ListAccountKinds, or another value from a hand-edited journal.
+  // Empty for accounts without a kind.
+  string kind = 2;
+  repeated AmountList per_period_amounts = 3; // one entry per period
+}
+
+// GetNetWorthBreakdownResponse has balances at the end of each period, valued
+// in USD at that day's market prices. A commodity without a USD price keeps its
+// own amount, so a list can hold several commodities. An empty list, like an
+// amount of 0, means zero. Liabilities are positive amounts owed; one that is
+// overpaid is negative. Closed accounts are included.
+message GetNetWorthBreakdownResponse {
+  repeated NetWorthPeriod periods = 1; // oldest first; none if the journal is empty and the range open
+  // Assets, then liabilities, each in ListAccountKinds order followed by other
+  // values and then accounts without a kind. A kind that is zero in every
+  // period has no row. The same kind can appear in both sections.
+  repeated NetWorthBreakdownRow rows = 2;
+  // The lists below have one entry per period.
+  repeated AmountList assets = 3;
+  repeated AmountList liabilities = 4;
+  repeated AmountList net_worth = 5; // assets - liabilities
+  repeated AmountList liquid_net_worth = 6; // liquid assets - liquid liabilities
+  // False if no liquid account has transactions before the end of the last
+  // period, so liquid_net_worth is empty because there is nothing to report
+  // rather than because it is zero.
+  bool has_liquid_accounts = 7;
+}
+
+// GetCreditUtilizationRequest asks how much of the credit limits set with
+// UpdateAccountMetadata is used today. Closed accounts are left out.
+message GetCreditUtilizationRequest {}
+
+// GetCreditUtilizationResponse is empty if no open liability account has a
+// credit limit.
+message GetCreditUtilizationResponse {
+  // One entry per currency that limits are set in, USD first. Amounts in
+  // different currencies are never added together.
+  repeated CreditUtilization utilization = 1;
+}
+
+// CreditUtilization totals the credit limits set in one currency. Amounts used
+// are balances owed, positive, valued in that currency at today's market
+// prices; an overpaid account is negative. A commodity without a price keeps
+// its own amount and can't be compared with the limit. Zero is an empty list.
+message CreditUtilization {
+  Amount limit = 1; // sum of the limits in `lines`
+  repeated Amount used = 2; // total owed on all accounts in `lines`
+  repeated CreditLine lines = 3; // by account name
+}
+
+// CreditLine is one credit limit and the accounts that draw on it.
+message CreditLine {
+  string account = 1; // the account the limit is set on
+  Amount limit = 2;
+  // Open accounts sharing the limit that have a balance: `account` and its
+  // sub-accounts, except those with a limit of their own.
+  repeated CreditLineAccount accounts = 3;
+}
+
+message CreditLineAccount {
+  string account = 1; // full account name
+  repeated Amount used = 2; // amount owed, positive
 }
 
 // AmountList wraps repeated Amount to allow per-period amount arrays
@@ -1572,6 +1669,8 @@ service LedgerService {
   rpc AddTransaction(AddTransactionRequest) returns (AddTransactionResponse);
   rpc UpdateTransactionStatus(UpdateTransactionStatusRequest) returns (UpdateTransactionStatusResponse);
   rpc GetNetWorthTimeseries(GetNetWorthTimeseriesRequest) returns (GetNetWorthTimeseriesResponse);
+  rpc GetNetWorthBreakdown(GetNetWorthBreakdownRequest) returns (GetNetWorthBreakdownResponse);
+  rpc GetCreditUtilization(GetCreditUtilizationRequest) returns (GetCreditUtilizationResponse);
   rpc GetPortfolioHoldings(GetPortfolioHoldingsRequest) returns (GetPortfolioHoldingsResponse);
   rpc GetPortfolioTimeseries(GetPortfolioTimeseriesRequest) returns (GetPortfolioTimeseriesResponse);
   rpc ListPrices(ListPricesRequest) returns (ListPricesResponse);

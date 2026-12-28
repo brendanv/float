@@ -84,6 +84,13 @@ func (q AmountQuantity) Add(o AmountQuantity) AmountQuantity {
 	}
 }
 
+// Neg returns the quantity with its sign flipped.
+func (q AmountQuantity) Neg() AmountQuantity {
+	q.DecimalMantissa = -q.DecimalMantissa
+	q.FloatingPoint = -q.FloatingPoint
+	return q
+}
+
 func scaleMantissa(m int64, places int) int64 {
 	for ; places > 0; places-- {
 		m *= 10
@@ -269,6 +276,8 @@ type AccountNode struct {
 type BalanceSheetTimeseries struct {
 	// Periods[i] is the start date "YYYY-MM-DD" of period i (period end is exclusive).
 	Periods []string
+	// PeriodEnds[i] is the exclusive end date of period i.
+	PeriodEnds []string
 	// Subreports holds the per-section (e.g. "Assets", "Liabilities") totals.
 	Subreports []BSSubreport
 	// NetWorth[i] contains the net worth amounts for period i.
@@ -276,10 +285,40 @@ type BalanceSheetTimeseries struct {
 }
 
 // BSSubreport holds per-period totals for one section of the balance sheet.
+// hledger shows liabilities as positive amounts owed here, unlike in `bal`.
 type BSSubreport struct {
 	Name string
+	// Rows is only filled in by NetWorthBreakdown.
+	Rows []BSRow
 	// Totals[i] contains the total amounts for period i.
 	Totals [][]Amount
+}
+
+// BSRow is one row of a balance sheet section or another multi-period report.
+// In a balance sheet hledger leaves out rows that are zero in every period.
+type BSRow struct {
+	Name string `json:"prrName"`
+	// Amounts[i] contains the amounts for period i, empty if there are none.
+	Amounts [][]Amount `json:"prrAmounts"`
+}
+
+// Interval is the length of a report's periods.
+type Interval string
+
+const (
+	IntervalDay   Interval = "day"
+	IntervalWeek  Interval = "week"
+	IntervalMonth Interval = "month"
+)
+
+// NetWorthBreakdown is a balance sheet with one row per account kind in each
+// section, named by its KindAccountTag value ("" for accounts without one).
+type NetWorthBreakdown struct {
+	BalanceSheetTimeseries
+	// Liquid[i] contains the net total of the accounts tagged
+	// float-liquid: yes for period i. Liquid is nil if no such account has
+	// postings before the end of the last period; a zero total is not nil.
+	Liquid [][]Amount
 }
 
 // ISRow is one account row from `hledger is --monthly --tree -O json`.

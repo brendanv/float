@@ -6,7 +6,7 @@ ConnectRPC handler implementing `LedgerService`. This is the main application se
 
 `Handler` holds references to the hledger client, txlock, data directory, config path, generation cache, a recently-used-accounts LRU, gitsnap repo, in-memory config, and log broadcaster. Construct it with `NewHandler(...)` from `cmd/floatd`.
 
-RPCs are grouped by feature area, one file each: `handler.go` (the `Handler` type, constructor, config load/save, `RunHledgerQuery`), `handler_cache.go` (cache keys and `cached*`/`filtered*` helpers), `handler_convert.go` (shared `toProto*` conversions), and `handler_<area>.go` for `queries`, `transactions` (incl. bulk edit/delete), `timeseries`, `portfolio`, `accounts`, `account_metadata`, `prices`, `snapshots`, `bank_profiles`, `imports`, `structured_import`, `rules`, `templates`, `documents` (plus `document_links` for the shared link helpers), `transfers`, `ai`, `general_config` and `logs`; Stripe lives in `stripe*.go`, the background loop in `daily_update.go` and automatic price updates in `price_update.go`. Tests mirror the same split (`handler_<area>_test.go`), with shared fixtures and handler constructors in `handler_test.go`.
+RPCs are grouped by feature area, one file each: `handler.go` (the `Handler` type, constructor, config load/save, `RunHledgerQuery`), `handler_cache.go` (cache keys and `cached*`/`filtered*` helpers), `handler_convert.go` (shared `toProto*` conversions), and `handler_<area>.go` for `queries`, `transactions` (incl. bulk edit/delete), `timeseries`, `net_worth_breakdown`, `credit_utilization`, `portfolio`, `accounts`, `account_metadata`, `prices`, `snapshots`, `bank_profiles`, `imports`, `structured_import`, `rules`, `templates`, `documents` (plus `document_links` for the shared link helpers), `transfers`, `ai`, `general_config` and `logs`; Stripe lives in `stripe*.go`, the background loop in `daily_update.go` and automatic price updates in `price_update.go`. Tests mirror the same split (`handler_<area>_test.go`), with shared fixtures and handler constructors in `handler_test.go`.
 
 All accounting queries delegate to `internal/hledger`. All journal/config/rules/import mutations must run in `lock.Do(ctx, "message", fn)` unless they are purely read-only.
 
@@ -25,6 +25,7 @@ Current cached families include:
 - `aregister:<account>:<sorted-query>`
 - `accounts`, `closedaccounts`, `tags`, `payees`
 - `networth:<begin>:<end>`
+- `networthbreakdown:<interval>:<begin>:<end>` (interval `day`, `week` or `month`)
 - `incomestmt:<begin>:<end>`
 - `portfolio:<accounts>:<begin>` and `portfoliocost:<accounts>:<begin>`
 
@@ -32,7 +33,7 @@ Pagination (`limit`/`offset`) is applied after loading/caching the full hledger 
 
 ## Proactive Warming (`warm.go`)
 
-`Handler.WarmEntries()` returns the fixed, priority-ordered `[]warm.Entry` that `cmd/floatd` feeds to an `internal/warm.Warmer`: `transactions:(nil)`, `accounts`/`closedaccounts`/`tags`/`payees`, `balances:0:(nil)`, `balancesvalued:now,USD` at depth 0 and 1 (plus depth 1 with `openAssetLiabilityQuery`, the web UI's net-worth summary on Overview and Trends, and the `--tree` report with the same query, the home page account list), full-history `networth`/`incomestmt`, plus one `aregister:<account>:(nil)` entry per account in `recentAccounts` — a small in-memory LRU (`recentAccountsCap` = 20) updated by every `GetAccountRegister` call. `WarmEntries` is called fresh at the start of each warm pass (not cached), so the LRU-derived entries reflect the latest accounts touched. Returns `nil` when `h.cache == nil`.
+`Handler.WarmEntries()` returns the fixed, priority-ordered `[]warm.Entry` that `cmd/floatd` feeds to an `internal/warm.Warmer`: `transactions:(nil)`, `accounts`/`closedaccounts`/`tags`/`payees`, `balances:0:(nil)`, `balancesvalued:now,USD` at depth 0 and 1 (plus depth 1 with `openAssetLiabilityQuery`, the web UI's net-worth summary on Overview and Trends, and the `--tree` report with the same query, the home page account list), full-history `networth`/`incomestmt`, full-history monthly `networthbreakdown`, plus one `aregister:<account>:(nil)` entry per account in `recentAccounts` — a small in-memory LRU (`recentAccountsCap` = 20) updated by every `GetAccountRegister` call. `WarmEntries` is called fresh at the start of each warm pass (not cached), so the LRU-derived entries reflect the latest accounts touched. Returns `nil` when `h.cache == nil`. Daily and weekly breakdowns are not warmed: the server doesn't know which range a client will ask for, and those that end today have a new key every day, so they are loaded on demand (two hledger reports, about 0.7s on 15k transactions).
 
 ## Filtering in Go (`internal/txfilter`)
 
@@ -42,15 +43,15 @@ Pagination (`limit`/`offset`) is applied after loading/caching the full hledger 
 
 `GetPortfolioHoldings` and `GetPortfolioTimeseries` fetch the unfiltered `balances:0:(nil)`/`transactions:(nil)` datasets and filter by `AccountPrefix` in Go (`accountMatchesPrefix`/`transactionTouchesPrefix`) — this is a plain account-name-prefix match, not hledger's general regex matching, and is fine because `AccountPrefix` is always a literal prefix from the UI, not accounting logic.
 
-`GetNetWorthTimeseries` and `GetIncomeStatementTimeseries` serve a sliceable range (`canSliceTimeseries`: each bound `""` or a valid first-of-month date, and `begin < end` when both are set) by fetching the full-history timeseries once and reshaping it in Go (`sliceBalanceSheetTimeseries`/`sliceIncomeStatementTimeseries`). Anything else goes straight to hledger: a non-month-aligned bound makes `bs`/`is --monthly` emit a partial period anchored to that exact date, and an empty/inverted range yields a dateless period. The slice reproduces hledger's ranged output exactly (`TestTimeseriesSliceMatchesHledger` runs real hledger for every begin/end shape and compares; extend it rather than hand-verifying):
+`GetNetWorthTimeseries`, `GetIncomeStatementTimeseries` and monthly `GetNetWorthBreakdown` serve a sliceable range (`canSliceTimeseries`: each bound `""` or a valid first-of-month date, and `begin < end` when both are set) by fetching the full-history timeseries once and reshaping it in Go (`sliceBalanceSheetTimeseries`/`sliceIncomeStatementTimeseries`/`sliceNetWorthBreakdown`). Anything else goes straight to hledger: a non-month-aligned bound makes `bs`/`is --monthly` emit a partial period anchored to that exact date, and an empty/inverted range yields a dateless period. The slice reproduces hledger's ranged output exactly (`TestTimeseriesSliceMatchesHledger` runs real hledger for every begin/end shape and compares, `TestNetWorthBreakdownSliceMatchesHledger` does for the breakdown; extend them rather than hand-verifying):
 
 - Periods (`slicedMonths`): a missing begin defaults to the first full-history period and a missing end to the month after the last (the journal span, which for `bs --value` includes price directives; both fetches use identical flags). If that span is empty — begin-only at/after the last period, end-only at/before the first, or an empty journal — hledger emits a single period at the given bound.
-- `bs --historical` values are cumulative regardless of begin, so each month takes the latest full-history period at or before it: zero before the ledger's first period, carried forward after its last (`periodSources` with `carry`).
+- `bs --historical` values are cumulative regardless of begin, so each month takes the latest full-history period at or before it: zero before the ledger's first period, carried forward after its last (`periodSources` with `carry`). Breakdown rows that are zero throughout the range are dropped.
 - `is` months absent from the full history are empty (no flow). Row totals (`ISRow.TotalAmounts`) are recomputed over the sliced periods (`sumAmounts`) and rows with no activity in range are dropped. hledger's `--tree` elides a parent with no own postings and a single active child branch, which the full-history rows can't decide; when any sliced parent row has exactly one active child branch (`ambiguousTreeElision`), `sliceIncomeStatementTimeseries` returns `ok=false` and the handler queries hledger for that range directly.
 
 ## RPC Categories
 
-**Cached queries:** `ListTransactions`, `GetBalances`, `GetAccountRegister`, `ListLots`, `ListAccounts`, `ListTags`, `ListPayees`, `GetNetWorthTimeseries`, `GetIncomeStatementTimeseries`, portfolio timeseries helpers.
+**Cached queries:** `ListTransactions`, `GetBalances`, `GetAccountRegister`, `ListLots`, `ListAccounts`, `ListTags`, `ListPayees`, `GetNetWorthTimeseries`, `GetNetWorthBreakdown`, `GetCreditUtilization`, `GetIncomeStatementTimeseries`, portfolio timeseries helpers.
 
 **Read/query helpers with limited or no cache:** `GetPortfolioHoldings` (uses balances plus `prices.journal`), `GetBalanceAssertionStatus`, `FindUnmatchedTransfers`, `ListPrices`, `ListAccountDeclarations`, `ListAccountKinds`, `ListSnapshots`, `GetSnapshotDiff`, `ListBankProfiles`, `GetBankProfileContent`, `PreviewImport`, `ImportStructuredTransactions` with `dry_run`, `GetImportedTransactions`, `ListImports`, `GetImportFile`, `ListRules`, `PreviewApplyRules`, `ListDocuments`/`GetDocument`/`GetDocumentContent` (link state from the cached `transactions:(nil)`), settings reads, `RunHledgerQuery`, `ExportJournal`, and `StreamLogs`.
 
@@ -83,6 +84,16 @@ Account types (`handler_account_metadata.go`): "kind" in code (`Account.type` is
 - An unset field is unchanged, an empty one is cleared. Setting a kind without `liquidity` also writes the kind's default `float-liquid` (hledger totals liquid accounts by that tag); clearing a kind without it clears `float-liquid` too. The credit limit is never touched implicitly.
 - Kind, amount and account-name syntax are checked before the lock. Whether a kind, liquidity or limit fits the account is checked inside it against `hledger accounts --types`, after the write so an account the update declares has a type as well; a mismatch is InvalidArgument and reverts the whole batch. Clearing is allowed on any account.
 - A batch that changes nothing makes no snapshot.
+
+### Net Worth Breakdown and Credit Utilization
+
+`GetNetWorthBreakdown` (`handler_net_worth_breakdown.go`) converts `hledger.NetWorthBreakdown`: rows per kind and section (catalog order, then hand-edited values, then `""` for no kind), section totals, net worth and liquid net worth, each with one entry per period. Liabilities are positive amounts owed, as in `GetNetWorthTimeseries`. `as_of_date` is hledger's exclusive period end minus a day. `has_liquid_accounts` separates "nothing is liquid" from a zero. Closed accounts are included because their history belongs to past net worth.
+
+To bound the work it rejects (InvalidArgument) more than 400 daily or weekly periods or 1200 monthly ones. Daily and weekly need both bounds, since an open one would follow the journal's own span. For months an open bound is allowed; the other is then measured against today.
+
+`GetCreditUtilization` (`handler_credit_utilization.go`) picks the accounts in Go: open accounts of type L whose nearest limit parses. `tag:float-credit-limit` would also match an empty or unparsable limit and count its balance as used against no limit. It then asks hledger for exactly those accounts (`acct:^(…)$`) through `cachedBalancesValued`, so the used total and valuation are hledger's; only the sign is flipped. Limits are metadata, added exactly by `accountkind.SumLimits`. There is one entry, and one report valued in that commodity, per commodity that limits are set in, so currencies are never mixed. A limit counts once, on the account that sets it (`Metadata.CreditLimitAccount`), and covers its sub-accounts except those with their own.
+
+Neither is an MCP tool: agents can run the same reports with `run_hledger_query`.
 
 ### Imports and Bank Profiles
 

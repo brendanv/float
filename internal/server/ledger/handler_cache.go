@@ -48,6 +48,10 @@ func netWorthKey(begin, end string) string {
 	return fmt.Sprintf("networth:%s:%s", begin, end)
 }
 
+func netWorthBreakdownKey(begin, end string, interval hledger.Interval) string {
+	return fmt.Sprintf("networthbreakdown:%s:%s:%s", interval, begin, end)
+}
+
 func incomeStatementKey(begin, end string) string {
 	return fmt.Sprintf("incomestmt:%s:%s", begin, end)
 }
@@ -181,6 +185,13 @@ func queryHasDateToken(query []string) bool {
 func cachedNetWorth(ctx context.Context, c *cache.Cache[any], hl *hledger.Client, begin, end string) (*hledger.BalanceSheetTimeseries, error) {
 	return cachedGet(ctx, c, netWorthKey(begin, end), func(ctx context.Context) (*hledger.BalanceSheetTimeseries, error) {
 		return hl.BalanceSheetTimeseries(ctx, begin, end)
+	})
+}
+
+// cachedNetWorthBreakdown fetches net worth by account kind from cache or hledger.
+func cachedNetWorthBreakdown(ctx context.Context, c *cache.Cache[any], hl *hledger.Client, begin, end string, interval hledger.Interval) (*hledger.NetWorthBreakdown, error) {
+	return cachedGet(ctx, c, netWorthBreakdownKey(begin, end, interval), func(ctx context.Context) (*hledger.NetWorthBreakdown, error) {
+		return hl.NetWorthBreakdown(ctx, begin, end, interval)
 	})
 }
 

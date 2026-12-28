@@ -55,7 +55,7 @@ function NetWorthChart({ snapshots }) {
     date: shortMonthLabel(s.date),
     netWorth: parseAmount(s.netWorth),
     assets: parseAmount(s.assets),
-    liabilities: Math.abs(parseAmount(s.liabilities)),
+    liabilities: parseAmount(s.liabilities),
   }));
   const last = chartData.length - 1;
 

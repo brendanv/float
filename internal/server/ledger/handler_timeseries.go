@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -159,20 +160,37 @@ func sliceBalanceSheetTimeseries(ts *hledger.BalanceSheetTimeseries, begin, end 
 	src := periodSources(ts.Periods, months, true)
 	out := &hledger.BalanceSheetTimeseries{
 		Periods:    months,
-		NetWorth:   make([][]hledger.Amount, len(months)),
+		PeriodEnds: make([]string, len(months)),
 		Subreports: make([]hledger.BSSubreport, len(ts.Subreports)),
 	}
-	for j, i := range src {
-		out.NetWorth[j] = pick(ts.NetWorth, i)
-	}
-	for s, sub := range ts.Subreports {
-		totals := make([][]hledger.Amount, len(months))
-		for j, i := range src {
-			totals[j] = pick(sub.Totals, i)
+	for j, m := range months {
+		if t, err := time.Parse(time.DateOnly, m); err == nil {
+			out.PeriodEnds[j] = t.AddDate(0, 1, 0).Format(time.DateOnly)
 		}
-		out.Subreports[s] = hledger.BSSubreport{Name: sub.Name, Totals: totals}
+	}
+	take := func(amts [][]hledger.Amount) [][]hledger.Amount {
+		picked := make([][]hledger.Amount, len(months))
+		for j, i := range src {
+			picked[j] = pick(amts, i)
+		}
+		return picked
+	}
+	out.NetWorth = take(ts.NetWorth)
+	for s, sub := range ts.Subreports {
+		sliced := hledger.BSSubreport{Name: sub.Name, Totals: take(sub.Totals)}
+		for _, row := range sub.Rows {
+			// Like hledger, leave out rows that are zero throughout the range.
+			if amts := take(row.Amounts); slices.ContainsFunc(amts, hasNonZero) {
+				sliced.Rows = append(sliced.Rows, hledger.BSRow{Name: row.Name, Amounts: amts})
+			}
+		}
+		out.Subreports[s] = sliced
 	}
 	return out
+}
+
+func hasNonZero(amts []hledger.Amount) bool {
+	return slices.ContainsFunc(amts, func(a hledger.Amount) bool { return a.Quantity.DecimalMantissa != 0 })
 }
 
 // sliceIncomeStatementTimeseries reshapes the full-history `is --monthly

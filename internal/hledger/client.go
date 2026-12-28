@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
 
 	"github.com/brendanv/float/internal/slogctx"
@@ -444,7 +445,7 @@ func (c *Client) PortfolioTimeseries(ctx context.Context, accounts []string, beg
 		return nil, cmdError(c.bin, args, stderr, fmt.Errorf("hledger bs (portfolio): %w", err))
 	}
 
-	return parseBalanceSheetTimeseries(stdout)
+	return parseBalanceSheetTimeseries(stdout, false)
 }
 
 // PortfolioCostBasisTimeseries runs `hledger bs --monthly --historical --layout=bare
@@ -468,7 +469,7 @@ func (c *Client) PortfolioCostBasisTimeseries(ctx context.Context, accounts []st
 		return nil, cmdError(c.bin, args, stderr, fmt.Errorf("hledger bs (cost basis): %w", err))
 	}
 
-	return parseBalanceSheetTimeseries(stdout)
+	return parseBalanceSheetTimeseries(stdout, false)
 }
 
 // BalanceSheetTimeseries runs `hledger bs --monthly --historical --layout=bare
@@ -490,7 +491,104 @@ func (c *Client) BalanceSheetTimeseries(ctx context.Context, begin, end string) 
 		return nil, cmdError(c.bin, args, stderr, fmt.Errorf("hledger bs: %w", err))
 	}
 
-	return parseBalanceSheetTimeseries(stdout)
+	return parseBalanceSheetTimeseries(stdout, false)
+}
+
+// ErrInvalidRange is returned for a report range that isn't a pair of optional
+// "YYYY-MM-DD" dates with begin before end.
+var ErrInvalidRange = errors.New("hledger: invalid report range")
+
+// ValidateRange checks the begin and end dates of a report. Either may be "".
+func ValidateRange(begin, end string) error {
+	for _, d := range []string{begin, end} {
+		if d == "" {
+			continue
+		}
+		if _, err := time.Parse(time.DateOnly, d); err != nil {
+			return fmt.Errorf("%w: %q is not a YYYY-MM-DD date", ErrInvalidRange, d)
+		}
+	}
+	if begin != "" && end != "" && begin >= end {
+		return fmt.Errorf("%w: begin %s must be before end %s", ErrInvalidRange, begin, end)
+	}
+	return nil
+}
+
+var intervalFlags = map[Interval]string{
+	IntervalDay:   "--daily",
+	IntervalWeek:  "--weekly",
+	IntervalMonth: "--monthly",
+}
+
+// NetWorthBreakdown returns net worth per period, broken down by account kind,
+// and liquid net worth. It runs two reports:
+//
+//	hledger bs  --pivot float-kind             <flags>
+//	hledger bal --pivot float-liquid -E type:AL <flags>
+//
+// where flags are --daily, --weekly or --monthly, --historical --layout=bare
+// --infer-market-prices --value=end,USD -O json and date:begin..end. Pivoting
+// only regroups the rows: section totals and net worth are the same as
+// BalanceSheetTimeseries'. -E keeps the liquid row when it is zero throughout.
+//
+// begin and end are optional "YYYY-MM-DD" strings; without them the report
+// covers the journal's transactions and prices. end is exclusive, but a period
+// that contains it is reported in full. Weekly periods start on begin's
+// weekday.
+func (c *Client) NetWorthBreakdown(ctx context.Context, begin, end string, interval Interval) (*NetWorthBreakdown, error) {
+	if err := ValidateRange(begin, end); err != nil {
+		return nil, err
+	}
+	intervalFlag, ok := intervalFlags[interval]
+	if !ok {
+		return nil, fmt.Errorf("hledger: unknown report interval %q", interval)
+	}
+	run := func(ctx context.Context, args ...string) ([]byte, error) {
+		args = append(args, "-O", "json", "-f", c.journal,
+			intervalFlag, "--historical", "--layout=bare",
+			"--infer-market-prices", "--value=end,USD",
+		)
+		if begin != "" || end != "" {
+			args = append(args, "date:"+begin+".."+end)
+		}
+		stdout, stderr, err := c.run(ctx, args...)
+		if err != nil {
+			return nil, cmdError(c.bin, args, stderr, fmt.Errorf("hledger %s --pivot: %w", args[0], err))
+		}
+		return stdout, nil
+	}
+
+	var sheet *BalanceSheetTimeseries
+	var liquid map[string][]Amount
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		out, err := run(gctx, "bs", "--pivot", KindAccountTag)
+		if err != nil {
+			return err
+		}
+		sheet, err = parseBalanceSheetTimeseries(out, true)
+		return err
+	})
+	g.Go(func() error {
+		out, err := run(gctx, "bal", "--pivot", LiquidAccountTag, "-E", "type:AL")
+		if err != nil {
+			return err
+		}
+		liquid, err = parsePeriodicRow(out, LiquidYes)
+		return err
+	})
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	b := &NetWorthBreakdown{BalanceSheetTimeseries: *sheet}
+	if liquid != nil {
+		b.Liquid = make([][]Amount, len(b.Periods))
+		for i, start := range b.Periods {
+			b.Liquid[i] = liquid[start]
+		}
+	}
+	return b, nil
 }
 
 // IncomeStatementTimeseries runs `hledger is --monthly --tree -O json -f <journal>

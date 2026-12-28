@@ -309,6 +309,79 @@ func TestTimeseriesSliceMatchesHledger(t *testing.T) {
 	}
 }
 
+// breakdownJournal has kinds that come and go, in both sections, and a liquid
+// account that is emptied.
+const breakdownJournal = `
+account assets:bank  ; float-kind: cash, float-liquid: yes
+account assets:car  ; float-kind: vehicle
+account liabilities:card  ; float-kind: credit-card, float-liquid: yes
+
+P 2026-01-01 VT 100 USD
+P 2026-04-10 VT 120 USD
+
+2026-01-01 Open
+    assets:bank        1000 USD
+    assets:broker         2 VT
+    equity
+2026-02-28 Buy a car
+    assets:car          900 USD
+    liabilities:card   -100 USD
+    assets:bank
+2026-04-30 Sell it
+    assets:car         -900 USD
+    liabilities:card    100 USD
+    assets:bank        -200 USD
+    equity
+`
+
+// TestNetWorthBreakdownSliceMatchesHledger is TestTimeseriesSliceMatchesHledger
+// for GetNetWorthBreakdown: rows, period ends and liquid net worth too.
+func TestNetWorthBreakdownSliceMatchesHledger(t *testing.T) {
+	journals := map[string]string{"kinds": breakdownJournal, "empty": "", "investments": timeseriesJournals["investments"]}
+	for name, journal := range journals {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "main.journal")
+			if err := os.WriteFile(path, []byte(journal), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c, err := hledger.New("hledger", path)
+			if err != nil {
+				t.Skipf("hledger unavailable: %v", err)
+			}
+			full, err := c.NetWorthBreakdown(t.Context(), "", "", hledger.IntervalMonth)
+			if err != nil {
+				t.Fatalf("full breakdown: %v", err)
+			}
+			for _, r := range timeseriesRanges {
+				t.Run(r[0]+".."+r[1], func(t *testing.T) {
+					ranged, err := c.NetWorthBreakdown(t.Context(), r[0], r[1], hledger.IntervalMonth)
+					if err != nil {
+						t.Fatalf("ranged breakdown: %v", err)
+					}
+					got, want := normBreakdown(sliceNetWorthBreakdown(full, r[0], r[1])), normBreakdown(ranged)
+					if !reflect.DeepEqual(got, want) {
+						t.Errorf("mismatch\n got: %v\nwant: %v", got, want)
+					}
+				})
+			}
+		})
+	}
+}
+
+func normBreakdown(b *hledger.NetWorthBreakdown) map[string]any {
+	m := normBS(&b.BalanceSheetTimeseries)
+	m["ends"] = b.PeriodEnds
+	m["has liquid"] = b.Liquid != nil
+	m["liquid"] = normPeriods(b.Liquid)
+	for _, sub := range b.Subreports {
+		for _, r := range sub.Rows {
+			m["row:"+sub.Name+":"+r.Name] = normPeriods(r.Amounts)
+		}
+	}
+	return m
+}
+
 // normAmounts renders amounts as "commodity:exact-quantity" strings so
 // equivalent quantities compare equal regardless of decimal places, and
 // nil/empty slices both become nil.
