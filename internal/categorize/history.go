@@ -23,11 +23,14 @@ const (
 type History struct {
 	entries []entry // by date
 	// Each index list below is ascending, so also by date.
-	byMerchant map[string][]int
-	byPayee    map[string][]int
-	byAccount  map[string][]int
-	byFlow     map[flow][]int
-	byToken    map[string][]int
+	byMerchant map[string][]int // by merchantKey of the raw description
+	byPayee    map[string][]int // by payeeKey of the payee
+	// byPayeeMerchant is by merchantKey of the payee, to compare payees with
+	// raw descriptions: payeeKey keeps punctuation and numbers merchantKey drops.
+	byPayeeMerchant map[string][]int
+	byAccount       map[string][]int
+	byFlow          map[flow][]int
+	byToken         map[string][]int
 }
 
 // flow is one direction of money through a category account.
@@ -62,11 +65,12 @@ func isUnknown(account string) bool {
 // NewHistory indexes the reviewed transactions in txns and ignores the rest.
 func NewHistory(txns []hledger.Transaction) *History {
 	h := &History{
-		byMerchant: make(map[string][]int),
-		byPayee:    make(map[string][]int),
-		byAccount:  make(map[string][]int),
-		byFlow:     make(map[flow][]int),
-		byToken:    make(map[string][]int),
+		byMerchant:      make(map[string][]int),
+		byPayee:         make(map[string][]int),
+		byPayeeMerchant: make(map[string][]int),
+		byAccount:       make(map[string][]int),
+		byFlow:          make(map[flow][]int),
+		byToken:         make(map[string][]int),
 	}
 	reviewed := slices.DeleteFunc(slices.Clone(txns), func(t hledger.Transaction) bool {
 		_, ok := ReviewedCategory(t)
@@ -92,6 +96,9 @@ func NewHistory(txns []hledger.Transaction) *History {
 		if payeeName != "" {
 			h.byPayee[payeeName] = append(h.byPayee[payeeName], i)
 		}
+		if key := merchantKey(payee); key != "" {
+			h.byPayeeMerchant[key] = append(h.byPayeeMerchant[key], i)
+		}
 		h.byAccount[account] = append(h.byAccount[account], i)
 		f := flow{account, moneyIn(txn, rules.CategoryPostingIndex(txn))}
 		h.byFlow[f] = append(h.byFlow[f], i)
@@ -111,7 +118,9 @@ func (h *History) until(list []int, before string) []int {
 }
 
 // Lookup ranks the categories of past transactions with t's merchant, or with
-// its payee if it has one.
+// its payee if it has one. Only if there are none does it compare t's raw
+// description with past payees (see Result.PayeeOnly): a payee is a name someone
+// chose, so it says less about which bank lines it stands for.
 func (h *History) Lookup(t Target, before string) Result {
 	return h.lookup(t, before, nil)
 }
@@ -127,15 +136,24 @@ func (h *History) lookup(t Target, before string, closed map[string]bool) Result
 		slices.Sort(past)
 		past = slices.Compact(past)
 	}
+	isClosed := func(i int) bool { return closed[h.entries[i].account] }
+	found := len(past) > 0
+	past = slices.DeleteFunc(past, isClosed)
+	payeeOnly := false
 	if len(past) == 0 {
-		return Result{Reason: "no reviewed transactions from this merchant"}
+		past = slices.Clone(h.until(h.byPayeeMerchant[merchantKey(t.Raw)], before))
+		found = found || len(past) > 0
+		past = slices.DeleteFunc(past, isClosed)
+		payeeOnly = true
 	}
-	past = slices.DeleteFunc(past, func(i int) bool { return closed[h.entries[i].account] })
-	if len(past) == 0 {
+	switch {
+	case !found:
+		return Result{Reason: "no reviewed transactions from this merchant"}
+	case len(past) == 0:
 		return Result{Reason: "this merchant was only ever filed under accounts that are now closed"}
 	}
 
-	res := Result{Matches: len(past)}
+	res := Result{Matches: len(past), PayeeOnly: payeeOnly}
 	for _, c := range tally(past, func(i int) string { return h.entries[i].account }) {
 		res.Guesses = append(res.Guesses, Guess{Account: c.value, Source: SourceHistory, HistoryCount: c.count})
 	}

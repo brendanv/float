@@ -626,6 +626,7 @@ func TestConfident(t *testing.T) {
 		{"rule", Result{Guesses: []Guess{{Account: "expenses:a", Source: SourceRule}}}, true},
 		{"decisive history", Result{Guesses: history, Matches: 2, Decisive: true}, true},
 		{"one match", Result{Guesses: history, Matches: 1}, false},
+		{"decisive, but only by payee", Result{Guesses: history, Matches: 2, Decisive: true, PayeeOnly: true}, false},
 		{"model at the threshold", Result{Guesses: model(0.9)}, true},
 		{"model below it", Result{Guesses: model(0.8999)}, false},
 		{"none fits", Result{Guesses: model(0.95), NoneFits: true}, false},

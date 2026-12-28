@@ -217,6 +217,49 @@ func TestRunCategorizeEvalHistoryOnly(t *testing.T) {
 	}
 }
 
+func TestRunCategorizeEvalSeenOnlyAsPayee(t *testing.T) {
+	dir := t.TempDir()
+	journal := `account assets:checking
+account expenses:groceries
+account expenses:household
+
+2026-01-01 * (aa000001) Corner Grocer | Weekly groceries
+    expenses:groceries  20.00 USD
+    assets:checking
+
+2026-01-02 * (aa000002) Corner Grocer | Party snacks
+    expenses:groceries  21.00 USD
+    assets:checking
+
+2026-01-03 * (aa000003) Corner Grocer | CORNER GROCER #0042
+    expenses:groceries  22.00 USD
+    assets:checking
+
+2026-01-04 * (aa000004) Corner Grocer | CORNER GROCER #0043
+    expenses:groceries  23.00 USD
+    assets:checking
+`
+	if err := os.WriteFile(filepath.Join(dir, "main.journal"), []byte(journal), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runEvalCmd(t, dir, "--history-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := normalizeSpace(out)
+	for _, want := range []string{
+		"Seen merchants (1) top-1",
+		"Seen only as a payee (1) top-1 top-3 coverage most used 100.0% (1) 100.0% (1) 100.0% (1) history only 100.0% (1)",
+		"New merchants (2) top-1",
+		"History was decisive for 0 seen merchants",
+		"it was as consistent for 1 (never preselected), and right for 100.0% (1) of those.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output is missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestRunCategorizeEvalModel(t *testing.T) {
 	fake := startFakeDecisions(t, http.StatusOK, answerCoffee)
 	out, err := runEvalCmd(t, evalDataDir(t), "--n", "3", "--model", "some/model", "--yes")
