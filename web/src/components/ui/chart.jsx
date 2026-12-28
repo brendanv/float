@@ -44,7 +44,7 @@ function ChartContainer({
         data-slot="chart"
         data-chart={chartId}
         className={cn(
-          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-faint [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
+          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick-label_text]:fill-faint! [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
           className
         )}
         {...props}>
@@ -111,7 +111,8 @@ function ChartTooltipContent({
   color,
   nameKey,
   labelKey,
-  commodity
+  commodity,
+  itemSorter
 }) {
   const { config } = useChart()
 
@@ -165,7 +166,8 @@ function ChartTooltipContent({
       )}>
       {!nestLabel ? tooltipLabel : null}
       <div className="grid gap-1.5">
-        {payload
+        {/* recharts only sorts for its own default content. */}
+        {(itemSorter ? payload.toSorted((a, b) => itemSorter(a) - itemSorter(b)) : payload)
           .filter((item) => item.type !== "none")
           .map((item, index) => {
             const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`
@@ -337,22 +339,23 @@ const CHART_Y_AXIS = { tickLine: false, axisLine: false, tickMargin: 4, width: 5
 
 const compactFormatters = new Map()
 
-// compactCurrency formats an axis tick as "$12.5K". Non-fiat commodities
-// fall back to a compact number.
-function compactCurrency(value, commodity = "USD") {
-  let fmt = compactFormatters.get(commodity)
+// compactCurrency formats an axis tick as "$12.5K", with up to `digits`
+// decimals. Non-fiat commodities fall back to a compact number.
+function compactCurrency(value, commodity = "USD", digits = 1) {
+  const key = `${commodity} ${digits}`
+  let fmt = compactFormatters.get(key)
   if (!fmt) {
     try {
       fmt = new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: commodity,
         notation: "compact",
-        maximumFractionDigits: 1,
+        maximumFractionDigits: digits,
       })
     } catch {
-      fmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
+      fmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: digits })
     }
-    compactFormatters.set(commodity, fmt)
+    compactFormatters.set(key, fmt)
   }
   return fmt.format(value)
 }
@@ -390,6 +393,45 @@ function chartEndLabel(name, color, lastIndex) {
   return EndLabel
 }
 
+// ChartEndLabels names several series at their line ends like chartEndLabel,
+// moving names apart where the lines end close together. Render it inside the
+// chart; `ends` is [{ name, value, color }] with each series' last value.
+const END_LABEL_GAP = 15
+
+function ChartEndLabels({ ends }) {
+  const scale = RechartsPrimitive.useYAxisScale()
+  const plot = RechartsPrimitive.usePlotArea()
+  if (!scale || !plot) return null
+
+  const labels = ends
+    .map((end) => ({ ...end, y: scale(end.value) }))
+    .filter((end) => Number.isFinite(end.y))
+    .sort((a, b) => a.y - b.y)
+  // Push overlapping names down, then back up from the bottom edge.
+  labels.forEach((l, i) => {
+    l.textY = i === 0 ? l.y : Math.max(l.y, labels[i - 1].textY + END_LABEL_GAP)
+  })
+  let limit = plot.y + plot.height
+  for (const l of labels.toReversed()) {
+    l.textY = Math.min(l.textY, limit)
+    limit = l.textY - END_LABEL_GAP
+  }
+
+  const x = plot.x + plot.width
+  return (
+    <g data-slot="chart-end-labels">
+      {labels.map(({ name, color, y, textY }) => (
+        <g key={name}>
+          <circle cx={x} cy={y} r={3} fill={color} stroke="var(--background)" strokeWidth={1.5} />
+          <text x={x + 8} y={textY} dy="0.35em" fill={color} fontSize={11.5} fontWeight={500}>
+            {name}
+          </text>
+        </g>
+      ))}
+    </g>
+  )
+}
+
 // ChartTooltipRow is one tooltip line for a ChartTooltipContent formatter:
 // a swatch, the series label in ink-2 and the value (usually an <Amount>).
 function ChartTooltipRow({ color, label, children }) {
@@ -409,6 +451,7 @@ export {
   CHART_X_AXIS,
   CHART_Y_AXIS,
   ChartAreaFill,
+  ChartEndLabels,
   ChartTooltipRow,
   chartEndLabel,
   compactCurrency,

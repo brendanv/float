@@ -1,121 +1,184 @@
-import { useState, useMemo, useId } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Area, CartesianGrid, ComposedChart, LabelList, Line, XAxis, YAxis, PieChart, Pie, Cell } from "recharts";
+import { useState, useMemo } from "react";
+import { Link } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ChartLine, Shapes } from "lucide-react";
+import { PieChart, Pie, Cell } from "recharts";
 import { ledgerClient } from "../client.js";
 import { queryKeys } from "../query-keys.js";
 import { Loading } from "../components/loading.jsx";
+import { EmptyState } from "../components/empty-state.jsx";
 import { ErrorBanner } from "../components/error-banner.jsx";
 import { PageHeader } from "../components/page-header.jsx";
 import { Amount } from "../components/amount.jsx";
 import { MetricHero, Page, Section } from "../components/page.jsx";
 import { Segmented } from "../components/segmented.jsx";
+import { BreakdownList } from "../components/net-worth/breakdown-list.jsx";
+import { AssetsChart, LiquidChart, NetWorthChart } from "../components/net-worth/charts.jsx";
+import { CreditUtilization } from "../components/net-worth/credit-utilization.jsx";
+import { NetWorthTiles } from "../components/net-worth/tiles.jsx";
+import { Notice } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import { accountKindsQuery, kindLabel } from "@/lib/account-kinds.js";
 import { SERIES_COLORS, foldToOther } from "@/lib/chart-colors";
 import {
+  NET_WORTH_RANGES,
+  breakdownRequest,
   deltaTone,
-  firstQuantity as parseAmount,
+  netWorthBreakdownQuery,
   netWorthChanges,
   netWorthSummary,
   netWorthSummaryQuery,
   netWorthTimeseriesQuery,
-  shortMonthLabel,
+  periodLabel,
+  readBreakdown,
   timeseriesBegin,
 } from "@/lib/net-worth.js";
+import { cn } from "@/lib/utils";
 import {
-  CHART_STROKE,
-  CHART_X_AXIS,
-  CHART_Y_AXIS,
-  ChartAreaFill,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
   ChartTooltipRow,
-  chartEndLabel,
-  compactCurrency,
 } from "@/components/ui/chart";
 
-// Net worth is ink (the primary series, with an area fill); assets and
-// liabilities take their account-type colors. Three series, so they are
-// labelled at their line ends instead of in a legend.
-const chartConfig = {
-  netWorth: { label: "Net worth", color: "var(--foreground)" },
-  assets: { label: "Assets", color: "var(--acct-asset)" },
-  liabilities: { label: "Liabilities", color: "var(--acct-liability)" },
-};
+// NetWorthHero is the current net worth as on Overview (same queries), with
+// the change since last month and, once the report is in, over its range.
+function NetWorthHero({ breakdown, since }) {
+  const { data: summaryData, isPending, error } = useQuery(netWorthSummaryQuery());
+  const { data: monthlyData } = useQuery(netWorthTimeseriesQuery(timeseriesBegin(12)));
 
-const RANGES = [
-  { label: "1Y", months: 12, since: "past year" },
-  { label: "2Y", months: 24, since: "past 2 years" },
-  { label: "5Y", months: 60, since: "past 5 years" },
-  { label: "All", months: null },
-];
+  const { netWorth, commodity } = netWorthSummary(summaryData?.report);
+  const { monthChange, prevMonth } = netWorthChanges(monthlyData?.snapshots, netWorth);
+  const known = netWorth !== null;
+  const rangeChange = known && commodity === "USD" ? breakdown?.netWorth.change ?? null : null;
 
-function NetWorthChart({ snapshots }) {
-  const fillId = useId().replace(/:/g, "");
-  const chartData = snapshots.map((s) => ({
-    date: shortMonthLabel(s.date),
-    netWorth: parseAmount(s.netWorth),
-    assets: parseAmount(s.assets),
-    liabilities: parseAmount(s.liabilities),
-  }));
-  const last = chartData.length - 1;
-
+  if (error) return <ErrorBanner error={error} />;
   return (
-    <ChartContainer config={chartConfig} className="trends-chart aspect-auto h-80 w-full">
-      <ComposedChart
-        accessibilityLayer
-        data={chartData}
-        margin={{ top: 8, left: 4, right: 76, bottom: 0 }}
-      >
-        <ChartAreaFill id={fillId} color="var(--color-netWorth)" opacity={0.1} />
-        <CartesianGrid vertical={false} />
-        <XAxis dataKey="date" {...CHART_X_AXIS} />
-        <YAxis {...CHART_Y_AXIS} tickFormatter={(v) => compactCurrency(v)} />
-        <ChartTooltip
-          cursor={false}
-          content={
-            <ChartTooltipContent
-              formatter={(value, name, item) => (
-                <ChartTooltipRow color={item.color} label={chartConfig[name]?.label ?? name}>
-                  <Amount value={value} commodity="USD" />
-                </ChartTooltipRow>
+    <MetricHero
+      label="Net worth"
+      value={known ? undefined : <span className="text-faint">{isPending ? "\u00a0" : "—"}</span>}
+      amount={known ? { commodity, quantity: String(netWorth) } : undefined}
+      tone={known && netWorth < 0 ? "below" : "ink"}
+      delta={monthChange !== null && (
+        <>
+          <Amount value={monthChange} commodity={commodity} signed />
+          {prevMonth && ` vs ${prevMonth}`}
+        </>
+      )}
+      deltaTone={deltaTone(monthChange)}
+      sub={rangeChange !== null && (
+        <><Amount value={rangeChange} commodity={commodity} signed /> {since}</>
+      )}
+    />
+  );
+}
+
+// UnpricedNotice says which commodities are missing from every figure below.
+function UnpricedNotice({ unpriced: { now, earlier } }) {
+  const missing = now.length > 0 ? now : earlier;
+  if (missing.length === 0) return null;
+  const names = missing.length > 4 ? `${missing.slice(0, 3).join(", ")} and ${missing.length - 3} more` : missing.join(", ");
+  const have = missing.length === 1 ? "has" : "have";
+  const are = missing.length === 1 ? "is" : "are";
+  return (
+    <Notice variant="warning" action={<Link to="/prices" className="touch-target">Add prices</Link>}>
+      {now.length > 0
+        ? `${names} ${have} no USD price and ${are} left out of these figures.`
+        : `${names} ${have} no USD price for the start of this range and ${are} left out there.`}
+    </Notice>
+  );
+}
+
+function Today({ value }) {
+  return <><Amount value={value} commodity="USD" /> today</>;
+}
+
+// Breakdown is everything below the hero that comes from the net worth report.
+function Breakdown({ breakdown, interval, since, labelOf }) {
+  const { assets, liabilities, liquid, assetRows, debtRows, unpriced } = breakdown;
+  const hasKinds = [...assetRows, ...debtRows].some((r) => r.kind);
+  return (
+    <>
+      <UnpricedNotice unpriced={unpriced} />
+      <NetWorthTiles breakdown={breakdown} interval={interval} />
+
+      {hasKinds ? (
+        <>
+          <Section title="Assets over time" description={`By account type, ${since}`}>
+            {assetRows.length > 0 ? (
+              <AssetsChart breakdown={breakdown} interval={interval} labelOf={labelOf} />
+            ) : (
+              <p className="text-body text-muted-foreground">No assets in this period.</p>
+            )}
+          </Section>
+
+          <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
+            <Section title="Where your assets are" description={<Today value={assets.current} />}>
+              {assetRows.length > 0 ? (
+                <BreakdownList rows={assetRows} labelOf={labelOf} of="assets" rising="good" since={since} />
+              ) : (
+                <p className="text-body text-muted-foreground">No assets in this period.</p>
+              )}
+            </Section>
+            <Section title="What you owe" description={<Today value={liabilities.current} />}>
+              {debtRows.length > 0 ? (
+                <BreakdownList rows={debtRows} labelOf={labelOf} of="debts" rising="bad" since={since} />
+              ) : (
+                <p className="text-body text-muted-foreground">No debts in this period.</p>
+              )}
+              <CreditUtilization className="mt-1 flex flex-col gap-5 border-t border-border pt-4" />
+            </Section>
+          </div>
+        </>
+      ) : (
+        <>
+          <Section title="Assets and debts by type">
+            <EmptyState
+              icon={Shapes}
+              title="See what your net worth is made of"
+              description="Give your accounts a type, such as cash, retirement or mortgage, to see where your assets are, what you owe and how much of it is liquid."
+              action={(
+                <Link to="/accounts" search={{ setTypes: true }} className={buttonVariants()}>
+                  Set account types
+                </Link>
               )}
             />
-          }
-        />
-        <Line
-          dataKey="liabilities"
-          type="monotone"
-          stroke="var(--color-liabilities)"
-          strokeWidth={CHART_STROKE}
-          dot={false}
-          isAnimationActive={false}
+          </Section>
+          <CreditUtilization className="flex max-w-xl flex-col gap-5" />
+        </>
+      )}
+
+      {liquid && (
+        <Section
+          title="Liquid net worth"
+          description={`Accounts marked liquid, minus liquid debts like credit cards, ${since}`}
         >
-          <LabelList dataKey="liabilities" content={chartEndLabel("Liabilities", "var(--color-liabilities)", last)} />
-        </Line>
-        <Line
-          dataKey="assets"
-          type="monotone"
-          stroke="var(--color-assets)"
-          strokeWidth={CHART_STROKE}
-          dot={false}
-          isAnimationActive={false}
-        >
-          <LabelList dataKey="assets" content={chartEndLabel("Assets", "var(--color-assets)", last)} />
-        </Line>
-        <Area
-          dataKey="netWorth"
-          type="monotone"
-          stroke="var(--color-netWorth)"
-          strokeWidth={CHART_STROKE}
-          fill={`url(#${fillId})`}
-          dot={false}
-          isAnimationActive={false}
-        >
-          <LabelList dataKey="netWorth" content={chartEndLabel("Net worth", "var(--color-netWorth)", last)} />
-        </Area>
-      </ComposedChart>
-    </ChartContainer>
+          <LiquidChart breakdown={breakdown} interval={interval} />
+        </Section>
+      )}
+    </>
   );
+}
+
+function SpendingByCategory({ begin }) {
+  const params = useMemo(() => ({
+    query: begin ? ["type:X", `date:${begin}..`] : ["type:X"],
+    depth: 2,
+  }), [begin]);
+  const { data, isPending, error } = useQuery({
+    queryKey: queryKeys.balances(params),
+    queryFn: () => ledgerClient.getBalances(params),
+    placeholderData: keepPreviousData,
+  });
+  if (error) return <ErrorBanner error={error} />;
+  if (isPending) {
+    return (
+      <div className="flex h-52 items-center justify-center">
+        <Loading />
+      </div>
+    );
+  }
+  return <ExpenseDonutChart expenseRows={data.report?.rows || []} />;
 }
 
 function ExpenseDonutChart({ expenseRows }) {
@@ -195,89 +258,64 @@ function ExpenseDonutChart({ expenseRows }) {
 }
 
 export function TrendsPage() {
-  const [rangeIdx, setRangeIdx] = useState(0);
-  const range = RANGES[rangeIdx];
-  const begin = timeseriesBegin(range.months);
+  const [rangeId, setRangeId] = useState("1Y");
+  const range = NET_WORTH_RANGES.find((r) => r.id === rangeId);
 
-  const { data: timeseriesData, isLoading, error } = useQuery(netWorthTimeseriesQuery(begin));
+  const { data, isPending, isPlaceholderData, error } = useQuery(netWorthBreakdownQuery(range));
+  const { data: kindsData, isPending: kindsPending } = useQuery(accountKindsQuery());
 
-  const { data: balancesData } = useQuery(netWorthSummaryQuery());
-
-  const expenseQueryParams = useMemo(() => ({
-    query: begin ? ["type:X", `date:${begin}..`] : ["type:X"],
-    depth: 2,
-  }), [begin]);
-
-  const { data: expensesData, isLoading: expensesLoading } = useQuery({
-    queryKey: queryKeys.balances(expenseQueryParams),
-    queryFn: () => ledgerClient.getBalances(expenseQueryParams),
-  });
-
-  const snapshots = timeseriesData?.snapshots || [];
-
-  const { netWorth: currentNetWorth, commodity } = netWorthSummary(balancesData?.report);
-
-  const { monthChange, prevMonth, rangeChange, rangeStart } = netWorthChanges(snapshots, currentNetWorth);
-
-  const expenseRows = expensesData?.report?.rows || [];
+  const breakdown = useMemo(() => (data ? readBreakdown(data.report) : null), [data]);
+  // While another range loads, the page still shows (and describes) this one.
+  const interval = data?.range.interval;
+  const since = data?.range.since
+    ?? (breakdown?.periods.length > 0 ? `since ${periodLabel(breakdown.periods[0], interval)}` : "all history");
+  const isEmpty = breakdown && breakdown.assetRows.length === 0 && breakdown.debtRows.length === 0;
+  const kinds = kindsData?.kinds ?? [];
+  const labelOf = (slug) => (slug ? kindLabel(kinds, slug) : "Unclassified");
 
   return (
     <Page>
       <PageHeader>
         <Segmented
           label="Range"
-          options={RANGES.map((r, i) => ({ value: i, label: r.label }))}
-          value={rangeIdx}
-          onChange={setRangeIdx}
+          options={NET_WORTH_RANGES.map((r) => ({ value: r.id, label: r.id }))}
+          value={rangeId}
+          onChange={setRangeId}
         />
       </PageHeader>
 
-      {isLoading && <Loading />}
+      <NetWorthHero breakdown={breakdown} since={since} />
+
       {error && <ErrorBanner error={error} />}
-
-      {!isLoading && !error && (
-        <>
-          <MetricHero
-            label="Net worth"
-            value={currentNetWorth === null ? <span className="text-faint">—</span> : undefined}
-            amount={currentNetWorth !== null ? { commodity, quantity: String(currentNetWorth) } : undefined}
-            tone={currentNetWorth !== null && currentNetWorth < 0 ? "below" : "ink"}
-            delta={monthChange !== null && (
-              <>
-                <Amount value={monthChange} commodity={commodity} signed />
-                {prevMonth && ` vs ${prevMonth}`}
-              </>
-            )}
-            deltaTone={deltaTone(monthChange)}
-            sub={rangeChange !== null && (
-              <>
-                <Amount value={rangeChange} commodity={commodity} signed />
-                {" "}{range.since ?? `since ${shortMonthLabel(rangeStart)}`}
-              </>
-            )}
-          />
-
-          <div className="grid gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Section title="Over time" description={range.months ? `Last ${range.months / 12 === 1 ? "12 months" : `${range.months / 12} years`}` : "All history"} headerClassName="[&>span]:ml-auto">
-              {snapshots.length === 0 ? (
-                <p className="text-body text-muted-foreground">No data available for this period.</p>
-              ) : (
-                <NetWorthChart snapshots={snapshots} />
-              )}
-            </Section>
-
-            <Section title="Spending by category">
-              {expensesLoading ? (
-                <div className="flex h-52 items-center justify-center">
-                  <Loading />
-                </div>
-              ) : (
-                <ExpenseDonutChart expenseRows={expenseRows} />
-              )}
-            </Section>
-          </div>
-        </>
+      {(isPending || (breakdown && kindsPending)) && <Loading />}
+      {breakdown && !kindsPending && (
+        <div
+          data-slot="breakdown"
+          aria-busy={isPlaceholderData}
+          className={cn("flex flex-col gap-8 transition-opacity", isPlaceholderData && "opacity-60")}
+        >
+          {isEmpty ? (
+            <EmptyState
+              icon={ChartLine}
+              title="Nothing to chart yet"
+              description="Assets and debts show up here once they have transactions in this period."
+            />
+          ) : (
+            <Breakdown breakdown={breakdown} interval={interval} since={since} labelOf={labelOf} />
+          )}
+        </div>
       )}
+
+      <div className="grid gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {breakdown && !isEmpty && (
+          <Section title="Net worth over time" description={since[0].toUpperCase() + since.slice(1)} aria-busy={isPlaceholderData}>
+            <NetWorthChart breakdown={breakdown} interval={interval} />
+          </Section>
+        )}
+        <Section title="Spending by category">
+          <SpendingByCategory begin={breakdownRequest(range).begin} />
+        </Section>
+      </div>
     </Page>
   );
 }

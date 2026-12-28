@@ -30,6 +30,14 @@ export function formatCurrency(quantity, commodity, { whole = false } = {}) {
   return (val < 0 ? "-" : "") + Math.abs(val) + " " + commodity;
 }
 
+// formatPercent renders a ratio as a whole percent ("49%"). A small part that
+// would round to nothing, or a large one to everything, reads "<1%" or ">99%".
+export function formatPercent(ratio) {
+  if (ratio > 0 && ratio < 0.005) return "<1%";
+  if (ratio >= 0.995 && ratio < 1) return ">99%";
+  return `${Math.round(ratio * 100)}%`;
+}
+
 export function formatCost(cost) {
   if (!cost || !cost.quantity) return "";
   return (cost.isTotal ? " @@ " : " @ ") + formatCurrency(cost.quantity, cost.commodity);

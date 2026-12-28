@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.js";
 import { mockLedgerApi, mockStripeImportCandidates } from "./mock-api.js";
+import { HOUSEHOLD } from "./mock-net-worth.js";
 
 test.beforeEach(async ({ page }) => {
   await mockLedgerApi(page);
@@ -100,6 +101,7 @@ test("add transaction modal with template selected", async ({ page }) => {
 });
 
 test("trends page", async ({ page }) => {
+  await mockLedgerApi(page, { netWorth: HOUSEHOLD });
   await page.goto("/#/trends");
   // Charts are SVG with entry animations off: wait for the drawn net worth
   // line and the spending donut.

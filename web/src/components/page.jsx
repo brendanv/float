@@ -70,8 +70,8 @@ export function DeltaChip({ tone = "ink", className, ...props }) {
 // optional [start, end] pair of captions under the line. With `labels`
 // (parallel to `values`) hovering or arrow-keying the line shows that point's
 // label and value; `formatValue(value, index)` renders the value (default:
-// the number as-is).
-export function Sparkline({ values, labels, formatValue, label, axis, className }) {
+// the number as-is). `endDot` marks the last point.
+export function Sparkline({ values, labels, formatValue, label, axis, endDot, className }) {
   const gradientId = useId();
   const [active, setActive] = useState(null);
   const points = (values || [])
@@ -85,10 +85,10 @@ export function Sparkline({ values, labels, formatValue, label, axis, className 
   const nums = points.map((p) => p.v);
   const min = Math.min(...nums);
   const max = Math.max(...nums);
-  const span = max - min || 1;
   const xy = points.map(({ v }, i) => [
     (i / (points.length - 1)) * W,
-    pad + (1 - (v - min) / span) * (H - pad * 2),
+    // A flat line runs through the middle.
+    pad + (max === min ? 0.5 : 1 - (v - min) / (max - min)) * (H - pad * 2),
   ]);
   const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
   const area = `${line} L${W} ${H} L0 ${H} Z`;
@@ -109,31 +109,23 @@ export function Sparkline({ values, labels, formatValue, label, axis, className 
     setActive(Math.min(last, Math.max(0, next)));
   };
 
+  const dotAt = hovered ?? (endDot ? points.length - 1 : null);
   let readout = null;
   if (hovered !== null) {
     const { v, i } = points[hovered];
-    const [x, y] = xy[hovered];
-    const xPct = (x / W) * 100;
-    const yPct = (y / H) * 100;
+    const xPct = (xy[hovered][0] / W) * 100;
     // Keep the readout inside the chart at the edges.
     const shift = xPct < 20 ? "0%" : xPct > 80 ? "-100%" : "-50%";
     readout = (
-      <>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-primary"
-          style={{ left: `${xPct}%`, top: `${yPct}%` }}
-        />
-        <div
-          data-slot="sparkline-readout"
-          role="status"
-          className="pointer-events-none absolute bottom-full z-10 mb-1.5 flex flex-col whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
-          style={{ left: `${xPct}%`, transform: `translateX(${shift})` }}
-        >
-          <span className="text-faint">{labels[i]}</span>
-          <span className="font-medium tabular-nums">{formatValue ? formatValue(v, i) : v}</span>
-        </div>
-      </>
+      <div
+        data-slot="sparkline-readout"
+        role="status"
+        className="pointer-events-none absolute bottom-full z-10 mb-1.5 flex flex-col whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
+        style={{ left: `${xPct}%`, transform: `translateX(${shift})` }}
+      >
+        <span className="text-faint">{labels[i]}</span>
+        <span className="font-medium tabular-nums">{formatValue ? formatValue(v, i) : v}</span>
+      </div>
     );
   }
 
@@ -187,6 +179,13 @@ export function Sparkline({ values, labels, formatValue, label, axis, className 
             />
           )}
         </svg>
+        {dotAt !== null && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-primary"
+            style={{ left: `${(xy[dotAt][0] / W) * 100}%`, top: `${(xy[dotAt][1] / H) * 100}%` }}
+          />
+        )}
         {readout}
       </div>
       {axis && (

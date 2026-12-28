@@ -118,7 +118,7 @@ export function HomePage() {
     queryFn: () => ledgerClient.getBalances(ACCOUNT_TREE_PARAMS),
   });
 
-  // Same query (and cache entry) as Reports › Net worth's default range.
+  // Same query (and cache entry) as the hero of Reports › Net worth.
   // GetNetWorthTimeseries takes no query, so unlike the hero figure its
   // history still includes closed accounts.
   const { data: timeseriesData } = useQuery(netWorthTimeseriesQuery(timeseriesBegin(SPARK_MONTHS)));

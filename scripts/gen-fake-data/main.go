@@ -8,7 +8,7 @@
 // Flags:
 //
 //	-output-dir string   directory to write data files into (default "data")
-//	-months     int      months of transaction history to generate (default 6)
+//	-months     int      months of transaction history to generate (default 15, so that one-year reports are full)
 //	-seed       int64    random seed for reproducible output (default: time-based)
 package main
 
@@ -19,6 +19,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -26,7 +27,7 @@ import (
 
 func main() {
 	outputDir := flag.String("output-dir", "data", "directory to write data files into")
-	months := flag.Int("months", 6, "months of transaction history to generate")
+	months := flag.Int("months", 15, "months of transaction history to generate")
 	seed := flag.Int64("seed", 0, "random seed for reproducible output (0 = time-based)")
 	flag.Parse()
 
@@ -42,13 +43,18 @@ func main() {
 		rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
 
-	if err := run(*outputDir, *months, rng); err != nil {
+	if err := run(*outputDir, *months, rng, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(outputDir string, numMonths int, rng *rand.Rand) error {
+func run(outputDir string, numMonths int, rng *rand.Rand, now time.Time) error {
+	today := dateIn(now.Year(), int(now.Month()), now.Day())
+	// Monthly journal files, working backwards from the current month.
+	periods := monthsBefore(numMonths, today)
+	h := newHousehold(rng, dateIn(periods[0].year, periods[0].month, 1), today)
+
 	rulesDir := filepath.Join(outputDir, "rules")
 	for _, dir := range []string{outputDir, rulesDir} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
@@ -59,7 +65,7 @@ func run(outputDir string, numMonths int, rng *rand.Rand) error {
 	staticFiles := map[string]string{
 		"config.toml":                configTOML,
 		"accounts.journal":           accountsJournal,
-		"prices.journal":             "; float prices\n",
+		"prices.journal":             h.pricesJournal(),
 		"rules/chase-checking.rules": chaseCheckingRules,
 		"rules/chase-savings.rules":  chaseSavingsRules,
 		"rules/amex-credit.rules":    amexCreditRules,
@@ -72,9 +78,6 @@ func run(outputDir string, numMonths int, rng *rand.Rand) error {
 		fmt.Printf("  wrote  %s\n", name)
 	}
 
-	// Generate monthly journal files, working backwards from current month.
-	periods := monthsBefore(numMonths, time.Now())
-
 	var mainIncludes []string
 	mainIncludes = append(mainIncludes, "include accounts.journal", "include prices.journal")
 
@@ -85,7 +88,7 @@ func run(outputDir string, numMonths int, rng *rand.Rand) error {
 			return err
 		}
 
-		txns := generateMonth(rng, p.year, p.month, i == 0)
+		txns := h.generateMonth(rng, p.year, p.month, i == 0)
 		relPath := fmt.Sprintf("%04d/%02d.journal", p.year, p.month)
 		absPath := filepath.Join(outputDir, relPath)
 
@@ -242,32 +245,132 @@ var shoppingPlaces = []string{
 	"HOME DEPOT", "NORDSTROM", "WALMART", "WALGREENS", "CVS PHARMACY",
 }
 
-func generateMonth(rng *rand.Rand, year, month int, isFirst bool) []transaction {
+// household carries what one month hands to the next. Amounts are in USD.
+type household struct {
+	today     time.Time
+	house     float64
+	mortgage  float64
+	statement float64 // last month's card charges, paid this month
+	funds     map[string][]pricePoint
+}
+
+type pricePoint struct {
+	date  time.Time
+	price float64
+}
+
+// Funds held in assets:brokerage and assets:retirement, with the opening
+// shares and price. Purchases are whole shares, so that costs are exact cents.
+var funds = []struct {
+	symbol, account string
+	shares          int
+	price           float64
+}{
+	{"VTI", "assets:brokerage", 150, 285},
+	{"VTTHX", "assets:retirement", 7600, 25.5},
+}
+
+func newHousehold(rng *rand.Rand, start, today time.Time) *household {
+	h := &household{
+		today:     today,
+		house:     538000,
+		mortgage:  416000,
+		statement: 740,
+		funds:     map[string][]pricePoint{},
+	}
+	// Weekly prices: a random walk that rises about 9% a year.
+	for _, f := range funds {
+		price := f.price
+		for d := start; !d.After(today); d = d.AddDate(0, 0, 7) {
+			h.funds[f.symbol] = append(h.funds[f.symbol], pricePoint{d, math.Round(price*100) / 100})
+			price *= 1 + 0.0017 + 0.013*rng.NormFloat64()
+		}
+	}
+	return h
+}
+
+func (h *household) priceOn(symbol string, d time.Time) float64 {
+	price := 0.0
+	for _, p := range h.funds[symbol] {
+		if !p.date.After(d) {
+			price = p.price
+		}
+	}
+	return price
+}
+
+// buy is the posting that adds shares at the price of the day.
+func (h *household) buy(account, symbol string, shares int, d time.Time) posting {
+	return posting{account, fmt.Sprintf("%d %s {%s}", shares, symbol, fmtAmount(h.priceOn(symbol, d)))}
+}
+
+func (h *household) pricesJournal() string {
+	var b strings.Builder
+	b.WriteString("; float prices\n")
+	for _, f := range funds {
+		for _, p := range h.funds[f.symbol] {
+			fmt.Fprintf(&b, "P %s %s %s\n", p.date.Format("2006-01-02"), f.symbol, fmtAmount(p.price))
+		}
+	}
+	return b.String()
+}
+
+// generateMonth returns the month's transactions up to today.
+func (h *household) generateMonth(rng *rand.Rand, year, month int, isFirst bool) []transaction {
 	const salary = 3500.00
-	const rent = 1800.00
+	const mortgagePayment = 2450.00
+	const mortgageRate = 0.0425
 
 	var txns []transaction
 
 	// Opening balances — first month only
 	if isFirst {
-		txns = append(txns, newTxn(rng, dateIn(year, month, 1), "Opening balances", "Cleared", []posting{
+		opening := []posting{
 			{"assets:checking", "10000.00 USD"},
 			{"assets:savings", "25000.00 USD"},
-			{"equity:opening-balances", ""},
-		}))
+			{"assets:house", fmtAmount(h.house)},
+			{"liabilities:mortgage", fmtAmount(-h.mortgage)},
+			{"liabilities:credit-card", fmtAmount(-h.statement)},
+		}
+		for _, f := range funds {
+			opening = append(opening, h.buy(f.account, f.symbol, f.shares, dateIn(year, month, 1)))
+		}
+		opening = append(opening, posting{"equity:opening-balances", ""})
+		txns = append(txns, newTxn(rng, dateIn(year, month, 1), "Opening balances", "Cleared", opening))
 	}
 
-	// Two payroll deposits on the 1st and 15th
+	// Two payroll deposits on the 1st and 15th, with a retirement contribution
 	for _, day := range []int{1, 15} {
-		txns = append(txns, newTxn(rng, dateIn(year, month, day), "PAYROLL DIRECT DEPOSIT", "Cleared", []posting{
+		d := dateIn(year, month, day)
+		txns = append(txns, newTxn(rng, d, "PAYROLL DIRECT DEPOSIT", "Cleared", []posting{
 			{"assets:checking", fmtAmount(salary)},
+			h.buy("assets:retirement", "VTTHX", 18, d),
 			{"income:salary", ""},
 		}))
 	}
 
-	// Rent on the 1st
-	txns = append(txns, newTxn(rng, dateIn(year, month, 1), "RENT PAYMENT", "Cleared", []posting{
-		{"expenses:housing:rent", fmtAmount(rent)},
+	// Mortgage on the 1st: part interest, part principal
+	interest := math.Round(h.mortgage*mortgageRate/12*100) / 100
+	h.mortgage -= mortgagePayment - interest
+	txns = append(txns, newTxn(rng, dateIn(year, month, 1), "MORTGAGE PAYMENT", "Cleared", []posting{
+		{"expenses:housing:mortgage-interest", fmtAmount(interest)},
+		{"liabilities:mortgage", fmtAmount(mortgagePayment - interest)},
+		{"assets:checking", ""},
+	}))
+
+	// A new estimate of the house's value every quarter
+	if !isFirst && month%3 == 1 {
+		gain := math.Round(h.house*randFloat(rng, 0.002, 0.012)/100) * 100
+		h.house += gain
+		txns = append(txns, newTxn(rng, dateIn(year, month, 2), "Home value estimate", "Cleared", []posting{
+			{"assets:house", fmtAmount(gain)},
+			{"equity:valuation-changes", ""},
+		}))
+	}
+
+	// Two shares of an index fund on the 11th
+	txns = append(txns, newTxn(rng, dateIn(year, month, 11), "BROKERAGE PURCHASE", "Cleared", []posting{
+		h.buy("assets:brokerage", "VTI", 2, dateIn(year, month, 11)),
 		{"assets:checking", ""},
 	}))
 
@@ -341,16 +444,15 @@ func generateMonth(rng *rand.Rand, year, month int, isFirst bool) []transaction 
 			}))
 	}
 
-	// Credit card payment on the 25th — sum all credit-card-backed expenses.
+	// Credit card payment on the 25th — last month's charges. This month's
+	// (the sum of all credit-card-backed expenses) are due next month.
+	txns = append(txns, newTxn(rng, dateIn(year, month, 25), "AMEX PAYMENT", "Cleared", []posting{
+		{"liabilities:credit-card", fmtAmount(h.statement)},
+		{"assets:checking", ""},
+	}))
 	var ccCharged float64
 	for _, t := range txns {
-		onCC := false
-		for _, p := range t.postings {
-			if p.account == "liabilities:credit-card" {
-				onCC = true
-				break
-			}
-		}
+		onCC := slices.ContainsFunc(t.postings, func(p posting) bool { return p.account == "liabilities:credit-card" })
 		if !onCC {
 			continue
 		}
@@ -362,12 +464,7 @@ func generateMonth(rng *rand.Rand, year, month int, isFirst bool) []transaction 
 			}
 		}
 	}
-	if ccCharged > 0 {
-		txns = append(txns, newTxn(rng, dateIn(year, month, 25), "AMEX PAYMENT", "Cleared", []posting{
-			{"liabilities:credit-card", fmtAmount(ccCharged)},
-			{"assets:checking", ""},
-		}))
-	}
+	h.statement = ccCharged
 
 	// Savings interest on the last day
 	txns = append(txns, newTxn(rng,
@@ -377,7 +474,8 @@ func generateMonth(rng *rand.Rand, year, month int, isFirst bool) []transaction 
 			{"income:interest", ""},
 		}))
 
-	sort.Slice(txns, func(i, j int) bool {
+	txns = slices.DeleteFunc(txns, func(t transaction) bool { return t.date.After(h.today) })
+	sort.SliceStable(txns, func(i, j int) bool {
 		return txns[i].date.Before(txns[j].date)
 	})
 	return txns
@@ -401,12 +499,16 @@ name = "Amex Credit Card"
 rules_file = "rules/amex-credit.rules"
 `
 
-const accountsJournal = `account assets:checking
-account assets:savings
-account liabilities:credit-card
+const accountsJournal = `account assets:checking  ; float-kind: cash, float-liquid: yes
+account assets:savings  ; float-kind: cash, float-liquid: yes
+account assets:brokerage  ; float-kind: investments, float-liquid: yes
+account assets:retirement  ; float-kind: retirement, float-liquid: no
+account assets:house  ; float-kind: real-estate, float-liquid: no
+account liabilities:credit-card  ; float-kind: credit-card, float-liquid: yes, float-credit-limit: 15000 USD
+account liabilities:mortgage  ; float-kind: mortgage, float-liquid: no
 account expenses:food:groceries
 account expenses:food:restaurants
-account expenses:housing:rent
+account expenses:housing:mortgage-interest
 account expenses:transportation:gas
 account expenses:utilities:electric
 account expenses:utilities:internet
@@ -417,6 +519,7 @@ account expenses:misc
 account income:salary
 account income:interest
 account equity:opening-balances
+account equity:valuation-changes
 `
 
 const chaseCheckingRules = `skip 1
@@ -428,8 +531,11 @@ currency USD
 if PAYROLL DIRECT DEPOSIT
   account2 income:salary
 
-if RENT PAYMENT
-  account2 expenses:housing:rent
+if MORTGAGE PAYMENT
+  account2 liabilities:mortgage
+
+if BROKERAGE PURCHASE
+  account2 assets:brokerage
 
 if COMCAST INTERNET
   account2 expenses:utilities:internet

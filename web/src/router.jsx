@@ -118,6 +118,8 @@ const pricesRoute = createRoute({
 const accountsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/accounts",
+  // setTypes opens the "Set account types" dialog.
+  validateSearch: (search) => ({ setTypes: search.setTypes ? true : undefined }),
   component: AccountsPage,
 });
 
