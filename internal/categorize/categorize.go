@@ -148,8 +148,8 @@ func Combine(history, model Result) Result {
 }
 
 // Confident reports whether the first guess is reliable enough to preselect.
-// History that only matched past payees isn't, however consistent: no backtest
-// has shown how often it is right.
+// History that only matched past payees isn't, however consistent: the backtest
+// had too few of those to tell how often it is right.
 func (r Result) Confident() bool {
 	if len(r.Guesses) == 0 {
 		return false

@@ -156,11 +156,21 @@ merchant keys of past payees. Only equal keys match.
 - Direct matches win outright instead of being pooled with payee matches, so
   guesses for the "seen merchants" above can't change.
 - A payee match means the model isn't asked, so fewer requests are sent.
-- It is never preselected, however consistent, because its accuracy is
-  **not measured yet**. The eval reports these transactions as "Seen only as a
-  payee", taken from the "new merchants" above, and says how often the consistent
-  ones were right. If that is close to the 99.9% of decisive direct history, drop
-  the exception in `Result.Confident`.
+- It is never preselected, however consistent, because too few have been measured.
+
+The same backtest again, on 2,500 transactions, history only. The eval reports
+these matches as "Seen only as a payee":
+
+| | top-1 | consistent matches that were right |
+|---|---|---|
+| Seen merchants (2,164) | 99.6% (unchanged) | 2,017 of 2,019 |
+| Seen only as a payee (12) | 12 of 12 | 9 of 9 |
+| New merchants (324, was 336) | none | none |
+
+So the matches look right but are rare: 12 of the 336 merchants that were new
+before. Nine consistent ones can't show a rate near 99.9%, and preselecting them
+would save very little. If a later eval has many more and they hold up, drop the
+exception in `Result.Confident`.
 
 ## PR 2: `SuggestCategories` RPC and settings
 

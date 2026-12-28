@@ -19,7 +19,7 @@ Guesses the category account of one transaction. Read-only and transport-free; t
 - **History is only what the user confirmed**: `ReviewedCategory` requires `Cleared` and a category that isn't an `unknown` account.
 - **Date bounds are strict and apply everywhere**: lookups, similar examples, and the merchants describing each option. Anything new derived from history must go through `History.until`, or backtests will see the future.
 - **Past payees are a fallback, never mixed with direct matches**, so they can't change a guess that direct matches already make. Compare them by `merchantKey` on both sides (`byPayeeMerchant`), whole keys only: `payeeKey` normalizes differently. The reverse, a target's payee against past raw descriptions, is left out on purpose: such a target almost always matches by its own raw text or payee, and the eval strips payees, so it couldn't be measured.
-- **`PayeeOnly` history is never preselected**, until a backtest shows it is right about as often as direct history. The eval's "Seen only as a payee" rows measure it.
+- **`PayeeOnly` history is never preselected**: the backtest found only 9 consistent matches (all right), too few to rely on. The eval's "Seen only as a payee" rows measure it.
 - **`Target` never holds the current category**, so it can't be sent to the model.
 - **A merchant key is never empty or generic** (`merchantKey`): a description made only of a processor prefix and numbers keeps its full text.
 - **`modelState` and the options are everything that leaves the machine.** If you add to them, update the notice `floatctl categorize eval` prints and the one on the Settings page (`DecisionModelSetting` in `web/src/pages/settings.jsx`).
