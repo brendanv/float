@@ -1710,9 +1710,9 @@ func TestRoundTripCost(t *testing.T) {
 }
 
 // TestRoundTripBalanceAssertion verifies the gRPC API contract for balance
-// assertions: the `=` form round-trips, non-`=` variants are hidden from
-// API responses but preserved on disk, and a wrong assertion rolls the
-// write back via hledger check.
+// assertions: an assertion round-trips, omitting it on update clears it, and a
+// wrong assertion rolls the write back via hledger check. The =*, == and ==*
+// forms are covered by TestUpdateTransactionKeepsAssertionForm.
 func TestRoundTripBalanceAssertion(t *testing.T) {
 	// emptyDataDir sets up a starting journal with no transactions so the
 	// running balance after a single posting is deterministic.
@@ -1861,10 +1861,9 @@ func TestRoundTripBalanceAssertion(t *testing.T) {
 		}
 	})
 
-	t.Run("non_simple_variants_hidden_from_proto_but_preserved_on_disk", func(t *testing.T) {
+	t.Run("inclusive_form_exposed_and_kept_by_status_update", func(t *testing.T) {
 		// Hand-write a journal with =* (subaccount-inclusive) and verify:
-		//   1. ListTransactions response does NOT include balance_assertion for
-		//      that posting (only the simple = form is exposed).
+		//   1. The ListTransactions response reports it as inclusive.
 		//   2. After a non-posting mutation (UpdateTransactionStatus),
 		//      the =* line is still present in the journal.
 		dir := t.TempDir()
@@ -1892,8 +1891,8 @@ func TestRoundTripBalanceAssertion(t *testing.T) {
 		if len(listResp.Msg.Transactions) != 1 {
 			t.Fatalf("expected 1 transaction, got %d", len(listResp.Msg.Transactions))
 		}
-		if ba := listResp.Msg.Transactions[0].Postings[0].BalanceAssertion; ba != nil {
-			t.Errorf("=* assertion leaked into proto response: %+v", ba)
+		if ba := listResp.Msg.Transactions[0].Postings[0].BalanceAssertion; !ba.GetInclusive() || ba.GetTotal() {
+			t.Errorf("=* assertion = %+v, want inclusive only", ba)
 		}
 
 		// UpdateTransactionStatus does not touch postings — the =* line
@@ -1914,6 +1913,92 @@ func TestRoundTripBalanceAssertion(t *testing.T) {
 			t.Errorf("=* assertion lost after UpdateTransactionStatus; journal:\n%s", data)
 		}
 	})
+}
+
+// TestUpdateTransactionKeepsAssertionForm reproduces a client edit: it sends
+// back the postings ListTransactions returned with a new description. Every
+// assertion form must survive with its operator.
+func TestUpdateTransactionKeepsAssertionForm(t *testing.T) {
+	tests := []struct {
+		op               string
+		inclusive, total bool
+	}{
+		{op: "="},
+		{op: "=*", inclusive: true},
+		{op: "==", total: true},
+		{op: "==*", inclusive: true, total: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.op, func(t *testing.T) {
+			dir := t.TempDir()
+			// The subaccount balance makes =/== and =*/==* assert different
+			// amounts, so hledger check would reject losing the *.
+			asserted := "1.00"
+			if tt.inclusive {
+				asserted = "3.00"
+			}
+			month := filepath.Join(dir, "2026/01.journal")
+			for path, text := range map[string]string{
+				filepath.Join(dir, "main.journal"): "include 2026/01.journal\n",
+				month: `2026-01-14 (aa000001) subaccount
+    a:sub       2.00 USD
+    b          -2.00 USD
+
+2026-01-15 (aa000002) before
+    a           1.00 USD ` + tt.op + ` ` + asserted + ` USD
+    b          -1.00 USD
+`,
+			} {
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := mustRealHandler(t, dir)
+
+			list, err := h.ListTransactions(t.Context(), connect.NewRequest(&floatv1.ListTransactionsRequest{Query: []string{"code:aa000002"}}))
+			if err != nil {
+				t.Fatalf("ListTransactions: %v", err)
+			}
+			if len(list.Msg.Transactions) != 1 {
+				t.Fatalf("got %d transactions, want 1", len(list.Msg.Transactions))
+			}
+			var postings []*floatv1.PostingInput
+			for _, p := range list.Msg.Transactions[0].Postings {
+				postings = append(postings, &floatv1.PostingInput{
+					Account:          p.Account,
+					Commodity:        p.Amounts[0].Commodity,
+					Quantity:         p.Amounts[0].Quantity,
+					Comment:          p.Comment,
+					BalanceAssertion: p.BalanceAssertion,
+				})
+			}
+
+			upd, err := h.UpdateTransaction(t.Context(), connect.NewRequest(&floatv1.UpdateTransactionRequest{
+				Fid: "aa000002", Description: "after", Postings: postings,
+			}))
+			if err != nil {
+				t.Fatalf("UpdateTransaction: %v", err)
+			}
+			ba := upd.Msg.Transaction.Postings[0].BalanceAssertion
+			if ba == nil {
+				t.Fatal("assertion missing from the update response")
+			}
+			if ba.Inclusive != tt.inclusive || ba.Total != tt.total {
+				t.Errorf("inclusive, total = %v, %v, want %v, %v", ba.Inclusive, ba.Total, tt.inclusive, tt.total)
+			}
+
+			data, err := os.ReadFile(month)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := " " + tt.op + " " + asserted + " USD\n"; !strings.Contains(string(data), "after\n") || !strings.Contains(string(data), want) {
+				t.Errorf("journal = %s\nwant the new description and %q", data, want)
+			}
+		})
+	}
 }
 
 func TestListTransactions_LotFields(t *testing.T) {

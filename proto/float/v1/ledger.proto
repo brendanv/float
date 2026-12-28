@@ -49,7 +49,7 @@ message Posting {
   string account = 1;
   repeated Amount amounts = 2;
   string comment = 3;
-  optional BalanceAssertion balance_assertion = 4; // only set for the simple = form
+  optional BalanceAssertion balance_assertion = 4; // unset when the posting has no assertion
   string lot_role = 5;  // "acquire", "dispose", "transfer-from", "transfer-to", "gain", or ""
   bool generated = 6;   // true for an inferred gain posting that is not in the journal text
   // Set on every posting of a transaction that has virtual ones; unspecified
@@ -360,7 +360,7 @@ message PostingInput {
   string quantity = 3;   // e.g. "45.00"; empty = auto-balance
   string comment = 4;
   Cost cost = 5;         // optional; e.g. 10 AAPL @ 175.00 USD
-  BalanceAssertion balance_assertion = 6; // optional; the simple = form only
+  BalanceAssertion balance_assertion = 6; // optional; omitting it on an update removes the posting's assertion
   CostBasis cost_basis = 7; // optional lot selector or cost basis
   // optional; unspecified = real, unless account is written in hledger's
   // brackets, "(account)" or "[account]". UpdateTransaction requires it on
@@ -1682,11 +1682,14 @@ message ExportJournalResponse {
 }
 
 // BalanceAssertion is an hledger balance assertion attached to a posting.
-// Only the simple = form (single account, single commodity) is exposed via
-// the gRPC API. Postings with =* / == / ==* assertions in the journal file
-// are preserved on disk but their assertion is omitted from gRPC responses.
+// With neither flag it is the simple = form: the balance of amount's commodity
+// in this account, without subaccounts and ignoring other commodities. The flags
+// select the =* / == / ==* forms; when updating a transaction, send them back as
+// they were returned to keep the assertion's meaning.
 message BalanceAssertion {
   Amount amount = 1; // the asserted balance, e.g. {commodity: "$", quantity: "100.00"}
+  bool inclusive = 2; // the * in =* and ==*: the balance includes subaccounts
+  bool total = 3; // == and ==*: the account holds no other commodity
 }
 
 // AccountAssertionStatus describes how far an asset/liability account may have
