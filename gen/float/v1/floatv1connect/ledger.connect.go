@@ -272,6 +272,9 @@ const (
 	// LedgerServiceAskQuestionProcedure is the fully-qualified name of the LedgerService's AskQuestion
 	// RPC.
 	LedgerServiceAskQuestionProcedure = "/float.v1.LedgerService/AskQuestion"
+	// LedgerServiceSuggestCategoriesProcedure is the fully-qualified name of the LedgerService's
+	// SuggestCategories RPC.
+	LedgerServiceSuggestCategoriesProcedure = "/float.v1.LedgerService/SuggestCategories"
 	// LedgerServiceGetAlphaVantageConfigProcedure is the fully-qualified name of the LedgerService's
 	// GetAlphaVantageConfig RPC.
 	LedgerServiceGetAlphaVantageConfigProcedure = "/float.v1.LedgerService/GetAlphaVantageConfig"
@@ -293,6 +296,9 @@ const (
 	// LedgerServiceSetAIPromptProcedure is the fully-qualified name of the LedgerService's SetAIPrompt
 	// RPC.
 	LedgerServiceSetAIPromptProcedure = "/float.v1.LedgerService/SetAIPrompt"
+	// LedgerServiceSetAIDecisionModelProcedure is the fully-qualified name of the LedgerService's
+	// SetAIDecisionModel RPC.
+	LedgerServiceSetAIDecisionModelProcedure = "/float.v1.LedgerService/SetAIDecisionModel"
 	// LedgerServiceSetStripeCustomerIdProcedure is the fully-qualified name of the LedgerService's
 	// SetStripeCustomerId RPC.
 	LedgerServiceSetStripeCustomerIdProcedure = "/float.v1.LedgerService/SetStripeCustomerId"
@@ -431,6 +437,9 @@ type LedgerServiceClient interface {
 	FindRuleIssues(context.Context, *connect.Request[v1.FindRuleIssuesRequest]) (*connect.Response[v1.FindRuleIssuesResponse], error)
 	TranslateQuery(context.Context, *connect.Request[v1.TranslateQueryRequest]) (*connect.Response[v1.TranslateQueryResponse], error)
 	AskQuestion(context.Context, *connect.Request[v1.AskQuestionRequest]) (*connect.Response[v1.AskQuestionResponse], error)
+	// Ranks likely category accounts for transactions from the user's rules, their
+	// reviewed transactions and, if one is configured, a decision model. Read-only.
+	SuggestCategories(context.Context, *connect.Request[v1.SuggestCategoriesRequest]) (*connect.Response[v1.SuggestCategoriesResponse], error)
 	// Settings
 	GetAlphaVantageConfig(context.Context, *connect.Request[v1.GetAlphaVantageConfigRequest]) (*connect.Response[v1.GetAlphaVantageConfigResponse], error)
 	SetAlphaVantageApiKey(context.Context, *connect.Request[v1.SetAlphaVantageApiKeyRequest]) (*connect.Response[v1.SetAlphaVantageApiKeyResponse], error)
@@ -439,6 +448,7 @@ type LedgerServiceClient interface {
 	GetAIConfig(context.Context, *connect.Request[v1.GetAIConfigRequest]) (*connect.Response[v1.GetAIConfigResponse], error)
 	SetAIModel(context.Context, *connect.Request[v1.SetAIModelRequest]) (*connect.Response[v1.SetAIModelResponse], error)
 	SetAIPrompt(context.Context, *connect.Request[v1.SetAIPromptRequest]) (*connect.Response[v1.SetAIPromptResponse], error)
+	SetAIDecisionModel(context.Context, *connect.Request[v1.SetAIDecisionModelRequest]) (*connect.Response[v1.SetAIDecisionModelResponse], error)
 	SetStripeCustomerId(context.Context, *connect.Request[v1.SetStripeCustomerIdRequest]) (*connect.Response[v1.SetStripeCustomerIdResponse], error)
 	SetStripeDailyImportEnabled(context.Context, *connect.Request[v1.SetStripeDailyImportEnabledRequest]) (*connect.Response[v1.SetStripeDailyImportEnabledResponse], error)
 	GetGeneralConfig(context.Context, *connect.Request[v1.GetGeneralConfigRequest]) (*connect.Response[v1.GetGeneralConfigResponse], error)
@@ -954,6 +964,12 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ledgerServiceMethods.ByName("AskQuestion")),
 			connect.WithClientOptions(opts...),
 		),
+		suggestCategories: connect.NewClient[v1.SuggestCategoriesRequest, v1.SuggestCategoriesResponse](
+			httpClient,
+			baseURL+LedgerServiceSuggestCategoriesProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("SuggestCategories")),
+			connect.WithClientOptions(opts...),
+		),
 		getAlphaVantageConfig: connect.NewClient[v1.GetAlphaVantageConfigRequest, v1.GetAlphaVantageConfigResponse](
 			httpClient,
 			baseURL+LedgerServiceGetAlphaVantageConfigProcedure,
@@ -994,6 +1010,12 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+LedgerServiceSetAIPromptProcedure,
 			connect.WithSchema(ledgerServiceMethods.ByName("SetAIPrompt")),
+			connect.WithClientOptions(opts...),
+		),
+		setAIDecisionModel: connect.NewClient[v1.SetAIDecisionModelRequest, v1.SetAIDecisionModelResponse](
+			httpClient,
+			baseURL+LedgerServiceSetAIDecisionModelProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("SetAIDecisionModel")),
 			connect.WithClientOptions(opts...),
 		),
 		setStripeCustomerId: connect.NewClient[v1.SetStripeCustomerIdRequest, v1.SetStripeCustomerIdResponse](
@@ -1160,6 +1182,7 @@ type ledgerServiceClient struct {
 	findRuleIssues               *connect.Client[v1.FindRuleIssuesRequest, v1.FindRuleIssuesResponse]
 	translateQuery               *connect.Client[v1.TranslateQueryRequest, v1.TranslateQueryResponse]
 	askQuestion                  *connect.Client[v1.AskQuestionRequest, v1.AskQuestionResponse]
+	suggestCategories            *connect.Client[v1.SuggestCategoriesRequest, v1.SuggestCategoriesResponse]
 	getAlphaVantageConfig        *connect.Client[v1.GetAlphaVantageConfigRequest, v1.GetAlphaVantageConfigResponse]
 	setAlphaVantageApiKey        *connect.Client[v1.SetAlphaVantageApiKeyRequest, v1.SetAlphaVantageApiKeyResponse]
 	listPriceUpdateSchedules     *connect.Client[v1.ListPriceUpdateSchedulesRequest, v1.ListPriceUpdateSchedulesResponse]
@@ -1167,6 +1190,7 @@ type ledgerServiceClient struct {
 	getAIConfig                  *connect.Client[v1.GetAIConfigRequest, v1.GetAIConfigResponse]
 	setAIModel                   *connect.Client[v1.SetAIModelRequest, v1.SetAIModelResponse]
 	setAIPrompt                  *connect.Client[v1.SetAIPromptRequest, v1.SetAIPromptResponse]
+	setAIDecisionModel           *connect.Client[v1.SetAIDecisionModelRequest, v1.SetAIDecisionModelResponse]
 	setStripeCustomerId          *connect.Client[v1.SetStripeCustomerIdRequest, v1.SetStripeCustomerIdResponse]
 	setStripeDailyImportEnabled  *connect.Client[v1.SetStripeDailyImportEnabledRequest, v1.SetStripeDailyImportEnabledResponse]
 	getGeneralConfig             *connect.Client[v1.GetGeneralConfigRequest, v1.GetGeneralConfigResponse]
@@ -1587,6 +1611,11 @@ func (c *ledgerServiceClient) AskQuestion(ctx context.Context, req *connect.Requ
 	return c.askQuestion.CallUnary(ctx, req)
 }
 
+// SuggestCategories calls float.v1.LedgerService.SuggestCategories.
+func (c *ledgerServiceClient) SuggestCategories(ctx context.Context, req *connect.Request[v1.SuggestCategoriesRequest]) (*connect.Response[v1.SuggestCategoriesResponse], error) {
+	return c.suggestCategories.CallUnary(ctx, req)
+}
+
 // GetAlphaVantageConfig calls float.v1.LedgerService.GetAlphaVantageConfig.
 func (c *ledgerServiceClient) GetAlphaVantageConfig(ctx context.Context, req *connect.Request[v1.GetAlphaVantageConfigRequest]) (*connect.Response[v1.GetAlphaVantageConfigResponse], error) {
 	return c.getAlphaVantageConfig.CallUnary(ctx, req)
@@ -1620,6 +1649,11 @@ func (c *ledgerServiceClient) SetAIModel(ctx context.Context, req *connect.Reque
 // SetAIPrompt calls float.v1.LedgerService.SetAIPrompt.
 func (c *ledgerServiceClient) SetAIPrompt(ctx context.Context, req *connect.Request[v1.SetAIPromptRequest]) (*connect.Response[v1.SetAIPromptResponse], error) {
 	return c.setAIPrompt.CallUnary(ctx, req)
+}
+
+// SetAIDecisionModel calls float.v1.LedgerService.SetAIDecisionModel.
+func (c *ledgerServiceClient) SetAIDecisionModel(ctx context.Context, req *connect.Request[v1.SetAIDecisionModelRequest]) (*connect.Response[v1.SetAIDecisionModelResponse], error) {
+	return c.setAIDecisionModel.CallUnary(ctx, req)
 }
 
 // SetStripeCustomerId calls float.v1.LedgerService.SetStripeCustomerId.
@@ -1785,6 +1819,9 @@ type LedgerServiceHandler interface {
 	FindRuleIssues(context.Context, *connect.Request[v1.FindRuleIssuesRequest]) (*connect.Response[v1.FindRuleIssuesResponse], error)
 	TranslateQuery(context.Context, *connect.Request[v1.TranslateQueryRequest]) (*connect.Response[v1.TranslateQueryResponse], error)
 	AskQuestion(context.Context, *connect.Request[v1.AskQuestionRequest]) (*connect.Response[v1.AskQuestionResponse], error)
+	// Ranks likely category accounts for transactions from the user's rules, their
+	// reviewed transactions and, if one is configured, a decision model. Read-only.
+	SuggestCategories(context.Context, *connect.Request[v1.SuggestCategoriesRequest]) (*connect.Response[v1.SuggestCategoriesResponse], error)
 	// Settings
 	GetAlphaVantageConfig(context.Context, *connect.Request[v1.GetAlphaVantageConfigRequest]) (*connect.Response[v1.GetAlphaVantageConfigResponse], error)
 	SetAlphaVantageApiKey(context.Context, *connect.Request[v1.SetAlphaVantageApiKeyRequest]) (*connect.Response[v1.SetAlphaVantageApiKeyResponse], error)
@@ -1793,6 +1830,7 @@ type LedgerServiceHandler interface {
 	GetAIConfig(context.Context, *connect.Request[v1.GetAIConfigRequest]) (*connect.Response[v1.GetAIConfigResponse], error)
 	SetAIModel(context.Context, *connect.Request[v1.SetAIModelRequest]) (*connect.Response[v1.SetAIModelResponse], error)
 	SetAIPrompt(context.Context, *connect.Request[v1.SetAIPromptRequest]) (*connect.Response[v1.SetAIPromptResponse], error)
+	SetAIDecisionModel(context.Context, *connect.Request[v1.SetAIDecisionModelRequest]) (*connect.Response[v1.SetAIDecisionModelResponse], error)
 	SetStripeCustomerId(context.Context, *connect.Request[v1.SetStripeCustomerIdRequest]) (*connect.Response[v1.SetStripeCustomerIdResponse], error)
 	SetStripeDailyImportEnabled(context.Context, *connect.Request[v1.SetStripeDailyImportEnabledRequest]) (*connect.Response[v1.SetStripeDailyImportEnabledResponse], error)
 	GetGeneralConfig(context.Context, *connect.Request[v1.GetGeneralConfigRequest]) (*connect.Response[v1.GetGeneralConfigResponse], error)
@@ -2304,6 +2342,12 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(ledgerServiceMethods.ByName("AskQuestion")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ledgerServiceSuggestCategoriesHandler := connect.NewUnaryHandler(
+		LedgerServiceSuggestCategoriesProcedure,
+		svc.SuggestCategories,
+		connect.WithSchema(ledgerServiceMethods.ByName("SuggestCategories")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ledgerServiceGetAlphaVantageConfigHandler := connect.NewUnaryHandler(
 		LedgerServiceGetAlphaVantageConfigProcedure,
 		svc.GetAlphaVantageConfig,
@@ -2344,6 +2388,12 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		LedgerServiceSetAIPromptProcedure,
 		svc.SetAIPrompt,
 		connect.WithSchema(ledgerServiceMethods.ByName("SetAIPrompt")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ledgerServiceSetAIDecisionModelHandler := connect.NewUnaryHandler(
+		LedgerServiceSetAIDecisionModelProcedure,
+		svc.SetAIDecisionModel,
+		connect.WithSchema(ledgerServiceMethods.ByName("SetAIDecisionModel")),
 		connect.WithHandlerOptions(opts...),
 	)
 	ledgerServiceSetStripeCustomerIdHandler := connect.NewUnaryHandler(
@@ -2588,6 +2638,8 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceTranslateQueryHandler.ServeHTTP(w, r)
 		case LedgerServiceAskQuestionProcedure:
 			ledgerServiceAskQuestionHandler.ServeHTTP(w, r)
+		case LedgerServiceSuggestCategoriesProcedure:
+			ledgerServiceSuggestCategoriesHandler.ServeHTTP(w, r)
 		case LedgerServiceGetAlphaVantageConfigProcedure:
 			ledgerServiceGetAlphaVantageConfigHandler.ServeHTTP(w, r)
 		case LedgerServiceSetAlphaVantageApiKeyProcedure:
@@ -2602,6 +2654,8 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceSetAIModelHandler.ServeHTTP(w, r)
 		case LedgerServiceSetAIPromptProcedure:
 			ledgerServiceSetAIPromptHandler.ServeHTTP(w, r)
+		case LedgerServiceSetAIDecisionModelProcedure:
+			ledgerServiceSetAIDecisionModelHandler.ServeHTTP(w, r)
 		case LedgerServiceSetStripeCustomerIdProcedure:
 			ledgerServiceSetStripeCustomerIdHandler.ServeHTTP(w, r)
 		case LedgerServiceSetStripeDailyImportEnabledProcedure:
@@ -2961,6 +3015,10 @@ func (UnimplementedLedgerServiceHandler) AskQuestion(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.AskQuestion is not implemented"))
 }
 
+func (UnimplementedLedgerServiceHandler) SuggestCategories(context.Context, *connect.Request[v1.SuggestCategoriesRequest]) (*connect.Response[v1.SuggestCategoriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SuggestCategories is not implemented"))
+}
+
 func (UnimplementedLedgerServiceHandler) GetAlphaVantageConfig(context.Context, *connect.Request[v1.GetAlphaVantageConfigRequest]) (*connect.Response[v1.GetAlphaVantageConfigResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.GetAlphaVantageConfig is not implemented"))
 }
@@ -2987,6 +3045,10 @@ func (UnimplementedLedgerServiceHandler) SetAIModel(context.Context, *connect.Re
 
 func (UnimplementedLedgerServiceHandler) SetAIPrompt(context.Context, *connect.Request[v1.SetAIPromptRequest]) (*connect.Response[v1.SetAIPromptResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SetAIPrompt is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) SetAIDecisionModel(context.Context, *connect.Request[v1.SetAIDecisionModelRequest]) (*connect.Response[v1.SetAIDecisionModelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("float.v1.LedgerService.SetAIDecisionModel is not implemented"))
 }
 
 func (UnimplementedLedgerServiceHandler) SetStripeCustomerId(context.Context, *connect.Request[v1.SetStripeCustomerIdRequest]) (*connect.Response[v1.SetStripeCustomerIdResponse], error) {

@@ -11,6 +11,7 @@ import (
 	floatv1 "github.com/brendanv/float/gen/float/v1"
 	"github.com/brendanv/float/gen/float/v1/floatv1connect"
 	"github.com/brendanv/float/internal/cache"
+	"github.com/brendanv/float/internal/categorize"
 	"github.com/brendanv/float/internal/config"
 	"github.com/brendanv/float/internal/gitsnap"
 	"github.com/brendanv/float/internal/hledger"
@@ -33,6 +34,14 @@ type Handler struct {
 	logBroadcaster *logstream.Broadcaster
 	// AIBaseURL overrides the OpenRouter API endpoint. Set in tests only.
 	AIBaseURL string
+	// AIDecisionsURL overrides the OpenRouter Decisions API endpoint. Set in tests only.
+	AIDecisionsURL string
+	// modelAnswers keeps decision model answers across writes. h.cache can't:
+	// every approved transaction starts a new generation, so each approval
+	// would ask (and pay) again for the ones still waiting.
+	modelAnswers *categorize.AnswerCache
+	// suggestTimeout bounds one transaction's decision model call.
+	suggestTimeout time.Duration
 	// AlphaVantageBaseURL overrides the Alpha Vantage API endpoint. Set in tests only.
 	AlphaVantageBaseURL string
 	// priceFetchDelay is the pause between Alpha Vantage requests of the daily
@@ -57,7 +66,7 @@ type Handler struct {
 }
 
 func NewHandler(hl *hledger.Client, lock *txlock.TxLock, dataDir string, configPath string, c *cache.Cache[any], snap *gitsnap.Repo, cfg *config.Config, broadcaster *logstream.Broadcaster) *Handler {
-	h := &Handler{hl: hl, lock: lock, dataDir: dataDir, configPath: configPath, cache: c, recentAccounts: newRecentAccounts(recentAccountsCap), snap: snap, logBroadcaster: broadcaster, priceFetchDelay: defaultPriceFetchDelay}
+	h := &Handler{hl: hl, lock: lock, dataDir: dataDir, configPath: configPath, cache: c, recentAccounts: newRecentAccounts(recentAccountsCap), snap: snap, logBroadcaster: broadcaster, priceFetchDelay: defaultPriceFetchDelay, modelAnswers: categorize.NewAnswerCache(maxModelAnswers), suggestTimeout: defaultSuggestTimeout}
 	h.cfg.Store(cfg)
 	return h
 }

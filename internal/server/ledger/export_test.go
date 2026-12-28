@@ -45,6 +45,12 @@ func ExportedLoadCfg(h *Handler) *config.Config {
 	return h.loadCfg()
 }
 
+// ExportedSetSuggestTimeout replaces how long SuggestCategories waits for the
+// decision model per transaction.
+func ExportedSetSuggestTimeout(h *Handler, d time.Duration) {
+	h.suggestTimeout = d
+}
+
 // ExportedUpdatePrices runs the daily price update as of now, without pausing
 // between requests.
 func ExportedUpdatePrices(h *Handler, ctx context.Context, now time.Time) {
