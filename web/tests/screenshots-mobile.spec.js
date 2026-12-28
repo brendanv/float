@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.js";
 import { mockLedgerApi } from "./mock-api.js";
+import { HOUSEHOLD } from "./mock-net-worth.js";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -29,6 +30,7 @@ test("add transaction page mobile", async ({ page }) => {
 });
 
 test("trends page mobile", async ({ page }) => {
+  await mockLedgerApi(page, { netWorth: HOUSEHOLD });
   await page.goto("/#/trends");
   // Charts are SVG with entry animations off: wait for the drawn net worth
   // line and the spending donut.

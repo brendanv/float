@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter, useSearch } from "@tanstack/react-router";
 import { ledgerClient } from "../client.js";
 import { queryKeys, invalidateLedgerQueries } from "../query-keys.js";
 import { BookOpen, ChevronRight, Ellipsis, Pencil } from "lucide-react";
@@ -23,7 +24,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { accountType, NEGATE_TYPES } from "@/lib/accounts.js";
-import { accountMetadataLookup, accountSectionLookup, parentAccount, planAccountTypes } from "@/lib/account-kinds.js";
+import {
+  accountKindsQuery,
+  accountMetadataLookup,
+  accountSectionLookup,
+  kindLabel,
+  parentAccount,
+  planAccountTypes,
+} from "@/lib/account-kinds.js";
 import { AccountTypeDialog } from "@/components/accounts/account-type-dialog.jsx";
 import { SetAccountTypesDialog } from "@/components/accounts/set-account-types-dialog.jsx";
 import { cn, ROW_ACTION } from "@/lib/utils";
@@ -308,6 +316,15 @@ export function AccountsPage() {
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
 
+  // "Set account types" lives in the URL, so other pages can link to it.
+  const router = useRouter();
+  const { setTypes } = useSearch({ from: "/accounts" });
+  function setSetTypesOpen(open) {
+    // Saving can finish after the user has left the page.
+    if (router.state.location.pathname !== "/accounts") return;
+    router.navigate({ to: "/accounts", search: { setTypes: open || undefined }, replace: true });
+  }
+
   const { data, isLoading, error: fetchError } = useQuery({
     queryKey: queryKeys.accountDeclarations(),
     queryFn: () => ledgerClient.listAccountDeclarations({}),
@@ -318,10 +335,7 @@ export function AccountsPage() {
     queryFn: () => ledgerClient.listAccounts({}),
   });
 
-  const { data: kindsData } = useQuery({
-    queryKey: queryKeys.accountKinds(),
-    queryFn: () => ledgerClient.listAccountKinds({}),
-  });
+  const { data: kindsData } = useQuery(accountKindsQuery());
 
   const { data: balancesData } = useQuery({
     queryKey: queryKeys.balances(BALANCE_TREE_PARAMS),
@@ -336,7 +350,6 @@ export function AccountsPage() {
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [typeOpen, setTypeOpen] = useState(false);
   const [typeAccountName, setTypeAccountName] = useState("");
-  const [setTypesOpen, setSetTypesOpen] = useState(false);
 
   const addMutation = useMutation({
     mutationFn: (vars) => ledgerClient.declareAccount(vars),
@@ -440,7 +453,7 @@ export function AccountsPage() {
     pendingName,
     metadataOf,
     sectionOf,
-    kindLabel: (slug) => kinds.find((k) => k.slug === slug)?.label ?? slug,
+    kindLabel: (slug) => kindLabel(kinds, slug),
     onToggle: handleToggle,
     onDelete: handleDelete,
     onRename: handleRename,
@@ -530,7 +543,7 @@ export function AccountsPage() {
         kinds={kinds.filter((k) => k.section === sectionOf(typeAccountName))}
       />
       <SetAccountTypesDialog
-        open={setTypesOpen}
+        open={Boolean(setTypes && canSetTypes)}
         onOpenChange={setSetTypesOpen}
         plan={typePlan}
         kinds={kinds}

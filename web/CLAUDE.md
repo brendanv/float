@@ -41,6 +41,7 @@ src/
 ├── components/
 │   ├── ui/            # shadcn/ui components
 │   ├── accounts/      # AccountTypeDialog (one account), SetAccountTypesDialog (all unclassified accounts)
+│   ├── net-worth/     # Reports › Net worth: tiles, charts, breakdown lists, credit utilization
 │   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions, transaction attachments
 │   └── *.jsx          # shared app components and tables/forms
 ├── hooks/
@@ -48,7 +49,9 @@ src/
 │   └── use-documents.js # document queries (list, all documents, labels, metadata, bytes, blob URL, linked transactions)
 ├── lib/
 │   ├── utils.js       # cn() helper (clsx + tailwind-merge)
-│   ├── account-kinds.js # account types: what applies to an account, suggestions from names, rows of the bulk dialog
+│   ├── net-worth.js   # net worth queries, ranges and report reading (Overview, Reports › Net worth)
+│   ├── chart-colors.js # categorical series colors, one fixed color per account type
+│   ├── account-kinds.js # account types: catalog query and labels, what applies to an account, suggestions from names, rows of the bulk dialog
 │   ├── documents.js   # document helpers: size cap, accepted types, inline-safe/text type checks, type labels, CSV text preview, names/dates
 │   └── pwa.js         # service worker registration (prod only), install prompt, theme-color sync
 └── pages/             # one file per route
@@ -63,12 +66,12 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 | `/` | `HomePage` | Overview | Net worth hero + sparkline, assets/liabilities bars, accounts list, month spending, review and missing-transfer notices |
 | `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit (incl. Attach document), paperclip on rows with documents |
 | `/add` | `AddTransactionPage` | Transactions | Full-page add transaction form |
-| `/trends` | `TrendsPage` | Reports › Net worth | Net worth hero, chart and spending by category |
+| `/trends` | `TrendsPage` | Reports › Net worth | Net worth hero, tiles (assets, liabilities, liquid net worth, debt to assets), assets over time by account type, share/balance/change per type with credit utilization, liquid net worth, net worth chart, spending by category; range 3M/1Y/2Y/5Y/All |
 | `/monthly` | `MonthlyDashboardPage` | Reports › Income & spending | Income statement matrix (sticky account column, pinned Avg/Total) |
 | `/portfolio` | `PortfolioPage` | Investments › Holdings | Portfolio value hero, value chart, returns, allocation, holdings |
 | `/lots` | `LotsPage` | Investments › Lots | Open lots with acquisition date, units, and cost basis |
 | `/prices` | `PricesPage` | Investments › Prices | Commodity prices, per-commodity auto-update interval, and Alpha Vantage backfill |
-| `/accounts` | `AccountsPage` | Organize › Accounts | Account tree (declared + used): declare, rename, delete, close/reopen; type chip per asset/liability row (faint when inherited) opening `AccountTypeDialog`, and "Set account types" for all accounts without one |
+| `/accounts` | `AccountsPage` | Organize › Accounts | Account tree (declared + used): declare, rename, delete, close/reopen; type chip per asset/liability row (faint when inherited) opening `AccountTypeDialog`, and "Set account types" for all accounts without one (`/accounts?setTypes=true` opens it) |
 | `/payees` | `PayeesPage` | Organize › Payees | Payee list and descriptions without a payee |
 | `/rules` | `RulesPage` | Organize › Rules | Categorization rules, AI suggestions, issue detection, preview/apply |
 | `/templates` | `TemplatesPage` | Organize › Templates | Saved transaction templates |
@@ -97,10 +100,11 @@ The UI follows the Waterline language (tokens in `src/style.css`). Prefer these 
 | `Notice` (`ui/alert.jsx`, `variant="info\|warning\|critical"`) | One-line messages with an optional action. `ErrorBanner` is the critical Notice for RPC errors. |
 | `PageHeader`, `Section`, `MetricHero`, `DeltaChip`, `Sparkline`, `Eyebrow` (`page-header.jsx`, `page.jsx`) | Page title + actions slot (grouped routes pass no `title`: the group header draws it); flat sections (heading, hairline, action slot); hero figures. |
 | `Segmented`, `SectionTabs`, `TagChip` | Small option toggles, group tabs (rendered by the shell), quiet `#tag` chips. |
-| `ui/chart.jsx` helpers | `CHART_STROKE`, `CHART_X_AXIS`/`CHART_Y_AXIS`, `ChartAreaFill`, `chartEndLabel`, `ChartTooltipRow`; animations off. |
+| `ui/chart.jsx` helpers | `CHART_STROKE`, `CHART_X_AXIS`/`CHART_Y_AXIS`, `ChartAreaFill`, `chartEndLabel` (`ChartEndLabels` when line ends can be close together), `ChartTooltipRow`; animations off. Name a chart with `aria-label` on the recharts chart element. |
 | `ROW_ACTION` (`lib/utils.js`) | Hover/focus-revealed row actions (rows carry `group/row`; touch always shows them). The only row-action helper. Where they would crowd a phone row (Accounts), use one `DropdownMenu` below the mobile breakpoint instead. |
 | `ON_ACCENT` (`lib/utils.js`) | On any `bg-accent` selected/editing container: promotes `text-faint` to muted (faint is under 4.5:1 on accent). |
 | `NET_WORTH_SUMMARY_PARAMS`/`netWorthSummary` (`lib/net-worth.js`) | Current net worth (open asset/liability accounts, valued; hledger's report total). Overview and Trends share it; floatd pre-warms it. |
+| `kindColor` (`lib/chart-colors.js`) | The one color of an account type, in every chart, list and range. A debt shares the color of what it paid for (real estate/mortgage); no type and unknown slugs are neutral. Never color types by position. |
 | `downloadBlob` (`lib/download.js`) | Saving RPC bytes/text as a file. |
 
 Do:
@@ -141,6 +145,8 @@ Documents: after uploading, editing, deleting, attaching or detaching a document
 Transaction attachments live in `components/documents/transaction-attachments.jsx`: `AttachmentIndicator` (the paperclip in a row's description cell on desktop and next to the amount on phone cards; a button that opens the document, or a menu of them when there are several, except on phone rows that open the editor on tap, where it is a labelled glyph), `TransactionAttachments` (the editor's Attachments section, rendered by `EditableDetailRow` after its form because it saves at once: open, detach, Attach existing, Upload & attach) and `AttachDocumentDialog` (DocumentPicker → one `BulkEditTransactions` `attachDocument`, also the bulk bar's Attach document). The add-transaction form has no attachments (links need a saved FID); attach from the editor after saving. Register rows carry `documentIds` too. Attach/detach are bulk edits, labelled "Document attached/detached" by `undoLabel`; the `BulkEditTransactions` mock applies them to the document store, and mocked transactions and register rows report `documentIds` from it.
 
 Account types ("kind" in the API): labels, sections and default liquidity come from `ListAccountKinds`, never from JS; show an unknown slug as it is. `Account.kind`/`liquid`/`creditLimit` are what applies to an account, `AccountDeclaration`'s are what is set on it. An account that isn't in `ListAccounts` (a parent nobody declared or posted to) takes its parent's values: use `accountMetadataLookup`. `planAccountTypes` decides the bulk dialog's rows so a type isn't written to both a parent and its sub-accounts.
+
+Reports › Net worth draws everything below the hero from one `GetNetWorthBreakdown` report per range (`NET_WORTH_RANGES`, `netWorthBreakdownQuery`), so its figures always agree: "today" is the report's last period and a change is last minus first period. `breakdownRequest` picks the bounds (3M days and 1Y weeks end today; longer ranges are calendar months, which floatd serves from its warm cache), from local calendar dates. `readBreakdown` turns the report into numbers: totals are the report's own, only shares, ratios and differences are computed, always from USD amounts; commodities without a USD price are listed as left out. The hero uses Overview's queries instead, which skip closed accounts and include future-dated transactions, so it can differ from the tiles. Query results carry their `range`, because the previous report stays on screen while another one loads.
 
 Build hledger query tokens from UI values with `src/lib/hledger-query.js`: `payee:`/`desc:`/`tag:` values are regexes, so literal names must go through `escapeRegex`/`exactRegex` (e.g. `SQ *COFFEE`), and `dateRangeQuery` handles open-ended ranges. `isHledgerQuery` decides whether search text is a raw hledger query (sent as tokens, shown in mono) or literal description text.
 
@@ -188,7 +194,7 @@ The Waterline primitives follow the same rule without changing their look: `Segm
 
 Playwright specs in `tests/` mock ConnectRPC responses using `tests/mock-api.js`; no live server is required. Desktop, mobile, and feature-specific screenshot specs cover major pages. Use the `web-screenshots` skill or `bun run screenshots` to regenerate. Config lives in `playwright.config.js`.
 
-Specs must import `test`/`expect` from `./fixtures.js`, not `@playwright/test`. The fixture fails a test on any uncaught page error, `console.error` (including React dev warnings), a visible Vite error overlay, a `LedgerService` RPC that falls through to the `default` case in `mock-api.js`, or a mocked response that doesn't decode with the method's generated response schema (unknown or renamed field, wrong type). `GetNetWorthBreakdown` is generated by `tests/mock-net-worth.js` for whatever range and interval is asked for (its amounts are larger than the other mocked balances, so don't expect them to agree). Mocks are proto JSON: camelCase field names, and a oneof is written as its field (`{ progress: {...} }`), never protobuf-es's `{ case, value }`; server-streaming RPCs are answered with `fulfillStream` in `mock-api.js`, which validates each message (a streaming method mocked as a plain JSON body fails the test). Fix the cause instead of suppressing it; a test that deliberately triggers an error can use `test.use({ allowedErrors: [/status of 400/] })`.
+Specs must import `test`/`expect` from `./fixtures.js`, not `@playwright/test`. The fixture fails a test on any uncaught page error, `console.error` (including React dev warnings), a visible Vite error overlay, a `LedgerService` RPC that falls through to the `default` case in `mock-api.js`, or a mocked response that doesn't decode with the method's generated response schema (unknown or renamed field, wrong type). `GetNetWorthBreakdown` is generated by `tests/mock-net-worth.js` for whatever range and interval is asked for, from a household that agrees with the other mocked balances (`mockNetWorth` in `mock-api.js`). It has few account types; pass `mockLedgerApi(page, { netWorth: HOUSEHOLD })`, or a household of your own, for a full Net worth page: its summary, monthly history and credit utilization follow from it. Mocks are proto JSON: camelCase field names, and a oneof is written as its field (`{ progress: {...} }`), never protobuf-es's `{ case, value }`; server-streaming RPCs are answered with `fulfillStream` in `mock-api.js`, which validates each message (a streaming method mocked as a plain JSON body fails the test). Fix the cause instead of suppressing it; a test that deliberately triggers an error can use `test.use({ allowedErrors: [/status of 400/] })`.
 
 `tests/visual.spec.js` is the only spec that compares screenshots (`toHaveScreenshot`, baselines in `test-snapshots/`, pinned clock). Its tolerance (`maxDiffPixels`) absorbs rendering noise but not a changed word. Baselines are rendered by Playwright's bundled Chromium (as in CI); other Chromium builds place glyphs differently, so the spec skips itself when `PW_CHROMIUM_PATH` is set. After an intended UI change on those pages, run `bun run test:update-snapshots` with the bundled browser, or, where only another build is available (Claude Code on the web), push, let CI fail, and commit the `*-actual.png` images from the run's `playwright-screenshots` artifact as `test-snapshots/visual.spec.js-snapshots/<name>-chromium-linux.png` after looking at them.
 

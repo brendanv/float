@@ -35,7 +35,7 @@ else
 fi
 ```
 
-If the data directory is missing or incomplete, follow the **gen-fake-data** skill before continuing. Use the resolved `$DATA_DIR` as the output directory. Default to 12 months of history for a usable dataset.
+If the data directory is missing or incomplete, follow the **gen-fake-data** skill before continuing. Use the resolved `$DATA_DIR` as the output directory. Its default of 15 months of history fills the one-year reports.
 
 ## Step 3 — Kill any stale dev session
 

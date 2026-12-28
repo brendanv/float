@@ -4,7 +4,7 @@
 // must go through fulfillStream, which validates each message.
 import { fromJson } from "@bufbuild/protobuf";
 import { LedgerService } from "../src/gen/float/v1/ledger_pb.js";
-import { mockNetWorthBreakdown } from "./mock-net-worth.js";
+import { mockNetWorthBreakdown, mockNetWorthReports } from "./mock-net-worth.js";
 import { createDocumentStore, MOCK_IMPORT_CSV_ID, MOCK_STATEMENT_ID } from "./mock-documents.js";
 
 export {
@@ -943,6 +943,28 @@ export const mockNetWorthSnapshots = [
   },
 ];
 
+// The same net worth by account type: only assets:checking and
+// liabilities:creditcard have one in mockAccounts.
+const CHECKING = 6700 / 12450;
+export const mockNetWorth = {
+  rows: [
+    ["ASSETS", "cash", ({ month }) => CHECKING * snapshotAt("assets", month)],
+    ["ASSETS", "", ({ month }) => (1 - CHECKING) * snapshotAt("assets", month)],
+    ["LIABILITIES", "credit-card", ({ month }) => snapshotAt("liabilities", month)],
+  ],
+  liquid: { cash: 1, "credit-card": -1 },
+};
+
+// snapshotAt reads mockNetWorthSnapshots `month` months before (negative) the
+// last one, on a line between two month ends.
+function snapshotAt(field, month) {
+  const last = mockNetWorthSnapshots.length - 1;
+  const at = Math.min(Math.max(last + month, 0), last);
+  const value = (i) => parseFloat(mockNetWorthSnapshots[i][field][0].quantity);
+  const i = Math.min(Math.floor(at), last - 1);
+  return value(i) + (at - i) * (value(i + 1) - value(i));
+}
+
 // The credit limit and balance of liabilities:creditcard in mockAccounts.
 export const mockCreditUtilization = {
   utilization: [
@@ -1834,8 +1856,12 @@ export async function mockLedgerApi(
     aiEnabled = true,
     unmatchedTransfers = [],
     accounts = mockAccounts,
+    // Another household for the net worth reports, from mock-net-worth.js.
+    netWorth,
+    creditUtilization,
   } = {},
 ) {
+  const netWorthReports = netWorth && mockNetWorthReports(netWorth);
   // Documents live in per-page state, so uploads, edits and deletes show up
   // in later calls.
   const documentStore = createDocumentStore([
@@ -1978,13 +2004,13 @@ export async function mockLedgerApi(
         else if (isRevenue) rows = mockRevenueBalanceRows;
         else if (reqBody.depth === 1 && query.includes("type:AL"))
           // The net-worth summary (lib/net-worth.js): its total is net worth.
-          rows = mockBalanceRows.filter((r) => r.fullName === "assets" || r.fullName === "liabilities");
+          rows = netWorthReports?.summaryRows ?? mockBalanceRows.filter((r) => r.fullName === "assets" || r.fullName === "liabilities");
         else
           rows = reqBody.depth === 1 ? mockBalanceRows : mockAccountBalanceRows;
         // hledger's report total; only the flat reports (expense/revenue
         // leaves, depth-1 assets/liabilities) whose rows don't overlap are
         // summed here.
-        const total =
+        const total = rows === netWorthReports?.summaryRows ? netWorthReports.summaryTotal :
           isExpense || isRevenue || (!reqBody.tree && reqBody.depth === 1 && query.includes("type:AL"))
             ? [{
                 commodity: "USD",
@@ -2062,11 +2088,11 @@ export async function mockLedgerApi(
         };
         break;
       case "GetNetWorthTimeseries":
-        body = { snapshots: mockNetWorthSnapshots };
+        body = { snapshots: netWorthReports?.snapshots ?? mockNetWorthSnapshots };
         break;
       case "GetNetWorthBreakdown":
         try {
-          body = mockNetWorthBreakdown(reqBody);
+          body = mockNetWorthBreakdown(reqBody, netWorth ?? mockNetWorth);
         } catch (err) {
           await route.fulfill({
             status: 400,
@@ -2077,7 +2103,7 @@ export async function mockLedgerApi(
         }
         break;
       case "GetCreditUtilization":
-        body = mockCreditUtilization;
+        body = creditUtilization ?? netWorthReports?.creditUtilization ?? mockCreditUtilization;
         break;
       case "GetIncomeStatementTimeseries":
         body = mockIncomeStatementTimeseries;

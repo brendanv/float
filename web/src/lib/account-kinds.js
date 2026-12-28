@@ -1,6 +1,8 @@
 // Account types ("kind" in the API; `type` is hledger's own type letter):
 // looking up what applies to an account, and suggesting types from names.
+import { ledgerClient } from "@/client.js";
 import { AccountSection } from "@/gen/float/v1/ledger_pb.js";
+import { queryKeys } from "@/query-keys.js";
 import { accountType, accountTypeFromCode, splitAccount } from "./accounts.js";
 
 const SECTION_BY_TYPE = { asset: AccountSection.ASSETS, liability: AccountSection.LIABILITIES };
@@ -9,6 +11,20 @@ const SECTION_BY_TYPE = { asset: AccountSection.ASSETS, liability: AccountSectio
 const SECTION_ROOT = /^(assets?|liabilit(y|ies))$/i;
 
 const UNSET = { kind: "", liquid: false, creditLimit: undefined };
+
+// accountKindsQuery is the React Query options object for the catalog.
+export function accountKindsQuery() {
+  return {
+    queryKey: queryKeys.accountKinds(),
+    queryFn: () => ledgerClient.listAccountKinds({}),
+  };
+}
+
+// kindLabel returns a type's label; a slug that isn't in the catalog (from a
+// hand-edited journal) is shown as it is.
+export function kindLabel(kinds, slug) {
+  return kinds.find((k) => k.slug === slug)?.label ?? slug;
+}
 
 export function parentAccount(name) {
   return splitAccount(name).parents.slice(0, -1);

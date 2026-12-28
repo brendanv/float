@@ -12,21 +12,23 @@ Generate a complete float data directory with fake but realistic transactions us
 | File | Description |
 |------|-------------|
 | `config.toml` | Server on port 8080, 3 bank profiles |
-| `accounts.journal` | Account declarations (assets, liabilities, expenses, income, equity) |
-| `prices.journal` | Empty prices file |
+| `accounts.journal` | Account declarations (assets, liabilities, expenses, income, equity), with account types, liquidity and a credit limit on the assets and liabilities |
+| `prices.journal` | Weekly prices of the two funds held (VTI, VTTHX) |
 | `main.journal` | Include directives for all files |
 | `rules/chase-checking.rules` | CSV import rules for checking account |
 | `rules/chase-savings.rules` | CSV import rules for savings account |
 | `rules/amex-credit.rules` | CSV import rules for credit card |
 | `YYYY/MM.journal` | One file per requested month with ~25 transactions each |
 
-Each month includes: two payroll deposits, rent, utilities, gas, groceries, streaming subscriptions, restaurant meals, shopping (credit card), a credit card payoff, and savings interest.
+The opening balances include a house with a mortgage, a brokerage and a retirement account, so Reports › Net worth has something in every section.
+
+Each month includes: two payroll deposits with a retirement contribution, a mortgage payment, a fund purchase, utilities, gas, groceries, streaming subscriptions, restaurant meals, shopping (credit card), payment of last month's credit card statement, and savings interest; every quarter the house gets a new value. The current month stops at today.
 
 ## Step 1 — Determine arguments
 
 Ask or infer from context:
 - **Output directory** — where to write files. Use `./data` unless the user specifies otherwise or a data directory is already referenced in the conversation.
-- **Months** — how many months of history to generate. Default 6; use a higher number (12–24) if the user wants a richer dataset.
+- **Months** — how many months of history to generate. Default 15, which fills one-year reports; use a higher number (24–60) if the user wants longer ranges.
 - **Seed** — omit unless the user wants reproducible output.
 
 ## Step 2 — Run the script
@@ -38,10 +40,10 @@ go run ./scripts/gen-fake-data \
   [-seed <SEED>]
 ```
 
-Example for a fresh `./data` directory with 12 months:
+Example for a fresh `./data` directory with two years:
 
 ```bash
-go run ./scripts/gen-fake-data -output-dir ./data -months 12
+go run ./scripts/gen-fake-data -output-dir ./data -months 24
 ```
 
 ## Step 3 — Validate with hledger
