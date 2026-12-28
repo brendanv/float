@@ -47,6 +47,9 @@ func (h *Handler) aiClient() (*ai.Client, error) {
 	if h.AIBaseURL != "" {
 		opts = append(opts, ai.WithBaseURL(h.AIBaseURL))
 	}
+	if h.AIDecisionsURL != "" {
+		opts = append(opts, ai.WithDecisionsURL(h.AIDecisionsURL))
+	}
 	return ai.NewClient(key, h.effectiveAIModel(), opts...), nil
 }
 
@@ -57,10 +60,12 @@ func (h *Handler) GetAIConfig(ctx context.Context, req *connect.Request[floatv1.
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("server has no config loaded"))
 	}
 	return connect.NewResponse(&floatv1.GetAIConfigResponse{
-		Model:          cfg.AI.Model,
-		EffectiveModel: h.effectiveAIModel(),
-		Prompt:         cfg.AI.Prompt,
-		Enabled:        os.Getenv("OPENROUTER_API_KEY") != "",
+		Model:                cfg.AI.Model,
+		EffectiveModel:       h.effectiveAIModel(),
+		Prompt:               cfg.AI.Prompt,
+		Enabled:              os.Getenv("OPENROUTER_API_KEY") != "",
+		DecisionModel:        cfg.AI.DecisionModel,
+		DefaultDecisionModel: ai.DefaultDecisionModel,
 	}), nil
 }
 
@@ -118,6 +123,35 @@ func (h *Handler) SetAIModel(ctx context.Context, req *connect.Request[floatv1.S
 
 	slogctx.FromContext(ctx).InfoContext(ctx, "updated AI model", "model", req.Msg.Model)
 	return connect.NewResponse(&floatv1.SetAIModelResponse{}), nil
+}
+
+// SetAIDecisionModel sets the decision model SuggestCategories may ask. An empty
+// model turns that off, so no transaction is sent to one.
+func (h *Handler) SetAIDecisionModel(ctx context.Context, req *connect.Request[floatv1.SetAIDecisionModelRequest]) (*connect.Response[floatv1.SetAIDecisionModelResponse], error) {
+	if h.loadCfg() == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("server has no config loaded"))
+	}
+	if h.configPath == "" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("server config path not set"))
+	}
+	model := strings.TrimSpace(req.Msg.Model)
+
+	err := h.lock.DoConfig(ctx, "set AI decision model", []string{h.configPath}, func() error {
+		cur := h.loadCfg()
+		newCfg := *cur
+		newCfg.AI.DecisionModel = model
+		if err := config.Save(h.configPath, &newCfg); err != nil {
+			return fmt.Errorf("save config: %w", err)
+		}
+		h.cfg.Store(&newCfg)
+		return nil
+	})
+	if err != nil {
+		return nil, rpcErr(ctx, err, "set AI decision model failed")
+	}
+
+	slogctx.FromContext(ctx).InfoContext(ctx, "updated AI decision model", "model", model)
+	return connect.NewResponse(&floatv1.SetAIDecisionModelResponse{}), nil
 }
 
 // SuggestRules fetches transactions (by FID list or hledger query), then asks

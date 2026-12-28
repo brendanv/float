@@ -6,7 +6,7 @@ ConnectRPC handler implementing `LedgerService`. This is the main application se
 
 `Handler` holds references to the hledger client, txlock, data directory, config path, generation cache, a recently-used-accounts LRU, gitsnap repo, in-memory config, and log broadcaster. Construct it with `NewHandler(...)` from `cmd/floatd`.
 
-RPCs are grouped by feature area, one file each: `handler.go` (the `Handler` type, constructor, config load/save, `RunHledgerQuery`), `handler_cache.go` (cache keys and `cached*`/`filtered*` helpers), `handler_convert.go` (shared `toProto*` conversions), and `handler_<area>.go` for `queries`, `transactions` (incl. bulk edit/delete), `timeseries`, `net_worth_breakdown`, `credit_utilization`, `portfolio`, `accounts`, `account_metadata`, `prices`, `snapshots`, `bank_profiles`, `imports`, `structured_import`, `rules`, `templates`, `documents` (plus `document_links` for the shared link helpers), `transfers`, `ai`, `general_config` and `logs`; Stripe lives in `stripe*.go`, the background loop in `daily_update.go` and automatic price updates in `price_update.go`. Tests mirror the same split (`handler_<area>_test.go`), with shared fixtures and handler constructors in `handler_test.go`.
+RPCs are grouped by feature area, one file each: `handler.go` (the `Handler` type, constructor, config load/save, `RunHledgerQuery`), `handler_cache.go` (cache keys and `cached*`/`filtered*` helpers), `handler_convert.go` (shared `toProto*` conversions), and `handler_<area>.go` for `queries`, `transactions` (incl. bulk edit/delete), `timeseries`, `net_worth_breakdown`, `credit_utilization`, `portfolio`, `accounts`, `account_metadata`, `prices`, `snapshots`, `bank_profiles`, `imports`, `structured_import`, `rules`, `templates`, `documents` (plus `document_links` for the shared link helpers), `transfers`, `ai`, `suggest_categories`, `general_config` and `logs`; Stripe lives in `stripe*.go`, the background loop in `daily_update.go` and automatic price updates in `price_update.go`. Tests mirror the same split (`handler_<area>_test.go`), with shared fixtures and handler constructors in `handler_test.go`.
 
 All accounting queries delegate to `internal/hledger`. All journal/config/rules/import mutations must run in `lock.Do(ctx, "message", fn)` unless they are purely read-only.
 
@@ -24,6 +24,7 @@ Current cached families include:
 - `lots:<sorted-query>` (not warmed)
 - `aregister:<account>:<sorted-query>`
 - `accounts`, `closedaccounts`, `tags`, `payees`
+- `categorizehistory` (the `categorize.History` index of reviewed transactions; not warmed)
 - `networth:<begin>:<end>`
 - `networthbreakdown:<interval>:<begin>:<end>` (interval `day`, `week` or `month`)
 - `incomestmt:<begin>:<end>`
@@ -51,7 +52,7 @@ Pagination (`limit`/`offset`) is applied after loading/caching the full hledger 
 
 ## RPC Categories
 
-**Cached queries:** `ListTransactions`, `GetBalances`, `GetAccountRegister`, `ListLots`, `ListAccounts`, `ListTags`, `ListPayees`, `GetNetWorthTimeseries`, `GetNetWorthBreakdown`, `GetCreditUtilization`, `GetIncomeStatementTimeseries`, portfolio timeseries helpers.
+**Cached queries:** `ListTransactions`, `GetBalances`, `GetAccountRegister`, `ListLots`, `ListAccounts`, `ListTags`, `ListPayees`, `GetNetWorthTimeseries`, `GetNetWorthBreakdown`, `GetCreditUtilization`, `GetIncomeStatementTimeseries`, `SuggestCategories` (transactions, accounts and history index; model answers separately, see AI), portfolio timeseries helpers.
 
 **Read/query helpers with limited or no cache:** `GetPortfolioHoldings` (uses balances plus `prices.journal`), `GetBalanceAssertionStatus`, `FindUnmatchedTransfers`, `ListPrices`, `ListAccountDeclarations`, `ListAccountKinds`, `ListSnapshots`, `GetSnapshotDiff`, `ListBankProfiles`, `GetBankProfileContent`, `PreviewImport`, `ImportStructuredTransactions` with `dry_run`, `GetImportedTransactions`, `ListImports`, `GetImportFile`, `ListRules`, `PreviewApplyRules`, `ListDocuments`/`GetDocument`/`GetDocumentContent` (link state from the cached `transactions:(nil)`), settings reads, `RunHledgerQuery`, `ExportJournal`, and `StreamLogs`.
 
@@ -135,6 +136,13 @@ Shared plumbing: `stripePrereqs` (config + `STRIPE_SECRET_KEY` FailedPreconditio
 ### AI
 
 AI handlers use `internal/ai` and OpenRouter via `OPENROUTER_API_KEY`. They can suggest rules for transactions, flag existing rules that are duplicates/contradictions/combinable (`FindRuleIssues`, read-only — it does not modify rules), translate natural language into hledger query tokens, and answer questions by running hledger and summarizing the output. Model/prompt config is persisted in `config.toml`.
+
+`SuggestCategories` (`handler_suggest_categories.go`, read-only) ranks category accounts for 1–25 fids with `internal/categorize`, which owns the tiers, thresholds and `confident`; the handler only loads data once per request, fans out (at most 4 at once, 10s of model time each) and converts. An unknown fid, a split or a failed model call is reported in that transaction's `unavailable`, never as a request error.
+
+- The model is asked only if `OPENROUTER_API_KEY` and `[ai] decision_model` (`SetAIDecisionModel`, empty = off by default) are both set; otherwise rules and history still answer and nothing is sent. What is sent is described in `internal/categorize/CLAUDE.md` and to the user in Settings › AI; keep the two in step.
+- Model answers live in `Handler.modelAnswers` (a bounded `categorize.AnswerCache`), not `h.cache`: every approval bumps the generation, which would re-ask for all remaining transactions.
+- Failures are logged at Warn with the fid only, never the transaction.
+- It is not an MCP tool: an agent can judge categories itself from `list_transactions`.
 
 ### Snapshots
 

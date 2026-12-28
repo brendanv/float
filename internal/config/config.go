@@ -64,6 +64,9 @@ func (p PriceUpdate) IntervalDays() int {
 type AIConfig struct {
 	Model  string `toml:"model"`  // OpenRouter model ID; empty = use default
 	Prompt string `toml:"prompt"` // User-defined guidelines prepended to AI system prompts
+	// DecisionModel is the OpenRouter ID of the decision model asked for category
+	// suggestions; empty = off, so no transactions are sent to one.
+	DecisionModel string `toml:"decision_model"`
 }
 
 type StripeLinkedAccount struct {

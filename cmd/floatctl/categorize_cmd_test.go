@@ -208,7 +208,7 @@ func TestRunCategorizeEvalHistoryOnly(t *testing.T) {
 			t.Errorf("output is missing %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "model only") {
+	if strings.Contains(out, "model only") || strings.Contains(out, "tiered") {
 		t.Errorf("output has model results:\n%s", out)
 	}
 	files, err := os.ReadDir(dir)
@@ -229,6 +229,7 @@ func TestRunCategorizeEvalModel(t *testing.T) {
 		"All (3) top-1 top-3 coverage most used 33.3% (1) 33.3% (1) 100.0% (3) history only 33.3% (1) 33.3% (1) 33.3% (1)" +
 			" model only 66.7% (2) 100.0% (3) 100.0% (3) tiered 100.0% (3) 100.0% (3) 100.0% (3)",
 		"New merchants (2)",
+		"Preselected by tiered: 1, right for 100.0% (1) of those.",
 		"0.7 - 0.9 3 66.7% (2)",
 		"Failed: 0",
 		"Tokens: 300 in, 3 out",

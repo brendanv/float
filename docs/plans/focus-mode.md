@@ -1,7 +1,7 @@
 # Plan: Focus mode for reviewing transactions, backed by a decision model
 
-Status: PR 1 (client and backtest) first; its results decide whether the model
-tier goes into PR 2.
+Status: PR 1 (client and backtest) is merged. The [backtest](#backtest-results)
+justified the model tier, so PR 2 ships it, with two rules changed by the results.
 
 ## Goal
 
@@ -21,8 +21,9 @@ A category guess comes from the first tier that can answer:
 
 1. **Rule**: `rules.Match`. Mostly for transactions imported before the rule existed.
 2. **History**: reviewed transactions with the same payee or normalized
-   description. If they consistently use one category, that is the answer.
-3. **Decision model**: Jev picks from the user's own category accounts.
+   description, ranked by how often each category was used.
+3. **Decision model**: Jev picks from the user's own category accounts. Asked
+   only about merchants with no history at all.
 
 Tiers 1 and 2 are free, local and instant, so focus mode works with no API key,
 and only unfamiliar merchants leave the machine.
@@ -103,6 +104,44 @@ tiers 1 and 2; nothing later depends on the model. The eval also sets the
 threshold for preselecting a guess and shows how often a wrong guess is a
 confident one.
 
+### Backtest results
+
+Run on 2,500 reviewed transactions from a real ledger:
+
+| | top-1 | top-3 |
+|---|---|---|
+| New merchants (336): most used | 11.3% | 32.4% |
+| New merchants (336): Jev | 69.3% | 83.0% |
+| Seen merchants (2,164): history | 99.6% | 99.7% |
+| Seen merchants (2,164): Jev | 99.1% | 99.4% |
+
+Jev's accuracy by confidence, seen and new merchants together:
+
+| Confidence | Guesses | Right |
+|---|---|---|
+| < 0.5 | 97 | 20.6% |
+| 0.5–0.7 | 42 | 52.4% |
+| 0.7–0.9 | 83 | 84.3% |
+| >= 0.9 | 2,278 | 99.5% |
+
+Latency was p50 139 ms and p95 248 ms, the whole run cost $0.23, no request
+failed, and "none" was chosen for 2.9%.
+
+What follows from it:
+
+- **The model is worth having for new merchants**, by a wide margin over the
+  baseline. That was the condition for continuing.
+- **Ask the model only when history has no match**, not whenever history is
+  indecisive. History was decisive for 2,019 of the seen merchants and right for
+  99.9% of those. For the other 145 its first guess was right 139 times; asking
+  Jev instead got 138. So the model adds nothing there, and skipping it sends less.
+- **Preselect a model guess only at probability >= 0.9.** Below that it is wrong
+  too often to be one Enter away from approval.
+
+Most confident guesses in the second table are for seen merchants, so 99.5%
+may overstate how reliable >= 0.9 is for new ones. Another reason to preselect only,
+never approve.
+
 ## PR 2: `SuggestCategories` RPC and settings
 
 ```proto
@@ -113,13 +152,13 @@ message SuggestCategoriesRequest { repeated string fids = 1; } // at most 25
 message CategorySuggestions {
   string fid = 1;
   repeated CategoryCandidate candidates = 2; // best first, at most 9
-  bool confident = 3;       // top candidate passes the preselect threshold
+  bool confident = 3;       // top candidate is good enough to preselect
   string unavailable = 4;   // why there are none, e.g. a split or a model error
 }
 message CategoryCandidate {
   string account = 1;
-  double probability = 2;       // model only
-  SuggestionSource source = 3;  // RULE, HISTORY, MODEL
+  SuggestionSource source = 2;  // RULE, HISTORY, MODEL
+  double probability = 3;       // model only
   string rule_id = 4;
   int32 history_count = 5;
 }
@@ -127,6 +166,11 @@ message CategoryCandidate {
 
 - Only transactions with a clear category posting (`rules.CategoryPostingIndex`)
   get guesses. Splits and account-to-account transfers go to the full editor.
+- `confident` means a rule matched, history is decisive, or the model's first
+  guess has probability >= 0.9 and it didn't answer "none". The decision lives in
+  `internal/categorize`.
+- Closed accounts are never suggested from history; past transactions in them
+  don't count as a match. Open clearing accounts like `equity:transfers` are fine.
 - About 4 model calls in parallel. One failure affects one transaction, never the
   whole response.
 - Model answers are cached in memory by FID, transaction content and model, **not**
@@ -144,7 +188,9 @@ message CategoryCandidate {
 `update_unknown_account` only touches accounts containing "unknown", and
 `UpdateTransaction` replaces all postings. `BulkEditTransactions` with
 `set_category_account` + `mark_reviewed` is a single snapshot and keeps tags,
-comments and documents.
+comments and documents. It rejects asset and liability accounts: with one, no
+category posting would be left for undo to change back. Account search on the page
+leaves them out too; use the full editor for those.
 
 **Page** `/focus`, reached from the Overview review notice and the Transactions
 "Needs review" view:
@@ -160,7 +206,10 @@ comments and documents.
 
 - The queue is a snapshot of unreviewed FIDs taken on entry, newest first, with a
   progress count and an end screen. "Later" moves a card to the back.
-- Enter does nothing while the category is unknown and no guess is confident.
+- A category that is already set and isn't `unknown` is preselected; otherwise a
+  confident guess is. With neither, nothing is preselected and Enter does nothing.
+- "Later" has a clock icon: it is → on a keyboard but a left swipe on a phone, so
+  an arrow would mislead.
 - Guesses load ahead in batches; a card never waits for them, and account search
   always works.
 - Advance immediately and send writes one at a time in the background, because

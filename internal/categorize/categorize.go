@@ -21,6 +21,11 @@ const (
 	SourceModel   Source = "model"
 )
 
+// confidentProbability is the lowest model probability worth preselecting. In
+// backtests, guesses at or above it were nearly always right and those below
+// it often weren't.
+const confidentProbability = 0.9
+
 // Guess is one suggested category account.
 type Guess struct {
 	Account      string
@@ -41,8 +46,7 @@ type Result struct {
 	Truncated bool // the model didn't see the whole request
 	Usage     ai.DecisionUsage
 
-	// Reason explains missing guesses. It is also set when the model gave no
-	// answer and Guesses fell back to history.
+	// Reason explains missing guesses, or a NoneFits.
 	Reason string
 	Err    error // set when the model call failed
 }
@@ -105,14 +109,16 @@ func splitDescription(txn hledger.Transaction) (payee, raw string) {
 type Suggester struct {
 	Rules    []rules.Rule
 	History  *History
-	Accounts []string // categories the model may pick: open income and expense accounts
-	Decider  Decider  // nil = rules and history only
+	Accounts []string        // categories the model may pick: open income and expense accounts
+	Closed   map[string]bool // accounts history must not suggest
+	Decider  Decider         // nil = rules and history only
 	Model    string
+	Answers  *AnswerCache // reuses model answers; nil = ask every time
 }
 
-// Suggest runs the tiers on txn and stops at the first that answers. When
-// history is inconclusive and the model has no guess, the result is history's
-// ranking plus the reason.
+// Suggest runs the tiers on txn and stops at the first that has a guess. The
+// model is only asked about merchants history has never seen: for the others,
+// even an indecisive history is as good and sends nothing.
 func (s *Suggester) Suggest(ctx context.Context, txn hledger.Transaction) Result {
 	t, ok := NewTarget(txn)
 	if !ok {
@@ -121,22 +127,47 @@ func (s *Suggester) Suggest(ctx context.Context, txn hledger.Transaction) Result
 	if r := rules.Match(s.Rules, t.Description, t.SourceAccount); r != nil && r.Account != "" && !isUnknown(r.Account) {
 		return Result{Guesses: []Guess{{Account: r.Account, Source: SourceRule, RuleID: r.ID}}}
 	}
-	history := s.History.Lookup(t, "")
-	if history.Decisive || s.Decider == nil {
+	history := s.History.lookup(t, "", s.Closed)
+	if history.Matches > 0 || s.Decider == nil {
 		return history
 	}
-	return Combine(history, s.FromModel(ctx, t, ""))
+	return Combine(history, s.askModel(ctx, txn.FID, t))
 }
 
-// Combine merges the history and model results for one transaction: history if
-// decisive, else the model, else whatever history has.
+// Combine picks between the history and model results for one transaction the
+// way Suggest does: history if it has any match, else the model.
 func Combine(history, model Result) Result {
-	if history.Decisive {
+	if history.Matches > 0 {
 		return history
 	}
-	model.Matches = history.Matches
-	if len(model.Guesses) == 0 {
-		model.Guesses = history.Guesses
-	}
 	return model
+}
+
+// Confident reports whether the first guess is reliable enough to preselect.
+func (r Result) Confident() bool {
+	if len(r.Guesses) == 0 {
+		return false
+	}
+	switch g := r.Guesses[0]; g.Source {
+	case SourceRule:
+		return true
+	case SourceHistory:
+		return r.Decisive
+	case SourceModel:
+		return g.Probability >= confidentProbability && !r.NoneFits
+	}
+	return false
+}
+
+// CategoryAccounts returns the full names of the income and expense accounts
+// that aren't in closed. It takes a flat list or a tree of accounts.
+func CategoryAccounts(accounts []*hledger.AccountNode, closed map[string]bool) []string {
+	var names []string
+	for _, a := range accounts {
+		if (a.Type == hledger.AccountTypeRevenue || a.Type == hledger.AccountTypeExpense) && !closed[a.FullName] {
+			names = append(names, a.FullName)
+		}
+		names = append(names, CategoryAccounts(a.Children, closed)...)
+	}
+	return names
 }

@@ -142,27 +142,25 @@ func loadEvalSet(ctx context.Context, client *hledger.Client, n int) (*evalSet, 
 	if err != nil {
 		return nil, fmt.Errorf("fetch accounts: %w", err)
 	}
-	closed, err := client.ClosedAccounts(ctx)
+	closedNames, err := client.ClosedAccounts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("fetch closed accounts: %w", err)
 	}
-
-	set := &evalSet{history: categorize.NewHistory(txns)}
-	isCategory := make(map[string]bool)
-	for _, a := range nodes {
-		if a.Type != hledger.AccountTypeRevenue && a.Type != hledger.AccountTypeExpense {
-			continue
-		}
-		isCategory[a.FullName] = true
-		if !slices.Contains(closed, a.FullName) {
-			set.accounts = append(set.accounts, a.FullName)
-		}
+	closed := make(map[string]bool)
+	for _, name := range closedNames {
+		closed[name] = true
 	}
+
+	set := &evalSet{
+		history:  categorize.NewHistory(txns),
+		accounts: categorize.CategoryAccounts(nodes, closed),
+	}
+	openOrClosed := categorize.CategoryAccounts(nodes, nil)
 
 	slices.SortStableFunc(txns, func(a, b hledger.Transaction) int { return cmp.Compare(b.Date, a.Date) })
 	for _, txn := range txns {
 		truth, ok := categorize.ReviewedCategory(txn)
-		if !ok || !isCategory[truth] {
+		if !ok || !slices.Contains(openOrClosed, truth) {
 			continue
 		}
 		target, ok := categorize.NewTarget(txn)
@@ -192,7 +190,9 @@ func runEval(ctx context.Context, s *categorize.Suggester, set *evalSet, concurr
 		items[i] = evalItem{
 			truth:    set.truths[i],
 			mostUsed: s.History.MostUsed(t, set.accounts, t.Date),
-			history:  s.History.Lookup(t, t.Date),
+			// Includes closed accounts, which Suggest leaves out: they were
+			// open at the time.
+			history: s.History.Lookup(t, t.Date),
 		}
 	}
 	if s.Decider == nil {
@@ -277,6 +277,7 @@ merchants; history has nothing to go on there, so it always scores 0.
 	if r.bands == nil {
 		return
 	}
+	p("Preselected by tiered: %d, right for %s of those.\n", r.preselected, percent(r.preselectedRight, r.preselected))
 
 	p("\nModel accuracy by confidence (its top guess, where it made one)\n")
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
