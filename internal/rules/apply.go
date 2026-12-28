@@ -3,6 +3,7 @@ package rules
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/brendanv/float/internal/hledger"
@@ -200,15 +201,8 @@ func buildApplyInput(m RuleMatch) (journal.TransactionInput, journal.SourceLocat
 		}
 	}
 
-	if len(changes.AddTags) > 0 {
-		merged := make(map[string]string)
-		for k, v := range input.Tags {
-			merged[k] = v
-		}
-		for k, v := range changes.AddTags {
-			merged[k] = v
-		}
-		input.Tags = merged
+	for k, v := range changes.AddTags {
+		input.AddTag(k, v)
 	}
 
 	if changes.MarkReviewed != nil && *changes.MarkReviewed {
@@ -273,13 +267,10 @@ func buildChangeSet(rule Rule, txn hledger.Transaction) ChangeSet {
 
 	if len(rule.Tags) > 0 {
 		// Only include tags that are new or have a different value.
-		existingTags := make(map[string]string)
-		for _, kv := range txn.Tags {
-			existingTags[kv[0]] = kv[1]
-		}
+		// A tag can occur more than once; any of its values counts.
 		newTags := make(map[string]string)
 		for k, v := range rule.Tags {
-			if existing, ok := existingTags[k]; !ok || existing != v {
+			if !slices.Contains(txn.Tags, [2]string{k, v}) {
 				newTags[k] = v
 			}
 		}

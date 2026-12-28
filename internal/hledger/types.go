@@ -111,13 +111,30 @@ type CostBasis struct {
 	Cost  *Amount `json:"cbCost"`
 }
 
+// Posting.Real values. Virtual postings are written "(account)" and need not
+// balance; balanced virtual ones "[account]" and balance among themselves.
+// Account holds the name without the brackets.
+const (
+	RealPosting            = "RealPosting"
+	VirtualPosting         = "VirtualPosting"
+	BalancedVirtualPosting = "BalancedVirtualPosting"
+)
+
+// Transaction.Status and Posting.Status values. The two marks are independent
+// in the journal text.
+const (
+	StatusUnmarked = "Unmarked"
+	StatusPending  = "Pending" // !
+	StatusCleared  = "Cleared" // *
+)
+
 type Posting struct {
 	Account          string            `json:"paccount"`
 	Amounts          []Amount          `json:"pamount"`
 	Comment          string            `json:"pcomment"`
 	Tags             [][2]string       `json:"ptags"`
 	Status           string            `json:"pstatus"`
-	Real             string            `json:"preal"` // RealPosting, VirtualPosting, or BalancedVirtualPosting
+	Real             string            `json:"preal"`
 	TransactionIndex string            `json:"ptransaction_"`
 	Date             *string           `json:"pdate"`
 	Date2            *string           `json:"pdate2"`

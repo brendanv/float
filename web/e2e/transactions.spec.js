@@ -68,6 +68,67 @@ test("detail editor changes an amount and hledger rebalances", async ({ page, fl
   expect(await balanceOf(floatd, "liabilities:credit-card")).toEqual(["-671.70 USD"]);
 });
 
+test("editing and duplicating keep virtual postings and posting status marks", async ({ page, floatd }) => {
+  const { transaction } = await floatd.rpc("AddTransaction", {
+    date: "2026-02-21",
+    description: "Budgeted lunch",
+    postings: [
+      { account: "expenses:misc", commodity: "USD", quantity: "9.00", status: "Pending" },
+      { account: "liabilities:credit-card", commodity: "USD", quantity: "-9.00" },
+      { account: "assets:budget", commodity: "USD", quantity: "-9.00", type: "POSTING_TYPE_BALANCED_VIRTUAL" },
+      { account: "assets:budget:spent", commodity: "USD", quantity: "9.00", type: "POSTING_TYPE_BALANCED_VIRTUAL" },
+      { account: "memo:lunches", commodity: "MEAL", quantity: "1", type: "POSTING_TYPE_VIRTUAL" },
+    ],
+  });
+  const postings = (text) => text.split("\n").filter((l) => /^ {4}[^ ;]/.test(l));
+  // Not transactionBlock: the fixture has no blank line before the first
+  // transaction appended to it.
+  const block = () => {
+    const journal = floatd.readFile("2026/02.journal");
+    return journal.slice(journal.indexOf(`(${transaction.fid})`)).split("\n\n")[0];
+  };
+  const before = postings(block());
+  expect(before).toHaveLength(5);
+
+  // Inline edit: sends every posting back.
+  await page.goto("/#/transactions");
+  await rowFor(page, "Budgeted lunch").getByTitle("Click to edit description").click();
+  const input = page.locator("tbody input:not([type=checkbox])").first();
+  await input.fill("Budgeted dinner");
+  await input.press("Enter");
+  await expect(rowFor(page, "Budgeted dinner")).toBeVisible();
+  expect(block()).toContain("Budgeted dinner");
+  expect(postings(block())).toEqual(before);
+
+  // Full editor.
+  await rowFor(page, "Budgeted dinner").getByRole("button", { name: /^Edit / }).click();
+  const form = page.locator("tbody form");
+  await form.getByLabel("Posting 5 amount").fill("2");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+  expect(postings(block())).toEqual(before.map((l) => l.replace("1 MEAL", "2 MEAL")));
+
+  // A duplicate has the same kinds of postings, without the marks.
+  await rowFor(page, "Budgeted dinner").getByRole("button", { name: /^Edit / }).click();
+  await form.getByRole("button", { name: "Duplicate" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Description").fill("Budgeted copy");
+  // Brackets typed into the account field state the type as well.
+  await dialog.getByRole("combobox", { name: "Posting 5 account" }).click();
+  await page.locator('[data-slot="popover-content"]:visible [data-slot="command-input"]').fill("(memo:dinners)");
+  await page.getByText('Use "(memo:dinners)"').click();
+  await dialog.getByRole("button", { name: "Add transaction" }).click();
+  await expect(dialog).toHaveCount(0);
+  const copy = postings(transactionBlock(floatd.readFile("2026/02.journal"), "Budgeted copy"));
+  expect(copy.map((l) => l.trim().split(/\s{2,}/)[0])).toEqual([
+    "expenses:misc",
+    "liabilities:credit-card",
+    "[assets:budget]",
+    "[assets:budget:spent]",
+    "(memo:dinners)",
+  ]);
+});
+
 test("marking a transaction reviewed clears it from Needs review", async ({ page, floatd }) => {
   await page.goto("/#/transactions");
   const mark = rowFor(page, "Mystery Merchant").locator("button[data-slot=status-mark]");

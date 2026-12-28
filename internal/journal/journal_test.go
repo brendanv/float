@@ -543,6 +543,27 @@ func TestMigrateFIDs(t *testing.T) {
 			wantN: 3,
 		},
 		{
+			name:     "headers with secondary dates and other date forms",
+			includes: []string{"2026/01.journal"},
+			files: map[string]string{
+				"2026/01.journal": "2026-01-05=2026-01-07 ! SHOP\n    a  1\n    b\n\n2026/1/6=1/8 SHORT\n    a  1\n    b\n\n2026.01.07 DOTS\n    a  1\n    b\n\n2026-01-08=2026-01-09 (aa001100) CODED\n    a  1\n    b\n",
+			},
+			wantN: 3,
+			check: func(t *testing.T, dir string) {
+				data, _ := os.ReadFile(filepath.Join(dir, "2026/01.journal"))
+				for _, want := range []string{
+					`(?m)^2026-01-05=2026-01-07 ! \([0-9a-f]{8}\) SHOP$`,
+					`(?m)^2026/1/6=1/8 \([0-9a-f]{8}\) SHORT$`,
+					`(?m)^2026\.01\.07 \([0-9a-f]{8}\) DOTS$`,
+					`(?m)^2026-01-08=2026-01-09 \(aa001100\) CODED$`,
+				} {
+					if !regexp.MustCompile(want).Match(data) {
+						t.Errorf("no line matches %s:\n%s", want, data)
+					}
+				}
+			},
+		},
+		{
 			name:     "generated fid is valid hex",
 			includes: []string{"2026/01.journal"},
 			files: map[string]string{

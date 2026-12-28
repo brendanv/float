@@ -150,7 +150,7 @@ Reports › Net worth draws everything below the hero from one `GetNetWorthBreak
 
 Build hledger query tokens from UI values with `src/lib/hledger-query.js`: `payee:`/`desc:`/`tag:` values are regexes, so literal names must go through `escapeRegex`/`exactRegex` (e.g. `SQ *COFFEE`), and `dateRangeQuery` handles open-ended ranges. `isHledgerQuery` decides whether search text is a raw hledger query (sent as tokens, shown in mono) or literal description text.
 
-`UpdateTransaction` replaces all postings: send every posting's `comment` back (`fieldsFromPosting` → `toPostingInput` carry it) or it is deleted. `toPostingInput` also owns commodity defaults: a blank commodity with a quantity becomes `DEFAULT_COMMODITY` (`USD`, the placeholder the fields show), and a posting with no quantity sends no commodity (auto-balance). An empty `comment`/`tags` keeps the existing value; set `replaceComment`/`replaceTags` to clear.
+`UpdateTransaction` replaces all postings: send every posting's `comment` back (`fieldsFromPosting` → `toPostingInput` carry it) or it is deleted. The same goes for `type` (virtual postings) and `status` (a posting's own mark), which `toPostingInput` always sends (except the type of an account typed in hledger's `(…)`/`[…]` brackets, which says it already): floatd refuses the update if they are missing on a transaction that has virtual or marked postings. `toPostingInput` also owns commodity defaults: a blank commodity with a quantity becomes `DEFAULT_COMMODITY` (`USD`, the placeholder the fields show), and a posting with no quantity sends no commodity (auto-balance). An empty `comment`/`tags` keeps the existing value; set `replaceComment`/`replaceTags` to clear.
 
 ## Content Security Policy
 

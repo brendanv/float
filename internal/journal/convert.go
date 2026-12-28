@@ -35,6 +35,11 @@ func HledgerTxnToInput(t hledger.Transaction) (TransactionInput, error) {
 		return TransactionInput{}, fmt.Errorf("parse date %q: %w", t.Date, err)
 	}
 
+	date2, err := secondaryDate(t)
+	if err != nil {
+		return TransactionInput{}, err
+	}
+
 	// Normalize hledger's "Unmarked" to "" to match TransactionInput convention.
 	status := t.Status
 	if status == "Unmarked" {
@@ -43,6 +48,7 @@ func HledgerTxnToInput(t hledger.Transaction) (TransactionInput, error) {
 
 	return TransactionInput{
 		Date:        date,
+		Date2:       date2,
 		Description: t.Description,
 		Comment:     strings.TrimSpace(t.Comment),
 		Status:      status,
