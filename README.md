@@ -147,7 +147,7 @@ If you're writing a script (or pointing an agent at float) to turn some export i
 
 ## Connecting an agent (MCP)
 
-floatd serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` (streamable HTTP), so agents like Claude Code can read and edit your ledger through a small set of tools: listing transactions, running read-only hledger reports, importing transactions (with dry runs), editing and deleting them, categorization rules, and the statements and receipts you've uploaded (an agent can read a PDF or photo, import its transactions, and link them to it). With auth on, the endpoint takes the same passphrase as a bearer token (the web UI's cookie isn't accepted):
+floatd serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` (streamable HTTP), so agents like Claude Code can read and edit your ledger through a small set of tools: listing transactions, running read-only hledger reports, net worth by account type and credit utilization, importing transactions (with dry runs), editing and deleting them, categorization rules, and the statements and receipts you've uploaded (an agent can read a PDF or photo, import its transactions, and link them to it). With auth on, the endpoint takes the same passphrase as a bearer token (the web UI's cookie isn't accepted):
 
 ```bash
 claude mcp add --transport http float http://localhost:8080/mcp \

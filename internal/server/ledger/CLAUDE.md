@@ -93,7 +93,7 @@ To bound the work it rejects (InvalidArgument) more than 400 daily or weekly per
 
 `GetCreditUtilization` (`handler_credit_utilization.go`) picks the accounts in Go: open accounts of type L whose nearest limit parses. `tag:float-credit-limit` would also match an empty or unparsable limit and count its balance as used against no limit. It then asks hledger for exactly those accounts (`acct:^(…)$`) through `cachedBalancesValued`, so the used total and valuation are hledger's; only the sign is flipped. Limits are metadata, added exactly by `accountkind.SumLimits`. There is one entry, and one report valued in that commodity, per commodity that limits are set in, so currencies are never mixed. A limit counts once, on the account that sets it (`Metadata.CreditLimitAccount`), and covers its sub-accounts except those with their own.
 
-Neither is an MCP tool: agents can run the same reports with `run_hledger_query`.
+Both are MCP tools (`get_net_worth_breakdown`, `get_credit_utilization`); `internal/server/mcpserver/CLAUDE.md` says why.
 
 ### Imports and Bank Profiles
 

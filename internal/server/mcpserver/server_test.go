@@ -200,7 +200,7 @@ func TestListTools(t *testing.T) {
 		}
 	}
 	want := []string{
-		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "get_document", "import_structured_transactions", "list_documents", "list_rules",
+		"add_rule", "apply_rules", "bulk_delete_transactions", "bulk_edit_transactions", "delete_rule", "get_credit_utilization", "get_document", "get_net_worth_breakdown", "import_structured_transactions", "list_documents", "list_rules",
 		"list_transactions", "preview_apply_rules", "run_hledger_query", "update_document", "update_rule", "update_transaction",
 	}
 	if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, want) {
@@ -220,6 +220,8 @@ func TestListTools(t *testing.T) {
 		{"delete_rule", false, true, true, true},
 		{"list_documents", true, false, false, true},
 		{"get_document", true, false, false, true},
+		{"get_net_worth_breakdown", true, false, false, true},
+		{"get_credit_utilization", true, false, false, true},
 		{"update_document", false, true, true, true},
 	} {
 		a := byName[tc.name].Annotations
@@ -246,6 +248,12 @@ func TestListTools(t *testing.T) {
 	for _, want := range []string{`"id"`, `"first_page"`, `"max_pages"`, "next_first_page"} {
 		if !strings.Contains(string(schema), want) {
 			t.Errorf("get_document schema missing %s:\n%s", want, schema)
+		}
+	}
+	schema, _ = json.Marshal(byName["get_net_worth_breakdown"].InputSchema)
+	for _, want := range []string{`"begin"`, "Day after the last day", "tomorrow to include today", "REPORT_INTERVAL_MONTH", "a month by default"} {
+		if !strings.Contains(string(schema), want) {
+			t.Errorf("get_net_worth_breakdown schema missing %s:\n%s", want, schema)
 		}
 	}
 	schema, _ = json.Marshal(byName["update_rule"].InputSchema)
@@ -306,6 +314,192 @@ func TestReadTools(t *testing.T) {
 			t.Errorf("unknown field error = %q", errText)
 		}
 	})
+}
+
+// typedAccounts gives accounts types, liquidity and credit limits.
+const typedAccounts = `account assets:bank  ; float-kind: cash, float-liquid: yes
+account assets:broker  ; float-kind: investments, float-liquid: yes
+account liabilities:cards  ; float-kind: credit-card, float-liquid: yes, float-credit-limit: 10000 USD
+account liabilities:cards:store  ; float-credit-limit: 500 USD
+account liabilities:home  ; float-kind: mortgage, float-liquid: no
+`
+
+const typedJournal = `include accounts.journal
+
+P 2025-12-31 VTI 100 USD
+P 2026-02-27 VTI 110 USD
+
+2025-12-15 Opening
+    assets:bank               5000.00 USD
+    assets:broker                  10 VTI
+    liabilities:cards:visa    -300.00 USD
+    liabilities:cards:amex    -200.00 USD
+    liabilities:cards:store     50.00 USD
+    liabilities:home       -200000.00 USD
+    liabilities:friend         -40.00 USD
+    equity:opening
+
+2026-01-20 Mortgage
+    liabilities:home          1000.00 USD
+    assets:bank
+
+2026-02-20 Pay the card
+    liabilities:cards:visa     100.00 USD
+    assets:bank
+`
+
+// connectTyped returns a session on typedJournal.
+func connectTyped(t *testing.T) *mcp.ClientSession {
+	t.Helper()
+	endpoint, dir := startMCP(t, typedJournal)
+	if err := os.WriteFile(filepath.Join(dir, "accounts.journal"), []byte(typedAccounts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return connectMCP(t, endpoint, testPassphrase)
+}
+
+// amountLists renders a list of protojson AmountLists, one string per period.
+func amountLists(v any) []string {
+	var out []string
+	for _, period := range v.([]any) {
+		amounts, _ := period.(map[string]any)["amounts"].([]any)
+		out = append(out, amountText(amounts))
+	}
+	return out
+}
+
+func amountText(amounts []any) string {
+	var parts []string
+	for _, a := range amounts {
+		m := a.(map[string]any)
+		parts = append(parts, m["quantity"].(string)+" "+m["commodity"].(string))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func TestNetWorthBreakdownTool(t *testing.T) {
+	s := connectTyped(t)
+
+	t.Run("by month", func(t *testing.T) {
+		// A partial last month is reported in full.
+		out := mustCall(t, s, "get_net_worth_breakdown", map[string]any{"begin": "2025-12-01", "end": "2026-02-26"})
+		var asOf []string
+		for _, p := range out["periods"].([]any) {
+			asOf = append(asOf, p.(map[string]any)["as_of_date"].(string))
+		}
+		if want := []string{"2025-12-31", "2026-01-31", "2026-02-28"}; !slices.Equal(asOf, want) {
+			t.Errorf("as_of_dates = %v, want %v", asOf, want)
+		}
+		rows := map[string][]string{}
+		for _, r := range out["rows"].([]any) {
+			row := r.(map[string]any)
+			kind, _ := row["kind"].(string)
+			rows[strings.TrimPrefix(row["section"].(string), "ACCOUNT_SECTION_")+"/"+kind] = amountLists(row["per_period_amounts"])
+		}
+		wantRows := map[string][]string{
+			"ASSETS/cash":             {"5000.00 USD", "4000.00 USD", "3900.00 USD"},
+			"ASSETS/investments":      {"1000 USD", "1000 USD", "1100 USD"},
+			"LIABILITIES/credit-card": {"450.00 USD", "450.00 USD", "350.00 USD"},
+			"LIABILITIES/mortgage":    {"200000.00 USD", "199000.00 USD", "199000.00 USD"},
+			"LIABILITIES/":            {"40.00 USD", "40.00 USD", "40.00 USD"},
+		}
+		if !maps.EqualFunc(rows, wantRows, slices.Equal) {
+			t.Errorf("rows = %v, want %v", rows, wantRows)
+		}
+		for field, want := range map[string][]string{
+			"assets":           {"6000.00 USD", "5000.00 USD", "5000.00 USD"},
+			"liabilities":      {"200490.00 USD", "199490.00 USD", "199390.00 USD"},
+			"net_worth":        {"-194490.00 USD", "-194490.00 USD", "-194390.00 USD"},
+			"liquid_net_worth": {"5550.00 USD", "4550.00 USD", "4650.00 USD"},
+		} {
+			if got := amountLists(out[field]); !slices.Equal(got, want) {
+				t.Errorf("%s = %v, want %v", field, got, want)
+			}
+		}
+		if out["has_liquid_accounts"] != true {
+			t.Errorf("has_liquid_accounts = %v, want true", out["has_liquid_accounts"])
+		}
+	})
+
+	// Without a range: the current month and the 12 before it, whatever the
+	// journal spans.
+	for _, args := range []map[string]any{nil, {"interval": "REPORT_INTERVAL_MONTH"}} {
+		t.Run(fmt.Sprintf("no range %v", args), func(t *testing.T) {
+			periods := mustCall(t, s, "get_net_worth_breakdown", args)["periods"].([]any)
+			now := time.Now()
+			first := time.Date(now.Year(), now.Month()-12, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+			last := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+			if len(periods) != 13 || periods[0].(map[string]any)["start_date"] != first || periods[12].(map[string]any)["as_of_date"] != last {
+				t.Errorf("periods = %v, want 13 from %s to %s", periods, first, last)
+			}
+		})
+	}
+
+	t.Run("one bound keeps the RPC's meaning", func(t *testing.T) {
+		periods := mustCall(t, s, "get_net_worth_breakdown", map[string]any{"end": "2026-02-01"})["periods"].([]any)
+		if len(periods) != 2 || periods[0].(map[string]any)["start_date"] != "2025-12-01" {
+			t.Errorf("periods = %v, want December and January", periods)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"inverted range", map[string]any{"begin": "2026-03-01", "end": "2026-01-01"}, "must be before end"},
+		{"not a date", map[string]any{"begin": "thisyear"}, "thisyear"},
+		{"days without a range", map[string]any{"interval": "REPORT_INTERVAL_DAY"}, "begin and end are required"},
+		{"too many days", map[string]any{"begin": "2024-01-01", "end": "2026-01-01", "interval": "REPORT_INTERVAL_DAY"}, "shorter range or a longer interval"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, errText := call(t, s, "get_net_worth_breakdown", tc.args)
+			if !strings.HasPrefix(errText, "invalid_argument: ") || !strings.Contains(errText, tc.want) {
+				t.Errorf("error = %q, want invalid_argument with %q", errText, tc.want)
+			}
+		})
+	}
+
+	t.Run("result too large says what to do", func(t *testing.T) {
+		_, errText := call(t, s, "get_net_worth_breakdown", map[string]any{"begin": "2026-01-01", "end": "2110-01-01"})
+		if !strings.HasPrefix(errText, "result too large") || !strings.Contains(errText, "use a shorter range") {
+			t.Errorf("error = %q, want result too large with advice", errText)
+		}
+	})
+}
+
+func TestCreditUtilizationTool(t *testing.T) {
+	s := connectTyped(t)
+
+	out := mustCall(t, s, "get_credit_utilization", nil)
+	utilization := out["utilization"].([]any)
+	if len(utilization) != 1 {
+		t.Fatalf("utilization = %v, want one currency", utilization)
+	}
+	total := utilization[0].(map[string]any)
+	got := []string{fmt.Sprintf("total: %s of %s", amountText(total["used"].([]any)), amountText([]any{total["limit"]}))}
+	for _, l := range total["lines"].([]any) {
+		line := l.(map[string]any)
+		for _, a := range line["accounts"].([]any) {
+			account := a.(map[string]any)
+			got = append(got, fmt.Sprintf("%s (%s): %s %s", line["account"], amountText([]any{line["limit"]}), account["account"], amountText(account["used"].([]any))))
+		}
+	}
+	// visa and amex share the limit on their parent; store has its own.
+	want := []string{
+		"total: 350.00 USD of 10500 USD",
+		"liabilities:cards (10000 USD): liabilities:cards:amex 200.00 USD",
+		"liabilities:cards (10000 USD): liabilities:cards:visa 200.00 USD",
+		"liabilities:cards:store (500 USD): liabilities:cards:store -50.00 USD",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+
+	endpoint, _ := startMCP(t, journalWith(1))
+	if out := mustCall(t, connectMCP(t, endpoint, testPassphrase), "get_credit_utilization", nil); len(out) != 0 {
+		t.Errorf("without limits = %v, want an empty result", out)
+	}
 }
 
 func TestWriteToolsRoundTrip(t *testing.T) {
