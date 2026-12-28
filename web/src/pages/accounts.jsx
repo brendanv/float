@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ledgerClient } from "../client.js";
 import { queryKeys, invalidateLedgerQueries } from "../query-keys.js";
-import { BookOpen, ChevronRight, Pencil } from "lucide-react";
+import { BookOpen, ChevronRight, Ellipsis, Pencil } from "lucide-react";
 import { Loading } from "../components/loading.jsx";
 import { ErrorBanner } from "../components/error-banner.jsx";
 import { AccountInput } from "../components/posting-fields.jsx";
@@ -15,7 +15,17 @@ import { TagChip } from "../components/tag-editor.jsx";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Form, FormField } from "@/components/ui/form";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { accountType, NEGATE_TYPES } from "@/lib/accounts.js";
+import { accountMetadataLookup, accountSectionLookup, parentAccount, planAccountTypes } from "@/lib/account-kinds.js";
+import { AccountTypeDialog } from "@/components/accounts/account-type-dialog.jsx";
+import { SetAccountTypesDialog } from "@/components/accounts/set-account-types-dialog.jsx";
 import { cn, ROW_ACTION } from "@/lib/utils";
 import {
   ResponsiveDialog,
@@ -131,14 +141,51 @@ function visibleRows(roots, children, collapsed) {
   return out;
 }
 
+// TypeChip shows an account's type and opens its editor. A type inherited
+// from a parent is faint; an account without one gets a "Set type" row action.
+function TypeChip({ name, kind, label, inherited, onEdit }) {
+  if (!kind) {
+    return (
+      <Button
+        variant="ghost"
+        size="xs"
+        className={cn("font-normal text-muted-foreground", ROW_ACTION)}
+        aria-label={`Set type of ${name}`}
+        onClick={() => onEdit(name)}
+      >
+        Set type
+      </Button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-slot="account-kind"
+      data-inherited={inherited || undefined}
+      className="touch-target min-w-0 rounded-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`Type of ${name}: ${label}`}
+      title={inherited ? `${label}, from its parent account` : label}
+      onClick={() => onEdit(name)}
+    >
+      <TagChip className={cn("shrink hover:text-foreground", inherited && "bg-transparent px-0 text-faint")}>
+        <span className="truncate">{label}</span>
+      </TagChip>
+    </button>
+  );
+}
+
+// AccountRow is one line of the tree. Its actions are revealed on hover on
+// desktop and sit in a menu on phones, where they'd crowd out the name.
 function AccountRow({ name, depth, tree }) {
-  const { byName, children, declaredNames, balances, collapsed, pendingName, onToggle, onDelete, onRename, onSetClosed } = tree;
+  const { isMobile, byName, children, declaredNames, balances, collapsed, pendingName, metadataOf, sectionOf, kindLabel, onToggle, onDelete, onRename, onSetClosed, onEditType } = tree;
   const hasKids = (children.get(name) ?? []).length > 0;
   const expanded = !collapsed.has(name);
   const label = name.split(":").at(-1);
   const closed = closedState(name, byName);
   const canDelete = declaredNames.has(name) && !byName.get(name)?.hasPostings;
   const type = accountType(name);
+  const { kind } = metadataOf(name);
+  const canSetType = Boolean(sectionOf(name));
   const amounts = balances.get(name);
   const isRoot = depth === 0;
 
@@ -174,41 +221,82 @@ function AccountRow({ name, depth, tree }) {
           {label}
         </span>
         {closed === "closed" && <TagChip className="shrink-0 font-normal">closed</TagChip>}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={cn("text-muted-foreground", ROW_ACTION)}
-          aria-label={`Rename ${name}`}
-          title={`Rename ${name}`}
-          onClick={() => onRename(name)}
-        >
-          <Pencil className="size-3" />
-        </Button>
-      </div>
-      <div className="flex items-center gap-1 font-normal">
-        {closed !== "inherited" && (
+        {canSetType && (kind || !isMobile) && (
+          <TypeChip
+            name={name}
+            kind={kind}
+            label={kindLabel(kind)}
+            inherited={!byName.get(name)?.kind}
+            onEdit={onEditType}
+          />
+        )}
+        {!isMobile && (
           <Button
             variant="ghost"
-            size="xs"
+            size="icon-xs"
             className={cn("text-muted-foreground", ROW_ACTION)}
-            isLoading={pendingName === name}
-            onClick={() => onSetClosed(name, !closed)}
+            aria-label={`Rename ${name}`}
+            title={`Rename ${name}`}
+            onClick={() => onRename(name)}
           >
-            {closed ? "Reopen" : "Close"}
-          </Button>
-        )}
-        {canDelete && (
-          <Button
-            variant="destructive-ghost"
-            size="xs"
-            className={ROW_ACTION}
-            isLoading={pendingName === name}
-            onClick={() => onDelete(name)}
-          >
-            Delete
+            <Pencil className="size-3" />
           </Button>
         )}
       </div>
+      {isMobile ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={(
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground"
+                isLoading={pendingName === name}
+                aria-label={`Actions for ${name}`}
+              />
+            )}
+          >
+            <Ellipsis className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto">
+            {canSetType && (
+              <DropdownMenuItem onClick={() => onEditType(name)}>{kind ? "Edit type" : "Set type"}</DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => onRename(name)}>Rename</DropdownMenuItem>
+            {closed !== "inherited" && (
+              <DropdownMenuItem onClick={() => onSetClosed(name, !closed)}>{closed ? "Reopen" : "Close"}</DropdownMenuItem>
+            )}
+            {canDelete && (
+              <DropdownMenuItem variant="destructive" onClick={() => onDelete(name)}>Delete</DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <div className="flex items-center gap-1 font-normal">
+          {closed !== "inherited" && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className={cn("text-muted-foreground", ROW_ACTION)}
+              isLoading={pendingName === name}
+              onClick={() => onSetClosed(name, !closed)}
+            >
+              {closed ? "Reopen" : "Close"}
+            </Button>
+          )}
+          {canDelete && (
+            <Button
+              variant="destructive-ghost"
+              size="xs"
+              className={ROW_ACTION}
+              isLoading={pendingName === name}
+              onClick={() => onDelete(name)}
+            >
+              Delete
+            </Button>
+          )}
+        </div>
+      )}
       <div className={cn("min-w-[5.5rem] py-1 text-right", closed && "text-faint")}>
         {amounts && <BalanceCell amounts={amounts} negate={NEGATE_TYPES.has(type)} name={name} />}
       </div>
@@ -218,6 +306,7 @@ function AccountRow({ name, depth, tree }) {
 
 export function AccountsPage() {
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
 
   const { data, isLoading, error: fetchError } = useQuery({
     queryKey: queryKeys.accountDeclarations(),
@@ -227,6 +316,11 @@ export function AccountsPage() {
   const { data: accountsData } = useQuery({
     queryKey: queryKeys.accounts(),
     queryFn: () => ledgerClient.listAccounts({}),
+  });
+
+  const { data: kindsData } = useQuery({
+    queryKey: queryKeys.accountKinds(),
+    queryFn: () => ledgerClient.listAccountKinds({}),
   });
 
   const { data: balancesData } = useQuery({
@@ -240,6 +334,9 @@ export function AccountsPage() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameAccountName, setRenameAccountName] = useState("");
   const [collapsed, setCollapsed] = useState(() => new Set());
+  const [typeOpen, setTypeOpen] = useState(false);
+  const [typeAccountName, setTypeAccountName] = useState("");
+  const [setTypesOpen, setSetTypesOpen] = useState(false);
 
   const addMutation = useMutation({
     mutationFn: (vars) => ledgerClient.declareAccount(vars),
@@ -299,6 +396,11 @@ export function AccountsPage() {
     setRenameOpen(true);
   }
 
+  function handleEditType(name) {
+    setTypeAccountName(name);
+    setTypeOpen(true);
+  }
+
   function handleToggle(name) {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -310,25 +412,50 @@ export function AccountsPage() {
 
   const declarations = data?.declarations ?? [];
   const declaredNames = new Set(declarations.map((d) => d.name));
-  const usedAccountNames = (accountsData?.accounts ?? []).map((a) => a.fullName);
+  const accounts = accountsData?.accounts ?? [];
+  const usedAccountNames = accounts.map((a) => a.fullName);
   const { byName, children, roots } = buildTree(declarations, usedAccountNames);
+  const kinds = kindsData?.kinds ?? [];
+  const metadataOf = accountMetadataLookup(accounts);
+  // Without the catalog there is nothing to label or offer.
+  const sectionLookup = accountSectionLookup(accounts);
+  const sectionOf = (name) => (kinds.length > 0 ? sectionLookup(name) : undefined);
+  const typePlan = {
+    roots,
+    children,
+    kindOf: (name) => metadataOf(name).kind,
+    sectionOf,
+    // Accounts that aren't declared are only listed because they're posted to.
+    isUsed: (name) => (declaredNames.has(name) ? byName.get(name).hasPostings : usedAccountNames.includes(name)),
+  };
+  const canSetTypes = accountsData && data
+    && planAccountTypes({ ...typePlan, choices: new Map() }).length > 0;
   const tree = {
+    isMobile,
     byName,
     children,
     declaredNames,
     balances: balancesByName(balancesData?.report?.rows ?? []),
     collapsed,
     pendingName,
+    metadataOf,
+    sectionOf,
+    kindLabel: (slug) => kinds.find((k) => k.slug === slug)?.label ?? slug,
     onToggle: handleToggle,
     onDelete: handleDelete,
     onRename: handleRename,
     onSetClosed: handleSetClosed,
+    onEditType: handleEditType,
   };
   const rows = visibleRows(roots, children, collapsed);
 
   return (
     <Page>
-      <PageHeader title="Accounts" />
+      <PageHeader title="Accounts">
+        {canSetTypes && (
+          <Button variant="outline" onClick={() => setSetTypesOpen(true)}>Set account types</Button>
+        )}
+      </PageHeader>
 
       <Section title="Declare account">
         <Form onSubmit={handleSubmit} className="gap-3">
@@ -393,6 +520,20 @@ export function AccountsPage() {
         open={renameOpen}
         onOpenChange={setRenameOpen}
         selectedAccountName={renameAccountName}
+      />
+      <AccountTypeDialog
+        open={typeOpen}
+        onOpenChange={setTypeOpen}
+        account={typeAccountName}
+        declaration={declarations.find((d) => d.name === typeAccountName)}
+        inherited={metadataOf(parentAccount(typeAccountName))}
+        kinds={kinds.filter((k) => k.section === sectionOf(typeAccountName))}
+      />
+      <SetAccountTypesDialog
+        open={setTypesOpen}
+        onOpenChange={setSetTypesOpen}
+        plan={typePlan}
+        kinds={kinds}
       />
     </Page>
   );

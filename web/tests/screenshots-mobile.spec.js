@@ -111,7 +111,8 @@ test("accounts rename dialog mobile (drawer)", async ({ page }) => {
   await page.goto("/#/accounts");
   await page.waitForSelector('[data-slot="section"]', { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(400);
-  await page.locator(".lucide-pencil").first().click();
+  await page.getByRole("button", { name: "Actions for assets:checking", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   await page.waitForSelector('[role="dialog"]', { timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(500);
   await page.screenshot({ path: "test-results/mobile-accounts-rename.png", fullPage: true });

@@ -80,6 +80,12 @@ message Account {
   string full_name = 2; // full colon path
   string type = 3; // "A", "L", "E", "R", "X", "C", "V"
   bool closed = 4; // true if this account or an ancestor is marked closed (float-closed tag)
+  // The values below apply to this account, whether set on it or inherited:
+  // each comes from the nearest of the account and its ancestors that sets it.
+  // See AccountMetadataUpdate for what they mean.
+  string kind = 5; // slug from ListAccountKinds (a hand-edited journal may hold another); empty if unclassified
+  bool liquid = 6; // true if the account counts as liquid; false when nothing sets it
+  Amount credit_limit = 7; // unset if there is none; a limit inherited from a parent is shared with its other sub-accounts
 }
 
 message NetWorthSnapshot {
@@ -341,6 +347,11 @@ message AccountDeclaration {
   string name = 2; // full account name, e.g. "assets:checking"
   bool has_postings = 3; // true if at least one posting references this account
   bool closed = 4; // true if this declaration itself carries the float-closed tag (not inherited)
+  // The values below are the ones set on this declaration itself. The values
+  // that apply, including inherited ones, are on Account.
+  string kind = 5; // empty if not set here
+  Liquidity liquidity = 6; // UNSPECIFIED if not set here
+  Amount credit_limit = 7; // unset if not set here
 }
 
 message ListAccountDeclarationsRequest {}
@@ -373,6 +384,73 @@ message SetAccountClosedRequest {
 }
 
 message SetAccountClosedResponse {}
+
+// AccountSection is the side of the balance sheet an account is on, from its
+// hledger account type.
+enum AccountSection {
+  ACCOUNT_SECTION_UNSPECIFIED = 0;
+  ACCOUNT_SECTION_ASSETS = 1; // hledger types A and C
+  ACCOUNT_SECTION_LIABILITIES = 2; // hledger type L
+}
+
+// AccountKind is one of the fixed set of account types float knows ("Account
+// type" in the web UI), such as cash or mortgage. It is separate from hledger's
+// own account type (Account.type).
+message AccountKind {
+  string slug = 1; // identifier, e.g. "real-estate"
+  string label = 2; // display name, e.g. "Real estate"
+  AccountSection section = 3; // the accounts it can be set on
+  bool default_liquid = 4; // whether accounts of this kind count as liquid unless set otherwise
+}
+
+message ListAccountKindsRequest {}
+
+message ListAccountKindsResponse {
+  repeated AccountKind kinds = 1; // in display order, assets first
+}
+
+// Liquidity says whether an account's balance is readily available, for liquid
+// net worth.
+enum Liquidity {
+  LIQUIDITY_UNSPECIFIED = 0; // not set; inherited from the parent account, else not liquid
+  LIQUIDITY_LIQUID = 1;
+  LIQUIDITY_NOT_LIQUID = 2;
+}
+
+// AccountMetadataUpdate sets or clears values on one account. A field left
+// unset is unchanged; a field sent with its empty value is cleared, so the
+// account inherits from its parent again. Values apply to sub-accounts too,
+// except where a sub-account sets its own.
+message AccountMetadataUpdate {
+  // Full account name. An account that isn't declared yet gets declared when a
+  // value is set.
+  string account = 1;
+  // Slug from ListAccountKinds. Its section must match the account's: asset
+  // kinds go on asset accounts, liability kinds on liability accounts. Empty
+  // clears it. Setting a kind without `liquidity` also sets the kind's default
+  // liquidity, replacing the current one; clearing it without `liquidity`
+  // clears the liquidity too.
+  optional string kind = 2;
+  // Whether the account counts as liquid. Asset and liability accounts only.
+  // LIQUIDITY_UNSPECIFIED clears it.
+  optional Liquidity liquidity = 3;
+  // Credit limit, a positive amount. Liability accounts only. `quantity` may
+  // have thousands separators ("15,000"), which are dropped; `commodity` is
+  // required. An empty quantity clears the limit. Other Amount fields are
+  // ignored.
+  Amount credit_limit = 4;
+}
+
+// UpdateAccountMetadataRequest classifies accounts for net worth breakdowns.
+// This is float-only metadata, stored as float-kind, float-liquid and
+// float-credit-limit tags on the account directives; it does not change
+// balances or hledger reports. All updates are saved as one change, so one
+// undo reverts them, and if any is invalid nothing is saved.
+message UpdateAccountMetadataRequest {
+  repeated AccountMetadataUpdate updates = 1; // at least one, at most one per account
+}
+
+message UpdateAccountMetadataResponse {}
 
 message RenameAccountRequest {
   string old_name = 1; // current full account name, e.g. "assets:checking"
@@ -497,9 +575,10 @@ message RestoreSnapshotResponse {}
 // trailer: DeleteTransaction, UpdateTransaction, BulkEditTransactions,
 // BulkDeleteTransactions, ApplyRules, ImportTransactions,
 // ImportStructuredTransactions, DeleteRule, DeleteTemplate, DeletePrice,
-// DeleteAccountDeclaration, SetAccountClosed, RestoreSnapshot,
-// UploadDocument, UpdateDocument and DeleteDocument. A call that saved nothing
-// (e.g. an upload that matched an existing document) gets no trailer.
+// DeleteAccountDeclaration, SetAccountClosed, UpdateAccountMetadata,
+// RestoreSnapshot, UploadDocument, UpdateDocument and DeleteDocument. A call
+// that saved nothing (e.g. an upload that matched an existing document) gets
+// no trailer.
 message UndoSnapshotRequest {
   // Full commit hash of the snapshot to undo. It must still be the newest
   // snapshot: if any other change has been saved since, the call fails with
@@ -1505,6 +1584,8 @@ service LedgerService {
   rpc DeleteAccountDeclaration(DeleteAccountDeclarationRequest) returns (DeleteAccountDeclarationResponse);
   rpc RenameAccount(RenameAccountRequest) returns (RenameAccountResponse);
   rpc SetAccountClosed(SetAccountClosedRequest) returns (SetAccountClosedResponse);
+  rpc ListAccountKinds(ListAccountKindsRequest) returns (ListAccountKindsResponse);
+  rpc UpdateAccountMetadata(UpdateAccountMetadataRequest) returns (UpdateAccountMetadataResponse);
   rpc BulkEditTransactions(BulkEditTransactionsRequest) returns (BulkEditTransactionsResponse);
   rpc BulkDeleteTransactions(BulkDeleteTransactionsRequest) returns (stream BulkDeleteTransactionsResponse);
   rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/testgen"
 )
 
@@ -333,28 +334,190 @@ func TestEnsureAccountsInclude(t *testing.T) {
 	})
 }
 
-func TestSetClosedTag(t *testing.T) {
+func TestSetDirectiveTag(t *testing.T) {
+	const closed, kind = hledger.ClosedAccountTag, hledger.KindAccountTag
+	set := func(v string) *string { return &v }
 	tests := []struct {
-		name   string
-		line   string
-		closed bool
-		want   string
+		name  string
+		line  string // may include comment lines under the directive
+		tag   string
+		value *string // nil removes the tag
+		want  string
 	}{
-		{name: "close bare", line: "account assets:old", closed: true, want: "account assets:old  ; float-closed:"},
-		{name: "close with type tag", line: "account assets:old  ; type: A", closed: true, want: "account assets:old  ; type: A, float-closed:"},
-		{name: "close already closed", line: "account assets:old  ; float-closed:", closed: true, want: "account assets:old  ; float-closed:"},
-		{name: "reopen only tag", line: "account assets:old  ; float-closed:", closed: false, want: "account assets:old"},
-		{name: "reopen keeps other tags", line: "account assets:old  ; type: A, float-closed:", closed: false, want: "account assets:old  ; type: A"},
-		{name: "reopen tag first", line: "account assets:old  ; float-closed:, type: A", closed: false, want: "account assets:old  ; type: A"},
-		{name: "reopen open account", line: "account assets:old  ; type: A", closed: false, want: "account assets:old  ; type: A"},
-		{name: "reopen bare", line: "account assets:old", closed: false, want: "account assets:old"},
+		{name: "close bare", line: "account assets:old", tag: closed, value: set(""), want: "account assets:old  ; float-closed:"},
+		{name: "close with type tag", line: "account assets:old  ; type: A", tag: closed, value: set(""), want: "account assets:old  ; type: A, float-closed:"},
+		{name: "close already closed", line: "account assets:old  ; float-closed:", tag: closed, value: set(""), want: "account assets:old  ; float-closed:"},
+		{name: "reopen only tag", line: "account assets:old  ; float-closed:", tag: closed, want: "account assets:old"},
+		{name: "reopen keeps other tags", line: "account assets:old  ; type: A, float-closed:", tag: closed, want: "account assets:old  ; type: A"},
+		{name: "reopen tag first", line: "account assets:old  ; float-closed:, type: A", tag: closed, want: "account assets:old  ; type: A"},
+		{name: "reopen open account", line: "account assets:old  ; type: A", tag: closed, want: "account assets:old  ; type: A"},
+		{name: "reopen bare", line: "account assets:old", tag: closed, want: "account assets:old"},
+
+		{name: "set value", line: "account a", tag: kind, value: set("cash"), want: "account a  ; float-kind: cash"},
+		{name: "replace in place", line: "account a  ; type: A, float-kind: cash, float-liquid: yes", tag: kind, value: set("vehicle"), want: "account a  ; type: A, float-kind: vehicle, float-liquid: yes"},
+		{name: "same value keeps the line", line: "account a    ;float-kind:cash ", tag: kind, value: set("cash"), want: "account a    ;float-kind: cash"},
+		{name: "replace drops repeats", line: "account a  ; float-kind: x, float-kind: y", tag: kind, value: set("cash"), want: "account a  ; float-kind: cash"},
+		{name: "remove keeps text before the tag", line: "account a  ; joint account float-kind: cash, type: A", tag: kind, want: "account a  ; joint account, type: A"},
+		{name: "replace keeps text before the tag", line: "account a  ; joint account float-kind: cash", tag: kind, value: set("vehicle"), want: "account a  ; joint account float-kind: vehicle"},
+		{name: "add after free text", line: "account a  ; joint account", tag: kind, value: set("cash"), want: "account a  ; joint account, float-kind: cash"},
+		{name: "tag name inside another tag's value", line: "account a  ; note: was float-kind: cash", tag: kind, want: "account a  ; note: was float-kind: cash"},
+		{name: "longer tag name", line: "account a  ; xfloat-kind: cash", tag: kind, value: set("cash"), want: "account a  ; xfloat-kind: cash, float-kind: cash"},
+		{name: "empty comment", line: "account a  ;", tag: kind, value: set("cash"), want: "account a  ; float-kind: cash"},
+		{name: "semicolon in the name", line: "account a ; b", tag: kind, value: set("cash"), want: "account a ; b  ; float-kind: cash"},
+		{name: "keeps CRLF", line: "account a  ; type: A\r", tag: kind, value: set("cash"), want: "account a  ; type: A, float-kind: cash\r"},
+
+		{name: "comment lines are left alone", line: "account a\n    ; opened 2019, branch 12", tag: kind, value: set("cash"), want: "account a  ; float-kind: cash\n    ; opened 2019, branch 12"},
+		{name: "replace on a comment line", line: "account a  ; type: A\n    ; float-kind: cash, note: x", tag: kind, value: set("vehicle"), want: "account a  ; type: A\n    ; float-kind: vehicle, note: x"},
+		{name: "remove from every line", line: "account a  ; float-kind: x\n\t; float-kind: y\n\t; note: z", tag: kind, want: "account a\n\t; note: z"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := setClosedTag(tt.line, tt.closed); got != tt.want {
-				t.Errorf("setClosedTag(%q, %v) = %q, want %q", tt.line, tt.closed, got, tt.want)
+			got := strings.Join(setDirectiveTag(strings.Split(tt.line, "\n"), tt.tag, tt.value), "\n")
+			if got != tt.want {
+				t.Errorf("setDirectiveTag(%q, %s) = %q, want %q", tt.line, tt.tag, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSetAccountMetadata(t *testing.T) {
+	const initial = `; my accounts
+account assets:bank  ; type: A
+    ; opened 2019
+account assets:house  ; float-kind: vehicle, float-closed:
+
+account liabilities:amex
+`
+	p := func(v string) *string { return &v }
+	tests := []struct {
+		name    string
+		account string
+		meta    AccountMetadata
+		want    string // text replacing initial; "" = unchanged
+	}{
+		{
+			name: "set all", account: "liabilities:amex",
+			meta: AccountMetadata{Kind: p("credit-card"), Liquid: p("yes"), CreditLimit: p("15000 USD")},
+			want: strings.Replace(initial, "liabilities:amex", "liabilities:amex  ; float-kind: credit-card, float-liquid: yes, float-credit-limit: 15000 USD", 1),
+		},
+		{
+			name: "keeps other tags and comment lines", account: "assets:bank",
+			meta: AccountMetadata{Kind: p("cash"), Liquid: p("yes")},
+			want: strings.Replace(initial, "type: A\n", "type: A, float-kind: cash, float-liquid: yes\n", 1),
+		},
+		{
+			name: "nil leaves a tag, empty removes it", account: "assets:house",
+			meta: AccountMetadata{Kind: p(""), Liquid: p("no")},
+			want: strings.Replace(initial, "float-kind: vehicle, float-closed:", "float-closed:, float-liquid: no", 1),
+		},
+		{name: "same value", account: "assets:house", meta: AccountMetadata{Kind: p("vehicle")}},
+		{name: "nothing given", account: "assets:house"},
+		{
+			name: "undeclared account is declared", account: "assets:new",
+			meta: AccountMetadata{Kind: p("cash"), CreditLimit: p("")},
+			want: initial + "account assets:new  ; float-kind: cash\n",
+		},
+		{name: "clearing an undeclared account", account: "assets:new", meta: AccountMetadata{Kind: p("")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, text := range map[string]string{"main.journal": "include accounts.journal\n", "accounts.journal": initial} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			changed, err := SetAccountMetadata(dir, tt.account, tt.meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "accounts.journal"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tt.want
+			if want == "" {
+				want = initial
+			}
+			if string(got) != want {
+				t.Errorf("accounts.journal =\n%s\nwant\n%s", got, want)
+			}
+			if changed != (tt.want != "") {
+				t.Errorf("changed = %v, want %v", changed, tt.want != "")
+			}
+		})
+	}
+}
+
+func TestSetAccountMetadata_RejectsUnsafeText(t *testing.T) {
+	p := func(v string) *string { return &v }
+	dir := t.TempDir()
+	for _, tt := range []struct {
+		account string
+		meta    AccountMetadata
+	}{
+		{"assets:a", AccountMetadata{Kind: p("cash, type: X")}},
+		{"assets:a", AccountMetadata{Kind: p("cash\naccount b")}},
+		{"assets:a", AccountMetadata{CreditLimit: p("15,000 USD")}},
+		{"assets:a", AccountMetadata{Liquid: p("yes; no")}},
+		{"", AccountMetadata{Kind: p("cash")}},
+		{" assets:a", AccountMetadata{Kind: p("cash")}},
+		{"assets:a  ; type: X", AccountMetadata{Kind: p("cash")}},
+		{"assets:a ; type: X", AccountMetadata{Kind: p("cash")}},
+		{"assets:a\naccount b", AccountMetadata{Kind: p("cash")}},
+		{"assets:a\tb", AccountMetadata{Kind: p("cash")}},
+	} {
+		if _, err := SetAccountMetadata(dir, tt.account, tt.meta); err == nil {
+			t.Errorf("SetAccountMetadata(%q, %+v) accepted unsafe text", tt.account, tt.meta)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "accounts.journal")); !os.IsNotExist(err) {
+		t.Errorf("a rejected call wrote accounts.journal (err %v)", err)
+	}
+}
+
+func TestAccountDeclarationMetadata(t *testing.T) {
+	dir := t.TempDir()
+	text := `account assets:bank  ; float-kind: cash, float-liquid: yes
+account assets:bank:cd  ; float-kind:
+    ; float-liquid: no
+account liabilities:amex  ; float-credit-limit: 15000 USD
+`
+	if err := os.WriteFile(filepath.Join(dir, "accounts.journal"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	show := func(v *string) string {
+		if v == nil {
+			return "-"
+		}
+		return "[" + *v + "]"
+	}
+	list := func() string {
+		t.Helper()
+		decls, err := ListAccountDeclarations(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, d := range decls {
+			out = append(out, strings.Join([]string{d.Name, show(d.Kind), show(d.Liquid), show(d.CreditLimit)}, " "))
+		}
+		return strings.Join(out, "\n")
+	}
+	if got, want := list(), "assets:bank [cash] [yes] -\nassets:bank:cd [] [no] -\nliabilities:amex - - [15000 USD]"; got != want {
+		t.Errorf("declarations =\n%s\nwant\n%s", got, want)
+	}
+
+	// Renames keep the tags; deleting takes the comment lines along instead of
+	// leaving them to the directive above.
+	if err := RenameAccountDeclaration(dir, "assets:bank", "assets:chase"); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteAccountDeclaration(dir, "assets:chase:cd"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := list(), "assets:chase [cash] [yes] -\nliabilities:amex - - [15000 USD]"; got != want {
+		t.Errorf("after rename and delete =\n%s\nwant\n%s", got, want)
 	}
 }
 

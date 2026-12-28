@@ -8,6 +8,7 @@ export const queryKeys = {
   prices:               () => ["prices"],
   priceUpdateSchedules: () => ["priceUpdateSchedules"],
   accountDeclarations:  () => ["accountDeclarations"],
+  accountKinds:         () => ["accountKinds"],
   balanceAssertionStatus: () => ["balanceAssertionStatus"],
   unmatchedTransfers:   () => ["unmatchedTransfers"],
   snapshots:            () => ["snapshots"],

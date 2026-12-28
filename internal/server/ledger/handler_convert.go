@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	floatv1 "github.com/brendanv/float/gen/float/v1"
+	"github.com/brendanv/float/internal/accountkind"
 	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
@@ -179,11 +180,32 @@ func toProtoBalanceRow(r hledger.BalanceRow) *floatv1.BalanceRow {
 	}
 }
 
-func toProtoAccount(n *hledger.AccountNode) *floatv1.Account {
+func toProtoAccount(n *hledger.AccountNode, m accountkind.Metadata) *floatv1.Account {
 	return &floatv1.Account{
-		Name:     n.Name,
-		FullName: n.FullName,
-		Type:     string(n.Type),
+		Name:        n.Name,
+		FullName:    n.FullName,
+		Type:        string(n.Type),
+		Kind:        m.Kind,
+		Liquid:      m.Liquid,
+		CreditLimit: toProtoCreditLimit(m.CreditLimit),
+	}
+}
+
+func toProtoCreditLimit(l *accountkind.Limit) *floatv1.Amount {
+	if l == nil {
+		return nil
+	}
+	return &floatv1.Amount{Commodity: l.Commodity, Quantity: l.Quantity}
+}
+
+func toProtoAccountSection(s accountkind.Section) floatv1.AccountSection {
+	switch s {
+	case accountkind.SectionAssets:
+		return floatv1.AccountSection_ACCOUNT_SECTION_ASSETS
+	case accountkind.SectionLiabilities:
+		return floatv1.AccountSection_ACCOUNT_SECTION_LIABILITIES
+	default:
+		return floatv1.AccountSection_ACCOUNT_SECTION_UNSPECIFIED
 	}
 }
 
@@ -221,10 +243,23 @@ func aggregateAmountsByCommodity(amounts []hledger.Amount) []*floatv1.Amount {
 }
 
 func toProtoAccountDeclaration(d journal.AccountDeclaration) *floatv1.AccountDeclaration {
-	return &floatv1.AccountDeclaration{
+	out := &floatv1.AccountDeclaration{
 		Name:   d.Name,
 		Closed: d.Closed,
 	}
+	if d.Kind != nil {
+		out.Kind = *d.Kind
+	}
+	if d.Liquid != nil {
+		out.Liquidity = floatv1.Liquidity_LIQUIDITY_NOT_LIQUID
+		if accountkind.IsLiquid(d.Liquid) {
+			out.Liquidity = floatv1.Liquidity_LIQUIDITY_LIQUID
+		}
+	}
+	if d.CreditLimit != nil {
+		out.CreditLimit = toProtoCreditLimit(accountkind.ParseLimitTag(*d.CreditLimit))
+	}
+	return out
 }
 
 func toProtoPriceDirective(p journal.Price) *floatv1.PriceDirective {
