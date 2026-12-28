@@ -10,6 +10,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -33,6 +34,10 @@ const Path = "/mcp"
 // maxResultBytes caps a tool result. Larger results are replaced by an error
 // asking the agent to narrow the request, rather than flooding its context.
 const maxResultBytes = 256 << 10
+
+// defaultTooLargeHint is what a tool without its own hint tells the agent to do
+// about a result over the cap.
+const defaultTooLargeHint = "narrow the query, set a smaller limit, or page with offset"
 
 //go:embed instructions.md
 var instructions string
@@ -106,10 +111,7 @@ func (t tool) handle(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallTo
 		return nil, fmt.Errorf("marshal %s result: %w", t.name, err)
 	}
 	if limit := t.resultLimit(); size > limit {
-		hint := "narrow the query, set a smaller limit, or page with offset"
-		if t.maxResult > 0 {
-			hint = "ask the user for the figures you need"
-		}
+		hint := cmp.Or(t.tooLargeHint, defaultTooLargeHint)
 		return errorResult(fmt.Errorf("result too large (%d KiB, max %d KiB): %s", size>>10, limit>>10, hint)), nil
 	}
 	return result, nil

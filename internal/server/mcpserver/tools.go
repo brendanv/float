@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -31,7 +32,10 @@ type tool struct {
 	destructive bool // may delete or overwrite existing data
 	idempotent  bool // repeating the call with the same arguments changes nothing more
 	maxResult   int  // result size cap in bytes; 0 means maxResultBytes
-	rpc         rpc
+	// tooLargeHint says what to do about a result over the cap; "" means
+	// defaultTooLargeHint.
+	tooLargeHint string
+	rpc          rpc
 }
 
 // rpc decodes tool arguments into a request message, calls the RPC with the
@@ -123,12 +127,30 @@ func listDocuments(c floatv1connect.LedgerServiceClient) rpc {
 	})
 }
 
+// getNetWorthBreakdown gives GetNetWorthBreakdown a range when the caller sets
+// none: the current month and the 12 before it, which always include the end of
+// last year. The RPC would return the whole history, at about 1 KB a month.
+func getNetWorthBreakdown(c floatv1connect.LedgerServiceClient) rpc {
+	return unary(func(ctx context.Context, req *connect.Request[floatv1.GetNetWorthBreakdownRequest]) (*connect.Response[floatv1.GetNetWorthBreakdownResponse], error) {
+		monthly := req.Msg.Interval == floatv1.ReportInterval_REPORT_INTERVAL_UNSPECIFIED || req.Msg.Interval == floatv1.ReportInterval_REPORT_INTERVAL_MONTH
+		if monthly && req.Msg.Begin == "" && req.Msg.End == "" {
+			year, month, _ := time.Now().Date()
+			firstOf := func(m time.Month) string {
+				return time.Date(year, m, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+			}
+			req.Msg.Begin, req.Msg.End = firstOf(month-12), firstOf(month+1)
+		}
+		return c.GetNetWorthBreakdown(ctx, req)
+	})
+}
+
 // tools returns the tool set: find transactions, report on them, write them,
-// categorize them, and organize the documents they came from. Everything
-// report-shaped (balances, income statement, net worth, registers,
-// account/payee/tag lists) goes through run_hledger_query rather than a tool
-// per report; UI-only RPCs (settings, Stripe, CSV upload, document upload and
-// delete, snapshots, templates) are left out.
+// categorize them, and organize the documents they came from. Reports
+// (balances, income statement, registers, account/payee/tag lists) go through
+// run_hledger_query rather than a tool per report, except the two built on
+// float's own account types and credit limits (see CLAUDE.md); UI-only RPCs
+// (settings, Stripe, CSV upload, document upload and delete, snapshots,
+// templates) are left out.
 func tools(c floatv1connect.LedgerServiceClient) []tool {
 	return []tool{
 		{
@@ -147,6 +169,25 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 				"Omit the binary and -f. Add -O json for JSON output.",
 			readOnly: true,
 			rpc:      unary(c.RunHledgerQuery),
+		},
+		{
+			name:  "get_net_worth_breakdown",
+			title: "Net worth by account type",
+			description: "Net worth, assets and debts at the end of each period, by the account type the user set in float (cash, investments, mortgage, credit-card, ...), with totals and liquid net worth, valued in USD. " +
+				"Use it for \"how has my debt changed this year?\"; for single accounts, other groupings or another currency use run_hledger_query. " +
+				"With neither begin nor end it covers the last 12 months and the current one. " +
+				"To measure a change since a date, begin one period earlier: that period's balance is the starting point. Prefer months: each period adds about 1 KB.",
+			readOnly:     true,
+			tooLargeHint: "use a shorter range or REPORT_INTERVAL_MONTH",
+			rpc:          getNetWorthBreakdown(c),
+		},
+		{
+			name:  "get_credit_utilization",
+			title: "Credit utilization",
+			description: "What is owed today against the credit limits the user set in float: per limit, with the accounts sharing it, and in total. Utilization is used / limit. " +
+				"Use this rather than run_hledger_query, which doesn't show when accounts share a limit. Closed accounts are left out; the result is empty when no limit is set.",
+			readOnly: true,
+			rpc:      unary(c.GetCreditUtilization),
 		},
 		{
 			name:  "import_structured_transactions",
@@ -251,9 +292,10 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 				"(plus the original file on the first call when small enough, for clients that pass PDFs to the model); text files (content_type text/csv, text/plain, text/markdown or application/json: an import's original CSV, with import_batch_id, or a file the user attached) as text, first 64 KiB. " +
 				"If the metadata has next_first_page, the text stopped early: call again with first_page set to it until it is absent. " +
 				"Always cross-check totals (e.g. the statement closing balance) and follow the Documents workflows in the server instructions.",
-			readOnly:  true,
-			maxResult: getDocumentMaxResultBytes,
-			rpc:       getDocument(c),
+			readOnly:     true,
+			maxResult:    getDocumentMaxResultBytes,
+			tooLargeHint: "ask the user for the figures you need",
+			rpc:          getDocument(c),
 		},
 		{
 			name:  "update_document",

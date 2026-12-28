@@ -1195,16 +1195,18 @@ func (x *GetNetWorthTimeseriesResponse) GetSnapshots() []*NetWorthSnapshot {
 // A period that contains `end` is reported in full, so it can finish later
 // than `end`. For periods to finish exactly at `end`, use days, weeks with a
 // multiple of 7 days between `begin` and `end`, or months between two firsts of
-// a month. To end today, set `end` to tomorrow.
+// a month.
 type GetNetWorthBreakdownRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// First day, "YYYY-MM-DD". Required for day and week. Empty for months: from
 	// the first transaction or price in the journal.
 	Begin string `protobuf:"bytes,1,opt,name=begin,proto3" json:"begin,omitempty"`
-	// Day after the last day, "YYYY-MM-DD". Required for day and week. Empty for
-	// months: through the last transaction or price in the journal.
+	// Day after the last day, "YYYY-MM-DD": tomorrow to include today. Required
+	// for day and week. Empty for months: through the last transaction or price in
+	// the journal.
 	End string `protobuf:"bytes,2,opt,name=end,proto3" json:"end,omitempty"`
-	// At most 400 daily or weekly periods, or 1200 monthly ones.
+	// Length of a period, a month by default. At most 400 daily or weekly periods,
+	// or 1200 monthly ones.
 	Interval      ReportInterval `protobuf:"varint,3,opt,name=interval,proto3,enum=float.v1.ReportInterval" json:"interval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
