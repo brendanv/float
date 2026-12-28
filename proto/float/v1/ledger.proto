@@ -631,6 +631,16 @@ message DetachDocumentOperation {
   string document_id = 1; // ID of the document to unlink
 }
 
+// SetCategoryAccountOperation changes the account of each transaction's
+// category posting: the first posting outside assets and liabilities of a
+// transaction with exactly two postings. The other posting, the status and
+// everything else are untouched; combine it with mark_reviewed to approve.
+// The whole bulk edit fails, changing nothing, if a transaction has no such
+// posting (a split, or a transfer between assets and liabilities).
+message SetCategoryAccountOperation {
+  string account = 1; // new account; must not be an asset or liability account
+}
+
 message BulkEditOperation {
   oneof operation {
     MarkReviewedOperation mark_reviewed = 1;
@@ -642,6 +652,7 @@ message BulkEditOperation {
     UpdateUnknownAccountOperation update_unknown_account = 7;
     AttachDocumentOperation attach_document = 8;
     DetachDocumentOperation detach_document = 9;
+    SetCategoryAccountOperation set_category_account = 10;
   }
 }
 

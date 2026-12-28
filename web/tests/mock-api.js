@@ -1841,6 +1841,60 @@ async function fulfillStream(route, page, method, messages) {
   });
 }
 
+const isBankPosting = (p) => /^(assets?|liabilit(y|ies))(:|$)/i.test(p.account);
+
+// defaultSuggestions is a plausible CategorySuggestions for a mocked
+// transaction (see mockLedgerApi's `suggestions`).
+function defaultSuggestions(tx) {
+  const category = tx?.postings.length === 2 && tx.postings.find((p) => !isBankPosting(p));
+  if (!category) return { unavailable: "the transaction has no single category to set (a split or an account transfer)" };
+  if (category.account.includes("unknown")) {
+    return {
+      confident: true,
+      candidates: [
+        { account: "expenses:dining", source: "SUGGESTION_SOURCE_MODEL", probability: 0.93 },
+        { account: "expenses:groceries", source: "SUGGESTION_SOURCE_MODEL", probability: 0.05 },
+      ],
+    };
+  }
+  return {
+    confident: true,
+    candidates: [
+      { account: category.account, source: "SUGGESTION_SOURCE_HISTORY", historyCount: 8 },
+      { account: "expenses:utilities", source: "SUGGESTION_SOURCE_HISTORY", historyCount: 1 },
+    ],
+  };
+}
+
+// applyReviewOperation applies one bulk edit operation of the review page.
+function applyReviewOperation(tx, op) {
+  if (op.markReviewed) return { ...tx, status: op.markReviewed.reviewed ? "Cleared" : "" };
+  if (op.setCategoryAccount) {
+    const category = tx.postings.find((p) => !isBankPosting(p));
+    const { account } = op.setCategoryAccount;
+    return { ...tx, postings: tx.postings.map((p) => (p === category ? { ...p, account } : p)) };
+  }
+  return tx;
+}
+
+// updatedTransaction applies an UpdateTransaction request. Unlike hledger it
+// doesn't infer a missing amount.
+function updatedTransaction(tx, req) {
+  const [payee, note] = (req.description ?? "").split("|").map((s) => s.trim());
+  return {
+    ...tx,
+    description: req.description,
+    ...(note === undefined ? { payee: undefined, note: undefined } : { payee, note }),
+    date: req.date || tx.date,
+    postings: req.postings.map(({ commodity, quantity, cost, costBasis, ...p }) => ({
+      ...p,
+      amounts: quantity ? [{ commodity, quantity, cost, costBasis }] : [],
+    })),
+    tags: req.replaceTags || Object.keys(req.tags ?? {}).length > 0 ? req.tags ?? {} : tx.tags,
+    status: req.status || tx.status,
+  };
+}
+
 export async function mockLedgerApi(
   page,
   {
@@ -1860,6 +1914,14 @@ export async function mockLedgerApi(
     // Another household for the net worth reports, from mock-net-worth.js.
     netWorth,
     creditUtilization,
+    // SuggestCategories answers: { [fid]: CategorySuggestions }, or null for
+    // none at all (no history and no decision model). By default a real
+    // category counts as seen before and an unknown one as a model's guess.
+    suggestions,
+    // Apply transaction edits (BulkEditTransactions' setCategoryAccount and
+    // markReviewed, UpdateTransaction, DeleteTransaction) to what
+    // ListTransactions returns. Off by default: edits are accepted and ignored.
+    applyEdits = false,
   } = {},
 ) {
   const netWorthReports = netWorth && mockNetWorthReports(netWorth);
@@ -1874,6 +1936,11 @@ export async function mockLedgerApi(
   const withDocumentIds = (tx) => {
     const documentIds = tx.fid ? documentStore.documentIdsFor(tx.fid) : [];
     return documentIds.length > 0 || tx.documentIds ? { ...tx, documentIds } : tx;
+  };
+
+  let transactions = transactionsOverride ?? mockTransactions;
+  const editTransactions = (fids, edit) => {
+    if (applyEdits) transactions = transactions.map((tx) => (fids.includes(tx.fid) ? edit(tx) : tx));
   };
 
   await page.route("**/float.v1.LedgerService/**", async (route) => {
@@ -2033,7 +2100,7 @@ export async function mockLedgerApi(
         break;
       }
       case "ListTransactions": {
-        let txs = transactionsOverride ?? mockTransactions;
+        let txs = transactions;
         const query = reqBody.query || [];
         for (const token of query) {
           if (token === "not:desc:.*[|].*") {
@@ -2113,17 +2180,20 @@ export async function mockLedgerApi(
         body = {};
         break;
       case "UpdateTransaction":
+        editTransactions([reqBody.fid], (tx) => updatedTransaction(tx, reqBody));
         body = {};
         break;
       case "DeleteTransaction":
+        if (applyEdits) transactions = transactions.filter((tx) => tx.fid !== reqBody.fid);
         body = {};
         break;
       case "ModifyTags":
         body = {};
         break;
       case "BulkEditTransactions": {
-        // Document links are applied (so rows and documents reflect them);
-        // other operations are accepted without changing the mock data.
+        // Document links are applied (so rows and documents reflect them),
+        // and review edits with applyEdits; other operations are accepted
+        // without changing the mock data.
         try {
           documentsBefore = documentStore.bulkEdit(reqBody);
         } catch (err) {
@@ -2133,7 +2203,8 @@ export async function mockLedgerApi(
           return;
         }
         const fids = new Set(reqBody.fids ?? []);
-        body = { transactions: (transactionsOverride ?? mockTransactions).filter((tx) => fids.has(tx.fid)).map(withDocumentIds) };
+        editTransactions([...fids], (tx) => (reqBody.operations ?? []).reduce(applyReviewOperation, tx));
+        body = { transactions: transactions.filter((tx) => fids.has(tx.fid)).map(withDocumentIds) };
         break;
       }
       case "ListBankProfiles":
@@ -2293,6 +2364,16 @@ export async function mockLedgerApi(
               exampleFids: ["u1v2w3x4"],
             },
           ],
+        };
+        break;
+      case "SuggestCategories":
+        body = {
+          suggestions: (reqBody.fids ?? []).map((fid) => ({
+            fid,
+            ...(suggestions === undefined
+              ? defaultSuggestions(transactions.find((tx) => tx.fid === fid))
+              : suggestions?.[fid] ?? { unavailable: "no reviewed transactions from this merchant" }),
+          })),
         };
         break;
       case "FindRuleIssues":

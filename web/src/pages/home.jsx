@@ -56,8 +56,7 @@ function ReviewNotice() {
       action={
         <>
           <Link
-            to="/transactions"
-            search={UNREVIEWED_SEARCH}
+            to="/focus"
             className="touch-target inline-flex items-center gap-1 font-medium text-primary hover:underline"
           >
             Review
@@ -69,9 +68,9 @@ function ReviewNotice() {
         </>
       }
     >
-      <span className="font-medium">
+      <Link to="/transactions" search={UNREVIEWED_SEARCH} className="font-medium underline-offset-3 hover:underline">
         {count} {count === 1 ? "transaction" : "transactions"}
-      </span>{" "}
+      </Link>{" "}
       {count === 1 ? "needs" : "need"} review.
     </Notice>
   );

@@ -42,10 +42,13 @@ src/
 │   ├── ui/            # shadcn/ui components
 │   ├── accounts/      # AccountTypeDialog (one account), SetAccountTypesDialog (all unclassified accounts)
 │   ├── net-worth/     # Reports › Net worth: tiles, charts, breakdown lists, credit utilization
+│   ├── focus/         # Review page: FocusCard, FocusEditor
 │   ├── documents/     # DocumentViewer, DocumentUploader, DocumentList(Item), DocumentPicker, DocumentDetailDialog, LinkedTransactions, transaction attachments
 │   └── *.jsx          # shared app components and tables/forms
 ├── hooks/
 │   ├── use-mobile.js  # responsive breakpoint detection
+│   ├── use-focus-queue.js # review page: runs lib/focus-queue.js, waits for its writes before leaving
+│   ├── use-swipe.js   # left/right touch swipe on an element
 │   └── use-documents.js # document queries (list, all documents, labels, metadata, bytes, blob URL, linked transactions)
 ├── lib/
 │   ├── utils.js       # cn() helper (clsx + tailwind-merge)
@@ -53,6 +56,9 @@ src/
 │   ├── chart-colors.js # categorical series colors, one fixed color per account type
 │   ├── account-kinds.js # account types: catalog query and labels, what applies to an account, suggestions from names, rows of the bulk dialog
 │   ├── documents.js   # document helpers: size cap, accepted types, inline-safe/text type checks, type labels, CSV text preview, names/dates
+│   ├── focus-queue.js # review page: card order, serial background writes, undo stack, loading suggestions ahead
+│   ├── focus-card.js  # review page: what a card shows and the operations it sends
+│   ├── shortcuts.js   # isTypingTarget, overlayOpen: when a single-key shortcut must not fire
 │   └── pwa.js         # service worker registration (prod only), install prompt, theme-color sync
 └── pages/             # one file per route
 ```
@@ -65,6 +71,7 @@ The sidebar groups routes (`src/components/nav-items.js` is the single source fo
 |-------|-----------|-------------------|-------------|
 | `/` | `HomePage` | Overview | Net worth hero + sparkline, assets/liabilities bars, accounts list, month spending, review and missing-transfer notices |
 | `/transactions` | `TransactionsPage` | Transactions | Day-grouped transaction list / account register, search + filter chips, bulk edit (incl. Attach document), paperclip on rows with documents |
+| `/focus` | `FocusPage` | Transactions | "Review": unreviewed transactions one card at a time, with ranked category guesses (`SuggestCategories`), number keys, Enter and swipes. Linked from the Overview review notice, the "Needs review" filter and ⌘K |
 | `/add` | `AddTransactionPage` | Transactions | Full-page add transaction form |
 | `/trends` | `TrendsPage` | Reports › Net worth | Net worth hero, tiles (assets, liabilities, liquid net worth, debt to assets), assets over time by account type, share/balance/change per type with credit utilization, home equity with loan to value (only with both real estate and a mortgage), liquid net worth, net worth chart, spending by category; range 3M/1Y/2Y/5Y/All |
 | `/monthly` | `MonthlyDashboardPage` | Reports › Income & spending | Income statement matrix (sticky account column, pinned Avg/Total) |
@@ -137,6 +144,8 @@ const { data } = useQuery({
 ```
 
 Undo: a transport interceptor in `client.js` reads the `float-snapshot` trailer that floatd sets on undoable mutations (unary and streaming) and reports it through `src/lib/undo.js`; `components/undo-toaster.jsx` (mounted by the app shell, built on `sonner`) shows "<change> · Undo", calls `UndoSnapshot`, invalidates all queries and then offers Redo. Only the newest change is undoable, so there is one toast at a time. Because of this, single deletes (transaction, template, rule, price, account declaration) don't ask for confirmation; bulk delete still does. Add new undoable methods to `undoLabel` in `lib/undo.js`; for unary calls it also sees the response (e.g. an `UploadDocument` of bytes already stored, with `attachFids`, only attaches). In mocked tests, `mock-api.js` sends a fake snapshot trailer for every method in `UNDOABLE_METHODS` and answers `UndoSnapshot`; document-store writes (document RPCs and bulk attach/detach) are really reverted and redone by it, and get no trailer when they change nothing.
+
+The review page (`/focus`) works from a snapshot of the unreviewed transactions held in `lib/focus-queue.js`, not from the query cache. Approving moves on at once and sends one `BulkEditTransactions` (`setCategoryAccount` + `markReviewed`) from a serial queue; a failed write brings its card back to the front. It has its own undo stack, because `UndoSnapshot` only reverts the newest snapshot and a second call is a redo: undo drops a write that hasn't started, else queues the inverse edit (an editor save is restored with `UpdateTransaction`). It hides the undo toast with `suppressUndoToast` (`lib/undo.js`), waits for pending writes before navigating away, and invalidates the ledger queries once, on leaving. An action names the card it was meant for and does nothing if that card is no longer in front. `mockLedgerApi(page, { suggestions, applyEdits: true })` and `tests/mock-focus.js` mock it.
 
 After any ledger mutation call `invalidateLedgerQueries(queryClient)` from `query-keys.js`: floatd bumps its cache generation on every write, so any ledger-derived query may be stale, and a hand-picked key list misses pages (with `staleTime: 30s` they would show old data). Keep query-key construction centralized in `query-keys.js`.
 

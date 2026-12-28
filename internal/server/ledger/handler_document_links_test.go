@@ -355,6 +355,32 @@ func TestBulkEditMessageDocuments(t *testing.T) {
 	}
 }
 
+func TestBulkEditMessageSetCategory(t *testing.T) {
+	category := &floatv1.BulkEditOperation{Operation: &floatv1.BulkEditOperation_SetCategoryAccount{SetCategoryAccount: &floatv1.SetCategoryAccountOperation{Account: "expenses:dining out"}}}
+	reviewed := &floatv1.BulkEditOperation{Operation: &floatv1.BulkEditOperation_MarkReviewed{MarkReviewed: &floatv1.MarkReviewedOperation{Reviewed: true}}}
+	unreviewed := &floatv1.BulkEditOperation{Operation: &floatv1.BulkEditOperation_MarkReviewed{MarkReviewed: &floatv1.MarkReviewedOperation{}}}
+	one, two := []string{"aa001100"}, []string{"aa001100", "bb002200"}
+	tests := []struct {
+		fids []string
+		ops  []*floatv1.BulkEditOperation
+		want string
+	}{
+		{one, []*floatv1.BulkEditOperation{category}, `set category to "expenses:dining out" in transaction aa001100`},
+		{two, []*floatv1.BulkEditOperation{category}, `set category to "expenses:dining out" in 2 transactions`},
+		{one, []*floatv1.BulkEditOperation{category, reviewed}, `approve transaction aa001100 as "expenses:dining out"`},
+		{one, []*floatv1.BulkEditOperation{reviewed, category}, `approve transaction aa001100 as "expenses:dining out"`},
+		{two, []*floatv1.BulkEditOperation{category, reviewed}, `approve 2 transactions as "expenses:dining out"`},
+		{one, []*floatv1.BulkEditOperation{category, unreviewed}, `return transaction aa001100 to review as "expenses:dining out"`},
+		{one, []*floatv1.BulkEditOperation{category, category}, "bulk edit 1 transactions"},
+		{one, []*floatv1.BulkEditOperation{category, reviewed, reviewed}, "bulk edit 1 transactions"},
+	}
+	for _, tt := range tests {
+		if got := bulkEditMessage(tt.fids, tt.ops); got != tt.want {
+			t.Errorf("bulkEditMessage(%v, %v) = %q, want %q", tt.fids, tt.ops, got, tt.want)
+		}
+	}
+}
+
 // Register rows carry the same document_ids as Transaction, and float-docs
 // stays out of their user-facing tags.
 func TestGetAccountRegisterDocumentIDs(t *testing.T) {

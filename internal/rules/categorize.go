@@ -63,6 +63,20 @@ func CategoryPostingIndex(txn hledger.Transaction) int {
 	return -1
 }
 
+// InputCategoryPostingIndex is CategoryPostingIndex for journal posting
+// inputs.
+func InputCategoryPostingIndex(postings []journal.PostingInput) int {
+	if len(postings) != 2 {
+		return -1
+	}
+	for i, p := range postings {
+		if !IsAssetOrLiabilityAccount(p.Account) {
+			return i
+		}
+	}
+	return -1
+}
+
 // SetCategoryAccount sets every non-asset/liability posting to account when
 // there are exactly 2 postings; otherwise it does nothing. postings is
 // modified in place.

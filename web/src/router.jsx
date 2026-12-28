@@ -18,6 +18,7 @@ function lazyPage(loader, exportName) {
 const HomePage = lazyPage(() => import("./pages/home.jsx"), "HomePage");
 const TransactionsPage = lazyPage(() => import("./pages/transactions.jsx"), "TransactionsPage");
 const AddTransactionPage = lazyPage(() => import("./pages/add-transaction.jsx"), "AddTransactionPage");
+const FocusPage = lazyPage(() => import("./pages/focus.jsx"), "FocusPage");
 const TrendsPage = lazyPage(() => import("./pages/trends.jsx"), "TrendsPage");
 const MonthlyDashboardPage = lazyPage(
   () => import("./pages/monthly-dashboard.jsx"),
@@ -95,6 +96,12 @@ const addRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/add",
   component: AddTransactionPage,
+});
+
+const focusRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/focus",
+  component: FocusPage,
 });
 
 const trendsRoute = createRoute({
@@ -223,6 +230,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   transactionsRoute,
   addRoute,
+  focusRoute,
   trendsRoute,
   monthlyDashboardRoute,
   pricesRoute,

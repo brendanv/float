@@ -1,7 +1,8 @@
 # Plan: Focus mode for reviewing transactions, backed by a decision model
 
-Status: PR 1 (client and backtest) is merged. The [backtest](#backtest-results)
-justified the model tier, so PR 2 ships it, with two rules changed by the results.
+Status: PR 1 (client and backtest), PR 2 (suggestions and settings) and PR 3 (the
+review page) are done; PR 4 (offer a rule) is not started. The
+[backtest](#backtest-results) justified the model tier and changed two of its rules.
 
 ## Goal
 
@@ -221,6 +222,8 @@ leaves them out too; use the full editor for those.
   each card's previous category and send the inverse bulk edit. Hide the undo
   toast on this page. A Pending transaction comes back Unmarked; both count as
   unreviewed.
+- Not undoable here: deleting a transaction from the full editor. The page points
+  to Snapshots instead.
 
 Tests: mocked specs for keys, swipe, failed writes and running without a model;
 one e2e spec that approves, defers and undoes three cards and checks the journal;

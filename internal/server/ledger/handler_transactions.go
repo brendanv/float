@@ -12,6 +12,7 @@ import (
 	"github.com/brendanv/float/internal/documents"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/journal"
+	"github.com/brendanv/float/internal/rules"
 	"github.com/brendanv/float/internal/slogctx"
 )
 
@@ -370,6 +371,17 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 			if v.UpdateUnknownAccount.Account == "" {
 				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("operation %d: update_unknown_account account must not be empty", i))
 			}
+		case *floatv1.BulkEditOperation_SetCategoryAccount:
+			account := v.SetCategoryAccount.GetAccount()
+			if err := journal.ValidateAccountName(account); err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("operation %d: set_category_account: %w", i, err))
+			}
+			// An asset or liability account would leave the transaction with
+			// no category posting, so the operation couldn't be applied again
+			// to undo it.
+			if rules.IsAssetOrLiabilityAccount(account) {
+				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("operation %d: set_category_account account %q must not be an asset or liability account", i, account))
+			}
 		case *floatv1.BulkEditOperation_Delete:
 			deleteOp = true
 		case *floatv1.BulkEditOperation_AttachDocument:
@@ -404,8 +416,7 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 		// The edit always reports a change, so every requested transaction
 		// is rewritten and stamped, even if an operation was a no-op for it.
 		_, err := h.rewriteTransactions(ctx, req.Msg.Fids, func(t hledger.Transaction, input *journal.TransactionInput) (bool, error) {
-			applyBulkEditOps(t, input, req.Msg.Operations)
-			return true, nil
+			return true, applyBulkEditOps(t, input, req.Msg.Operations)
 		})
 		if err != nil {
 			return fmt.Errorf("bulk-edit: %w", err)
@@ -436,8 +447,9 @@ func (h *Handler) BulkEditTransactions(ctx context.Context, req *connect.Request
 }
 
 // applyBulkEditOps applies validated bulk edit operations, in order, to input,
-// which was built from t. input.FloatMeta must be non-nil.
-func applyBulkEditOps(t hledger.Transaction, input *journal.TransactionInput, ops []*floatv1.BulkEditOperation) {
+// which was built from t. input.FloatMeta must be non-nil. The error, if any,
+// is a Connect error naming the transaction.
+func applyBulkEditOps(t hledger.Transaction, input *journal.TransactionInput, ops []*floatv1.BulkEditOperation) error {
 	for _, op := range ops {
 		switch v := op.Operation.(type) {
 		case *floatv1.BulkEditOperation_MarkReviewed:
@@ -469,12 +481,26 @@ func applyBulkEditOps(t hledger.Transaction, input *journal.TransactionInput, op
 				}
 			}
 			input.Status = "Cleared"
+		case *floatv1.BulkEditOperation_SetCategoryAccount:
+			// Look at input, not t: an earlier operation may have changed the
+			// accounts. input leaves out postings hledger generated, but they
+			// count here as they do in rules.CategoryPostingIndex.
+			idx := -1
+			if len(input.Postings) == len(t.Postings) {
+				idx = rules.InputCategoryPostingIndex(input.Postings)
+			}
+			if idx < 0 {
+				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+					"set_category_account: transaction %s has no single category posting (it is a split, or a transfer between assets and liabilities)", t.FID))
+			}
+			input.Postings[idx].Account = v.SetCategoryAccount.Account
 		case *floatv1.BulkEditOperation_AttachDocument:
 			documents.AddLink(input.FloatMeta, v.AttachDocument.DocumentId) // no-op if already linked
 		case *floatv1.BulkEditOperation_DetachDocument:
 			documents.RemoveLink(input.FloatMeta, v.DetachDocument.DocumentId) // no-op if not linked
 		}
 	}
+	return nil
 }
 
 func (h *Handler) BulkDeleteTransactions(
@@ -517,6 +543,9 @@ func (h *Handler) BulkDeleteTransactions(
 }
 
 func bulkEditMessage(fids []string, ops []*floatv1.BulkEditOperation) string {
+	if msg, ok := approveMessage(fids, ops); ok {
+		return msg
+	}
 	if len(fids) == 1 && len(ops) == 1 {
 		fid := fids[0]
 		switch v := ops[0].Operation.(type) {
@@ -537,6 +566,8 @@ func bulkEditMessage(fids []string, ops []*floatv1.BulkEditOperation) string {
 			return "delete transaction " + fid
 		case *floatv1.BulkEditOperation_UpdateUnknownAccount:
 			return fmt.Sprintf("update unknown account to %q in transaction %s", v.UpdateUnknownAccount.Account, fid)
+		case *floatv1.BulkEditOperation_SetCategoryAccount:
+			return fmt.Sprintf("set category to %q in transaction %s", v.SetCategoryAccount.Account, fid)
 		case *floatv1.BulkEditOperation_AttachDocument:
 			return fmt.Sprintf("attach document %s to transaction %s", v.AttachDocument.DocumentId, fid)
 		case *floatv1.BulkEditOperation_DetachDocument:
@@ -550,6 +581,8 @@ func bulkEditMessage(fids []string, ops []*floatv1.BulkEditOperation) string {
 		switch v := ops[0].Operation.(type) {
 		case *floatv1.BulkEditOperation_UpdateUnknownAccount:
 			return fmt.Sprintf("update unknown account to %q in %d transactions", v.UpdateUnknownAccount.Account, len(fids))
+		case *floatv1.BulkEditOperation_SetCategoryAccount:
+			return fmt.Sprintf("set category to %q in %d transactions", v.SetCategoryAccount.Account, len(fids))
 		case *floatv1.BulkEditOperation_AttachDocument:
 			return fmt.Sprintf("attach document %s to %d transactions", v.AttachDocument.DocumentId, len(fids))
 		case *floatv1.BulkEditOperation_DetachDocument:
@@ -557,6 +590,36 @@ func bulkEditMessage(fids []string, ops []*floatv1.BulkEditOperation) string {
 		}
 	}
 	return fmt.Sprintf("bulk edit %d transactions", len(fids))
+}
+
+// approveMessage is the snapshot message for set_category_account combined
+// with mark_reviewed, in either order: how the web UI's review page approves a
+// transaction, and takes an approval back.
+func approveMessage(fids []string, ops []*floatv1.BulkEditOperation) (string, bool) {
+	if len(ops) != 2 {
+		return "", false
+	}
+	var category *floatv1.SetCategoryAccountOperation
+	var review *floatv1.MarkReviewedOperation
+	for _, op := range ops {
+		switch v := op.Operation.(type) {
+		case *floatv1.BulkEditOperation_SetCategoryAccount:
+			category = v.SetCategoryAccount
+		case *floatv1.BulkEditOperation_MarkReviewed:
+			review = v.MarkReviewed
+		}
+	}
+	if category == nil || review == nil {
+		return "", false
+	}
+	target := fmt.Sprintf("%d transactions", len(fids))
+	if len(fids) == 1 {
+		target = "transaction " + fids[0]
+	}
+	if review.Reviewed {
+		return fmt.Sprintf("approve %s as %q", target, category.Account), true
+	}
+	return fmt.Sprintf("return %s to review as %q", target, category.Account), true
 }
 
 // protoToJournalPostings converts and validates client postings. A type or

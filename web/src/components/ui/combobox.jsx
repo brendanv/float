@@ -33,6 +33,10 @@ import { cn } from "@/lib/utils";
 //                     placeholder when there is no id (a combobox doesn't take
 //                     its name from its text, so without a <label htmlFor> or
 //                     this it has none).
+//   open, onOpenChange — control the popover from outside (a shortcut that
+//                     opens it). Uncontrolled without them.
+//   trigger         — element to open it from, instead of the default field
+//   finalFocus      — ref to focus when it closes, instead of the trigger
 export function Combobox({
   value,
   onChange,
@@ -47,9 +51,15 @@ export function Combobox({
   className,
   id,
   ariaLabel,
+  open: openProp,
+  onOpenChange,
+  trigger,
+  finalFocus,
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
   const [search, setSearch] = useState("");
+  const open = openProp ?? openState;
+  const setOpen = onOpenChange ?? setOpenState;
 
   const normalized = (options || []).map((o) =>
     typeof o === "string" ? { value: o, label: o } : o
@@ -73,7 +83,7 @@ export function Combobox({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={
+        render={trigger ?? (
           <button
             id={id}
             type="button"
@@ -94,9 +104,9 @@ export function Combobox({
             </span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
-        }
+        )}
       />
-      <PopoverContent align="start" className="min-w-(--anchor-width) p-0">
+      <PopoverContent align="start" className="min-w-(--anchor-width) p-0" finalFocus={finalFocus}>
         <Command>
           <CommandInput
             autoFocus
