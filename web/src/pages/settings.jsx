@@ -591,6 +591,14 @@ export function SettingsPage() {
               </SettingGroup>
 
               <SettingGroup
+                title="Category suggestions"
+                description="Ask a decision model to suggest a category when your rules and reviewed transactions have no answer."
+              >
+                {aiLoading && <Loading />}
+                {aiData && <DecisionModelSetting config={aiData} />}
+              </SettingGroup>
+
+              <SettingGroup
                 title="Guidelines"
                 description="Optional instructions added to the AI system prompt for every AI feature: your account naming conventions, preferred categorization style, or any other context for its suggestions."
               >
@@ -643,6 +651,104 @@ export function SettingsPage() {
         </SettingGroups>
       </Section>
     </Page>
+  );
+}
+
+// DecisionModelSetting turns category suggestions from a decision model on and
+// off. What is sent stays on screen either way, and must match what
+// internal/categorize sends.
+function DecisionModelSetting({ config }) {
+  const queryClient = useQueryClient();
+  const [model, setModel] = useState("");
+  const mutation = useMutation({
+    mutationFn: (model) => ledgerClient.setAIDecisionModel({ model }),
+    onSuccess: () => {
+      setModel("");
+      return queryClient.invalidateQueries({ queryKey: queryKeys.aiConfig() });
+    },
+  });
+  const on = !!config.decisionModel;
+
+  return (
+    <>
+      {mutation.error && <ErrorBanner error={mutation.error} />}
+      {on ? (
+        <ConfigState on={config.enabled}>
+          {config.enabled ? "On, using" : "Not in use. Turned on with"} <Code>{config.decisionModel}</Code>
+        </ConfigState>
+      ) : (
+        <ConfigState>Off. No transactions are sent to a decision model.</ConfigState>
+      )}
+      {!config.enabled && (
+        <p className="text-control text-muted-foreground">
+          This needs <Code>OPENROUTER_API_KEY</Code> set on the server. Suggestions from your rules and past transactions
+          work without it.
+        </p>
+      )}
+      <div className="flex flex-col gap-2 text-control text-muted-foreground">
+        <p>
+          When this is on, float sends a transaction to the model only if no rule matches it and you have no reviewed
+          transactions from the same merchant (those in closed accounts don&apos;t count). It goes through OpenRouter,
+          which float asks to use only providers that don&apos;t collect data. Each request includes:
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>the transaction&apos;s description, payee, amount, date and source account</li>
+          <li>the names of your open income and expense accounts, with example merchants for each</li>
+          <li>up to 8 similar past transactions and their categories</li>
+        </ul>
+      </div>
+      {!on && (
+        <Button
+          variant="outline"
+          disabled={!config.enabled}
+          onClick={() => mutation.mutate(config.defaultDecisionModel)}
+          isLoading={mutation.isPending}
+          loadingText="Turning on…"
+        >
+          Turn on
+        </Button>
+      )}
+      {on && config.enabled && (
+        <Form
+          onSubmit={(e) => {
+            e.preventDefault();
+            mutation.mutate(model.trim());
+          }}
+          className="gap-2"
+        >
+          <FormField label="Replace decision model" htmlFor="ai-decision-model">
+            <div className="flex gap-2">
+              <Input
+                id="ai-decision-model"
+                type="text"
+                placeholder={config.defaultDecisionModel}
+                value={model}
+                onChange={(e) => {
+                  mutation.reset();
+                  setModel(e.target.value);
+                }}
+                className="max-w-sm font-mono text-code placeholder:font-sans placeholder:text-control"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={!model.trim() || mutation.isPending}
+                isLoading={mutation.isPending && !!mutation.variables}
+                loadingText="Saving…"
+              >
+                Save
+              </Button>
+            </div>
+          </FormField>
+          {mutation.isSuccess && <Saved>Decision model saved.</Saved>}
+        </Form>
+      )}
+      {on && (
+        <ClearButton disabled={mutation.isPending} onClick={() => mutation.mutate("")}>
+          Turn off
+        </ClearButton>
+      )}
+    </>
   );
 }
 

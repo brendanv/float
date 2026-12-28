@@ -113,6 +113,11 @@ func (h *History) until(list []int, before string) []int {
 // Lookup ranks the categories of past transactions with t's merchant, or with
 // its payee if it has one.
 func (h *History) Lookup(t Target, before string) Result {
+	return h.lookup(t, before, nil)
+}
+
+// lookup is Lookup as if transactions in the closed accounts didn't exist.
+func (h *History) lookup(t Target, before string, closed map[string]bool) Result {
 	var past []int
 	if key := merchantKey(t.Raw); key != "" {
 		past = slices.Clone(h.until(h.byMerchant[key], before))
@@ -124,6 +129,10 @@ func (h *History) Lookup(t Target, before string) Result {
 	}
 	if len(past) == 0 {
 		return Result{Reason: "no reviewed transactions from this merchant"}
+	}
+	past = slices.DeleteFunc(past, func(i int) bool { return closed[h.entries[i].account] })
+	if len(past) == 0 {
+		return Result{Reason: "this merchant was only ever filed under accounts that are now closed"}
 	}
 
 	res := Result{Matches: len(past)}

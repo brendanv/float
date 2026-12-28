@@ -84,6 +84,7 @@ func TestSave_RoundTrip(t *testing.T) {
 		BankProfiles: []config.BankProfile{
 			{Name: "My Bank", RulesFile: "rules/mybank.rules"},
 		},
+		AI: config.AIConfig{DecisionModel: "example/decider-1"},
 	}
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := config.Save(path, original); err != nil {
@@ -98,5 +99,8 @@ func TestSave_RoundTrip(t *testing.T) {
 	}
 	if len(loaded.BankProfiles) != 1 || loaded.BankProfiles[0].Name != "My Bank" {
 		t.Errorf("bank_profiles mismatch: got %+v", loaded.BankProfiles)
+	}
+	if loaded.AI != original.AI {
+		t.Errorf("ai: got %+v, want %+v", loaded.AI, original.AI)
 	}
 }

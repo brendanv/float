@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/brendanv/float/internal/cache"
+	"github.com/brendanv/float/internal/categorize"
 	"github.com/brendanv/float/internal/hledger"
 	"github.com/brendanv/float/internal/txfilter"
 )
@@ -88,6 +89,21 @@ func cachedGet[T any](ctx context.Context, c *cache.Cache[any], key string, load
 func cachedTransactions(ctx context.Context, c *cache.Cache[any], hl *hledger.Client, query []string) ([]hledger.Transaction, error) {
 	return cachedGet(ctx, c, transactionsKey(query), func(ctx context.Context) ([]hledger.Transaction, error) {
 		return hl.Transactions(ctx, query...)
+	})
+}
+
+const historyKey = "categorizehistory"
+
+// cachedHistory indexes the reviewed transactions for category suggestions. It
+// reads the transactions inside the load, so an index is never filed under a
+// newer generation than the transactions it was built from.
+func cachedHistory(ctx context.Context, c *cache.Cache[any], hl *hledger.Client) (*categorize.History, error) {
+	return cachedGet(ctx, c, historyKey, func(ctx context.Context) (*categorize.History, error) {
+		txns, err := cachedTransactions(ctx, c, hl, nil)
+		if err != nil {
+			return nil, err
+		}
+		return categorize.NewHistory(txns), nil
 	})
 }
 

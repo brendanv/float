@@ -461,6 +461,8 @@ func TestSuggest(t *testing.T) {
 		txn("2026-01-01", "SAFEWAY", "expenses:groceries"),
 		txn("2026-01-02", "SAFEWAY", "expenses:groceries"),
 		txn("2026-01-03", "TARGET", "expenses:household"),
+		txn("2026-01-04", "COSTCO", "expenses:groceries"),
+		txn("2026-01-05", "COSTCO", "expenses:household"),
 	})
 	ruleList := []rules.Rule{
 		{ID: "r1", Pattern: "^sq .*philz", Account: "expenses:coffee"},
@@ -496,17 +498,24 @@ func TestSuggest(t *testing.T) {
 			wantCalls: 1,
 		},
 		{
-			name:      "model beats inconclusive history",
-			txn:       txn("2026-02-01", "TARGET", "expenses:unknown"),
-			decider:   &fakeDecider{answer: coffee},
-			want:      []Guess{{Account: "expenses:coffee", Source: SourceModel, Probability: 0.9}},
-			wantCalls: 1,
+			name:    "a merchant seen once doesn't need the model",
+			txn:     txn("2026-02-01", "TARGET", "expenses:unknown"),
+			decider: &fakeDecider{answer: coffee},
+			want:    []Guess{{Account: "expenses:household", Source: SourceHistory, HistoryCount: 1}},
 		},
 		{
-			name:       "inconclusive history when the model fails",
-			txn:        txn("2026-02-01", "TARGET", "expenses:unknown"),
+			name:    "nor does one with a mixed history",
+			txn:     txn("2026-02-01", "COSTCO", "expenses:unknown"),
+			decider: &fakeDecider{answer: coffee},
+			want: []Guess{
+				{Account: "expenses:household", Source: SourceHistory, HistoryCount: 1},
+				{Account: "expenses:groceries", Source: SourceHistory, HistoryCount: 1},
+			},
+		},
+		{
+			name:       "failed model",
+			txn:        txn("2026-02-01", "BLUE BOTTLE", "expenses:unknown"),
 			decider:    &fakeDecider{err: errors.New("boom")},
-			want:       []Guess{{Account: "expenses:household", Source: SourceHistory, HistoryCount: 1}},
 			wantCalls:  1,
 			wantReason: true,
 		},
@@ -532,5 +541,132 @@ func TestSuggest(t *testing.T) {
 				t.Errorf("model called %d times, want %d", tc.decider.calls, tc.wantCalls)
 			}
 		})
+	}
+}
+
+func TestSuggestClosedAccounts(t *testing.T) {
+	var txns []hledger.Transaction
+	add := func(n int, description, category string) {
+		for range n {
+			txns = append(txns, txn("2026-01-01", description, category))
+		}
+	}
+	add(8, "MOVED", "expenses:old")
+	add(2, "MOVED", "expenses:household")
+	add(3, "GONE", "expenses:old")
+	add(2, "CLEARING", "equity:transfers")
+	closed := map[string]bool{"expenses:old": true}
+
+	tests := []struct {
+		name         string
+		description  string
+		closed       map[string]bool
+		want         []Guess
+		wantMatches  int
+		wantDecisive bool
+	}{
+		{
+			name: "ignored", description: "MOVED", closed: closed,
+			want:        []Guess{{Account: "expenses:household", Source: SourceHistory, HistoryCount: 2}},
+			wantMatches: 2, wantDecisive: true,
+		},
+		{
+			name: "none closed", description: "MOVED",
+			want: []Guess{
+				{Account: "expenses:old", Source: SourceHistory, HistoryCount: 8},
+				{Account: "expenses:household", Source: SourceHistory, HistoryCount: 2},
+			},
+			wantMatches: 10, wantDecisive: true,
+		},
+		{
+			name: "nothing else goes to the model", description: "GONE", closed: closed,
+			want: []Guess{{Account: "expenses:household", Source: SourceModel, Probability: 0.6}},
+		},
+		{
+			name: "open account the model isn't offered", description: "CLEARING", closed: closed,
+			want:        []Guess{{Account: "equity:transfers", Source: SourceHistory, HistoryCount: 2}},
+			wantMatches: 2, wantDecisive: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &fakeDecider{answer: ai.ChoiceAnswer{Choice: "expenses:household", Confidence: 0.6}}
+			s := &Suggester{History: NewHistory(txns), Accounts: []string{"expenses:household"}, Closed: tc.closed, Decider: d}
+			target := unreviewed(txn("2026-02-01", tc.description, "expenses:unknown"))
+			got := s.Suggest(t.Context(), target)
+			if !reflect.DeepEqual(got.Guesses, tc.want) || got.Matches != tc.wantMatches || got.Decisive != tc.wantDecisive {
+				t.Errorf("got %+v", got)
+			}
+			if asked := d.calls > 0; asked != (tc.wantMatches == 0) {
+				t.Errorf("model called %d times", d.calls)
+			}
+		})
+	}
+
+	s := &Suggester{History: NewHistory(txns), Closed: closed}
+	got := s.Suggest(t.Context(), unreviewed(txn("2026-02-01", "GONE", "expenses:unknown")))
+	if len(got.Guesses) != 0 || !strings.Contains(got.Reason, "closed") {
+		t.Errorf("without a model: got %+v", got)
+	}
+	// Filtering must not have changed the index.
+	if got := s.History.Lookup(Target{Raw: "MOVED"}, ""); got.Matches != 10 {
+		t.Errorf("Lookup after Suggest: got %+v", got)
+	}
+}
+
+func TestConfident(t *testing.T) {
+	model := func(p float64) []Guess { return []Guess{{Account: "expenses:a", Source: SourceModel, Probability: p}} }
+	history := []Guess{{Account: "expenses:a", Source: SourceHistory, HistoryCount: 1}}
+	tests := []struct {
+		name string
+		res  Result
+		want bool
+	}{
+		{"no guess", Result{}, false},
+		{"rule", Result{Guesses: []Guess{{Account: "expenses:a", Source: SourceRule}}}, true},
+		{"decisive history", Result{Guesses: history, Matches: 2, Decisive: true}, true},
+		{"one match", Result{Guesses: history, Matches: 1}, false},
+		{"model at the threshold", Result{Guesses: model(0.9)}, true},
+		{"model below it", Result{Guesses: model(0.8999)}, false},
+		{"none fits", Result{Guesses: model(0.95), NoneFits: true}, false},
+	}
+	for _, tc := range tests {
+		if got := tc.res.Confident(); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCategoryAccounts(t *testing.T) {
+	coffee := &hledger.AccountNode{FullName: "expenses:coffee", Type: hledger.AccountTypeExpense}
+	old := &hledger.AccountNode{FullName: "expenses:old", Type: hledger.AccountTypeExpense}
+	salary := &hledger.AccountNode{FullName: "income:salary", Type: hledger.AccountTypeRevenue}
+	others := []*hledger.AccountNode{
+		{FullName: "assets:checking", Type: hledger.AccountTypeCash},
+		{FullName: "equity:transfers", Type: hledger.AccountTypeEquity},
+		{FullName: "misc"},
+	}
+	flat := append([]*hledger.AccountNode{coffee, old, salary}, others...)
+	tree := append([]*hledger.AccountNode{
+		{FullName: "expenses", Type: hledger.AccountTypeExpense, Children: []*hledger.AccountNode{coffee, old}},
+		salary,
+	}, others...)
+	closed := map[string]bool{"expenses:old": true}
+
+	tests := []struct {
+		name   string
+		in     []*hledger.AccountNode
+		closed map[string]bool
+		want   []string
+	}{
+		{"flat", flat, closed, []string{"expenses:coffee", "income:salary"}},
+		{"tree", tree, closed, []string{"expenses", "expenses:coffee", "income:salary"}},
+		{"none closed", flat, nil, []string{"expenses:coffee", "expenses:old", "income:salary"}},
+		{"empty", nil, nil, nil},
+	}
+	for _, tc := range tests {
+		if got := CategoryAccounts(tc.in, tc.closed); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

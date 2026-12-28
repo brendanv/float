@@ -46,6 +46,8 @@ type evalReport struct {
 	decisive, decisiveRight int
 
 	// Model only.
+	preselected      int // confident tiered guesses
+	preselectedRight int
 	bands            []confidenceBand
 	noneFits         int
 	failed, noAnswer int
@@ -127,6 +129,12 @@ func (r *evalReport) scoreModel(items []evalItem) {
 	}
 	var latencies []time.Duration
 	for _, it := range items {
+		if tiered := categorize.Combine(it.history, it.model); tiered.Confident() {
+			r.preselected++
+			if tiered.Guesses[0].Account == it.truth {
+				r.preselectedRight++
+			}
+		}
 		m := it.model
 		r.inputTokens += m.Usage.InputTokens
 		r.outputTokens += m.Usage.OutputTokens

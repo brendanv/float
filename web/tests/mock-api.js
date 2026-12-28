@@ -1854,6 +1854,7 @@ export async function mockLedgerApi(
     balanceTreeRows,
     stripeEnabled = true,
     aiEnabled = true,
+    decisionModel = "", // SetAIDecisionModel changes it
     unmatchedTransfers = [],
     accounts = mockAccounts,
     // Another household for the net worth reports, from mock-net-worth.js.
@@ -2515,6 +2516,11 @@ export async function mockLedgerApi(
               prompt: "",
               enabled: false,
             };
+        Object.assign(body, { decisionModel, defaultDecisionModel: "typesafe/jev-1.14" });
+        break;
+      case "SetAIDecisionModel":
+        decisionModel = (reqBody.model ?? "").trim();
+        body = {};
         break;
       case "ListSnapshots":
         body = { snapshots: mockSnapshots };
