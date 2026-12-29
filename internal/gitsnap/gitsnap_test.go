@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -824,6 +825,45 @@ func TestCommitHash(t *testing.T) {
 	}
 	if h, err := repo.CommitHash(t.Context(), "nothing"); err != nil || h != "" {
 		t.Errorf("CommitHash on a clean tree = %q, %v; want \"\", nil", h, err)
+	}
+}
+
+func TestAmendHash(t *testing.T) {
+	dir := t.TempDir()
+	repo, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := commitFiles(t, repo, dir, "base", map[string]string{"a.journal": "1\n"})
+	first := commitFiles(t, repo, dir, "first", map[string]string{"a.journal": "2\n"})
+
+	if h, err := repo.AmendHash(t.Context(), "clean"); err != nil || h != "" || mustHead(t, repo) != first {
+		t.Fatalf("amend of a clean worktree = %q, %v; HEAD %s, want %s", h, err, mustHead(t, repo), first)
+	}
+
+	writeFiles(t, dir, map[string]string{"b.journal": "new\n"})
+	amended, err := repo.AmendHash(t.Context(), "both")
+	if err != nil || amended == first || amended != mustHead(t, repo) {
+		t.Fatalf("AmendHash = %q, %v; HEAD %s", amended, err, mustHead(t, repo))
+	}
+	if got, want := snapshotMessages(t, repo), []string{"both", "base", "float: init"}; !slices.Equal(got, want) {
+		t.Errorf("messages = %q, want %q", got, want)
+	}
+	files, err := repo.Diff(t.Context(), amended)
+	if err != nil || len(files) != 2 {
+		t.Errorf("Diff = %v, %v; want both files", files, err)
+	}
+
+	// Changing everything back leaves nothing to snapshot.
+	writeFiles(t, dir, map[string]string{"a.journal": "1\n"})
+	if err := os.Remove(filepath.Join(dir, "b.journal")); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := repo.AmendHash(t.Context(), "none"); err != nil || h != "" || mustHead(t, repo) != base {
+		t.Errorf("amend to no change = %q, %v; HEAD %s, want %s", h, err, mustHead(t, repo), base)
+	}
+	if h, err := repo.CommitHash(t.Context(), "after"); err != nil || h != "" {
+		t.Errorf("worktree is dirty after dropping the snapshot: %q, %v", h, err)
 	}
 }
 

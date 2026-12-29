@@ -34,6 +34,7 @@ type TxLock struct {
 	client  *hledger.Client
 	gen     atomic.Uint64
 	snap    *gitsnap.Repo
+	group   openGroup // guarded by mu
 	hooksMu sync.Mutex
 	hooks   []CommitHook
 }

@@ -367,6 +367,34 @@ test.describe("undo", () => {
     ]);
   });
 
+  test("every write of a visit carries its session, and no other call does", async ({ page }) => {
+    const sessions = {};
+    page.on("request", (req) => {
+      const method = req.url().split("/float.v1.LedgerService/")[1];
+      if (method) (sessions[method] ??= []).push(req.headers()["float-review-session"]);
+    });
+    await openFocus(page);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => sessions.BulkEditTransactions?.length).toBe(2);
+    const [first, undo] = sessions.BulkEditTransactions;
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(undo).toBe(first);
+
+    await page.getByRole("button", { name: "Exit" }).click();
+    await expect(page).toHaveURL(/#\/transactions/);
+    await page.goto("/#/rules");
+    await page.locator("tbody").getByRole("button", { name: "Delete" }).first().click();
+    await expect.poll(() => sessions.DeleteRule).toEqual([undefined]);
+
+    await page.goto("/#/focus");
+    await expect(row(page, "expenses:dining")).toBeVisible();
+    await page.keyboard.press("2");
+    await expect.poll(() => sessions.BulkEditTransactions.length).toBe(3);
+    expect(sessions.BulkEditTransactions[2]).toMatch(/^[0-9a-f]{32}$/);
+    expect(sessions.BulkEditTransactions[2]).not.toBe(first);
+  });
+
   test("the undo toast stays away here and comes back elsewhere", async ({ page }) => {
     const { writes } = await openFocus(page);
     const toast = page.locator("[data-slot=undo-toast]");

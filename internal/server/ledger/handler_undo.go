@@ -58,7 +58,7 @@ func (undoInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if req.Spec().IsClient || !undoableProcedures[req.Spec().Procedure] {
 			return next(ctx, req)
 		}
-		ctx, receipt := txlock.WithReceipt(ctx)
+		ctx, receipt := txlock.WithReceipt(withReviewSession(ctx, req))
 		resp, err := next(ctx, req)
 		if err == nil && resp != nil {
 			if snapshot, ok := receipt.Undoable(); ok {

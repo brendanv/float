@@ -1,6 +1,7 @@
 import { createClient, ConnectError, Code } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { LedgerService } from "./gen/float/v1/ledger_pb.js";
+import { REVIEW_SESSION_HEADER, reviewSession } from "./lib/review-session.js";
 import { SNAPSHOT_TRAILER, reportUndoable } from "./lib/undo.js";
 
 // Redirect to the login page whenever the server rejects a call as
@@ -43,9 +44,16 @@ const reportUndoableChanges = (next) => async (req) => {
   };
 };
 
+// Mark calls made from the review page, so that its writes share a snapshot.
+const sendReviewSession = (next) => (req) => {
+  const id = reviewSession();
+  if (id) req.header.set(REVIEW_SESSION_HEADER, id);
+  return next(req);
+};
+
 const transport = createConnectTransport({
   baseUrl: window.location.origin,
-  interceptors: [redirectToLogin, reportUndoableChanges],
+  interceptors: [redirectToLogin, reportUndoableChanges, sendReviewSession],
 });
 
 export const ledgerClient = createClient(LedgerService, transport);

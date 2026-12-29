@@ -58,7 +58,7 @@ func (r *Receipt) Undoable() (snapshot string, ok bool) {
 func (l *TxLock) commitSnap(ctx context.Context, msg string, paths []string) {
 	var hash string
 	if l.snap != nil {
-		h, err := l.snap.CommitHash(ctx, msg)
+		h, err := l.snapshot(ctx, msg)
 		if err != nil {
 			// The write itself succeeded, so its caller never hears of this.
 			slogctx.FromContext(ctx).ErrorContext(ctx, "txlock: gitsnap commit failed", slogctx.Unattended(), "error", err)

@@ -6,6 +6,7 @@ Maintains a git repository inside a float data directory for journal/config snap
 
 - `New(dir)` — opens an existing repo or initializes a new one, writes `.gitignore`, and creates an initial empty commit if needed.
 - `Commit(ctx, msg)` — stages all changes and commits. It no-ops when the worktree is clean and caps long commit messages. `CommitHash` does the same and returns the new commit's hash (`""` for a no-op); txlock uses it to fill a `txlock.Receipt`.
+- `AmendHash(ctx, msg)` — folds the worktree's changes into HEAD, which it replaces with a commit on the same parent. If they cancel HEAD's changes out, HEAD is dropped. Only for a snapshot the caller knows is its own; txlock uses it for `Group` writes.
 - `Tracks(path)` — whether snapshots cover an absolute path (false for the preserved/ignored files below, `.gitignore`, and paths outside the repo). A write that declared an untracked file can't be undone from git.
 - `List(ctx, limit)` — returns snapshots (hash, message, timestamp) in reverse chronological order; limit 0 means the default of 50.
 - `Head()` — hash of the current HEAD commit.

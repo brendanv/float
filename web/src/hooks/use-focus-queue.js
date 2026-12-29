@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ledgerClient } from "@/client.js";
 import { invalidateLedgerQueries } from "@/query-keys.js";
 import { createFocusQueue } from "@/lib/focus-queue.js";
+import { startReviewSession } from "@/lib/review-session.js";
 import { suppressUndoToast } from "@/lib/undo.js";
 
 // A failed write puts its card in front at any moment. An approval this soon
@@ -11,16 +12,19 @@ import { suppressUndoToast } from "@/lib/undo.js";
 const BUMP_GUARD_MS = 400;
 
 // useFocusQueue runs the review page's queue: it loads on mount, hides the
-// undo toast (the page has its own undo), and on leaving waits for the last
-// write and then refreshes the ledger queries, once. The queue is a snapshot:
-// it isn't in the query cache, so nothing refetches it under the user.
+// undo toast (the page has its own undo), opens a review session so that all
+// its writes share a snapshot, and on leaving waits for the last write and
+// then refreshes the ledger queries, once. The queue is a copy: it isn't in
+// the query cache, so nothing refetches it under the user.
 export function useFocusQueue() {
   const queryClient = useQueryClient();
   const resumeToast = useRef(null);
+  const endSession = useRef(null);
   const [queue] = useState(() =>
     createFocusQueue(ledgerClient, {
       onLeft(wrote) {
         resumeToast.current();
+        endSession.current();
         if (wrote) invalidateLedgerQueries(queryClient);
       },
     }),
@@ -29,6 +33,7 @@ export function useFocusQueue() {
 
   useEffect(() => {
     resumeToast.current = suppressUndoToast();
+    endSession.current = startReviewSession();
     queue.load();
     return () => void queue.close();
   }, [queue]);
