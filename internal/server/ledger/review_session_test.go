@@ -36,6 +36,7 @@ func TestReviewSession(t *testing.T) {
 		}
 		return out
 	}
+	var reviewed string // the last tag's ReviewedTrailer
 	tag := func(session, fid, key string) string {
 		t.Helper()
 		resp, err := c.BulkEditTransactions(t.Context(), inSession(session, &floatv1.BulkEditTransactionsRequest{
@@ -47,11 +48,15 @@ func TestReviewSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		reviewed = resp.Trailer().Get(serverledger.ReviewedTrailer)
 		return resp.Trailer().Get(serverledger.SnapshotTrailer)
 	}
 
 	first := tag("s1", fids[0], "one")
 	last := tag("s1", fids[1], "two")
+	if reviewed != "2" {
+		t.Errorf("%s = %q, want 2", serverledger.ReviewedTrailer, reviewed)
+	}
 	if got, want := snapshots(), []string{"review 2 transactions"}; !slices.Equal(got, want) {
 		t.Fatalf("snapshots = %q, want %q", got, want)
 	}
@@ -70,10 +75,17 @@ func TestReviewSession(t *testing.T) {
 
 	// A delete is a snapshot of its own, also from the review page.
 	tag("s2", fids[0], "one")
-	if _, err := c.DeleteTransaction(t.Context(), inSession("s2", &floatv1.DeleteTransactionRequest{Fid: fids[2]})); err != nil {
+	del, err := c.DeleteTransaction(t.Context(), inSession("s2", &floatv1.DeleteTransactionRequest{Fid: fids[2]}))
+	if err != nil {
 		t.Fatal(err)
 	}
+	if got := del.Trailer().Get(serverledger.ReviewedTrailer); got != "" {
+		t.Errorf("delete: %s = %q, want none", serverledger.ReviewedTrailer, got)
+	}
 	tag("s2", fids[1], "two")
+	if reviewed != "1" {
+		t.Errorf("after a delete: %s = %q, want 1", serverledger.ReviewedTrailer, reviewed)
+	}
 	got := snapshots()
 	if len(got) != 5 || !strings.HasPrefix(got[1], "delete transaction") || got[3] != "undo: review 2 transactions" {
 		t.Errorf("snapshots = %q, want edit, delete, edit, undo, review", got)

@@ -14,6 +14,11 @@ import (
 // long as no other write makes one in between.
 const ReviewSessionHeader = "Float-Review-Session"
 
+// ReviewedTrailer comes with SnapshotTrailer on the writes of a review
+// session: how many transactions the session's snapshot covers, i.e. how many
+// undoing it reverts.
+const ReviewedTrailer = "Float-Reviewed-Transactions"
+
 // withReviewSession puts a write of the review page in its session's snapshot
 // group. Deletes stay out of it: the page can't undo one, so it needs a
 // snapshot of its own to be restored from.

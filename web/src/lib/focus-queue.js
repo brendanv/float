@@ -56,6 +56,10 @@ export const initialFocusState = {
 export const totalCards = (state) => Object.keys(state.cards).length;
 export const reviewedCards = (state) => totalCards(state) - state.queue.length;
 
+// changedAny reports whether the user approved or edited anything they didn't
+// take back.
+export const changedAny = (state) => state.undo.some((e) => e.type === "approve" || e.type === "edit");
+
 const without = (queue, fid) => queue.filter((f) => f !== fid);
 const toFront = (queue, fid) => [fid, ...without(queue, fid)];
 

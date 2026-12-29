@@ -40,6 +40,9 @@ func TestGroup(t *testing.T) {
 				if got, ok := r.Undoable(); !ok || got != head {
 					t.Errorf("write %d: Undoable() = %q, %v; want HEAD %q", i, got, ok, head)
 				}
+				if n, ok := r.GroupItems(); ok != (w.group != "") || (ok && n == 0) {
+					t.Errorf("write %d: GroupItems() = %d, %v", i, n, ok)
+				}
 			}
 			after := messages(t, snap)
 			if got := after[:len(after)-len(before)]; !slices.Equal(got, tt.want) {

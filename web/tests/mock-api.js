@@ -1943,6 +1943,8 @@ export async function mockLedgerApi(
     if (applyEdits) transactions = transactions.map((tx) => (fids.includes(tx.fid) ? edit(tx) : tx));
   };
 
+  const reviewed = new Map(); // review session → fids in its snapshot
+
   await page.route("**/float.v1.LedgerService/**", async (route) => {
     const url = route.request().url();
     const method = url.split("/").pop();
@@ -2657,6 +2659,15 @@ export async function mockLedgerApi(
     // Connect unary trailers travel as "trailer-" prefixed headers.
     const headers = UNDOABLE_METHODS.has(method) ? { "trailer-float-snapshot": nextSnapshot(page) } : {};
     if (headers["trailer-float-snapshot"]) documentStore.remember(headers["trailer-float-snapshot"], documentsBefore);
+    // Like floatd, count the transactions in a review session's snapshot. A
+    // delete is a snapshot of its own, and the session goes on in a new one.
+    const session = route.request().headers()["float-review-session"];
+    if (session && method === "DeleteTransaction") reviewed.clear();
+    if (session && ["BulkEditTransactions", "UpdateTransaction"].includes(method)) {
+      if (!reviewed.has(session)) reviewed.set(session, new Set());
+      for (const fid of reqBody.fids ?? [reqBody.fid]) reviewed.get(session).add(fid);
+      headers["trailer-float-reviewed-transactions"] = String(reviewed.get(session).size);
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",

@@ -3,37 +3,55 @@ import { useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ledgerClient } from "@/client.js";
 import { invalidateLedgerQueries } from "@/query-keys.js";
-import { createFocusQueue } from "@/lib/focus-queue.js";
+import { changedAny, createFocusQueue } from "@/lib/focus-queue.js";
 import { startReviewSession } from "@/lib/review-session.js";
-import { suppressUndoToast } from "@/lib/undo.js";
+import { onUndoable, reportUndoable, REVIEW_SESSION, suppressUndoToast } from "@/lib/undo.js";
 
 // A failed write puts its card in front at any moment. An approval this soon
 // after was meant for the card it replaced.
 const BUMP_GUARD_MS = 400;
 
+// startVisit hides the undo toast and opens a review session. It returns the
+// function that ends both, which gives the visit's snapshot ({ hash, reviewed })
+// the first time, if that can be undone: a delete is a snapshot of its own, and
+// one made after the visit's is in the way.
+function startVisit() {
+  let snapshot = null;
+  const stops = [
+    suppressUndoToast(),
+    startReviewSession(),
+    onUndoable(({ hash, reviewed }) => { snapshot = reviewed === undefined ? null : { hash, reviewed }; }),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+    const last = snapshot;
+    snapshot = null;
+    return last;
+  };
+}
+
 // useFocusQueue runs the review page's queue: it loads on mount, hides the
 // undo toast (the page has its own undo), opens a review session so that all
-// its writes share a snapshot, and on leaving waits for the last write and
-// then refreshes the ledger queries, once. The queue is a copy: it isn't in
-// the query cache, so nothing refetches it under the user.
+// its writes share a snapshot, and on leaving waits for the last write, then
+// refreshes the ledger queries and offers to undo the visit, once. The queue
+// is a copy: it isn't in the query cache, so nothing refetches it under the
+// user.
 export function useFocusQueue() {
   const queryClient = useQueryClient();
-  const resumeToast = useRef(null);
-  const endSession = useRef(null);
+  const endVisit = useRef(null);
   const [queue] = useState(() =>
     createFocusQueue(ledgerClient, {
       onLeft(wrote) {
-        resumeToast.current();
-        endSession.current();
+        const snapshot = endVisit.current();
         if (wrote) invalidateLedgerQueries(queryClient);
+        if (snapshot && changedAny(queue.getState())) reportUndoable({ ...snapshot, method: REVIEW_SESSION });
       },
     }),
   );
   const state = useSyncExternalStore(queue.subscribe, queue.getState);
 
   useEffect(() => {
-    resumeToast.current = suppressUndoToast();
-    endSession.current = startReviewSession();
+    endVisit.current = startVisit();
     queue.load();
     return () => void queue.close();
   }, [queue]);

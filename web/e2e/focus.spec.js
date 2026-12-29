@@ -185,6 +185,50 @@ test("a visit makes one snapshot, edits included, and restoring takes it all bac
   expect(floatd.readFile(FEB)).toBe(before);
 });
 
+test("the toast after leaving undoes the whole visit, and redoes it", async ({ page, floatd }) => {
+  const before = floatd.readFile(FEB);
+  await page.goto("/#/focus");
+  await expectCard(page, "Mystery Merchant", "1 of 2");
+  await page.keyboard.press("Enter");
+  await expectCard(page, "Latte", "2 of 2");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Transactions" }).last().click();
+
+  const toast = page.locator("[data-slot=undo-toast]");
+  await expect(toast).toContainText("2 transactions reviewed");
+  const after = floatd.readFile(FEB);
+  expect(after).not.toBe(before);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toContainText("Change undone");
+  expect(floatd.readFile(FEB)).toBe(before);
+  await expect(page.getByRole("button", { name: /Needs review · 2/ })).toBeVisible();
+  await toast.getByRole("button", { name: "Redo" }).click();
+  await expect(toast).toContainText("2 transactions reviewed");
+  expect(floatd.readFile(FEB)).toBe(after);
+});
+
+test("a deleted transaction stays deleted when the rest of the visit is undone", async ({ page, floatd }) => {
+  await addUnreviewed(floatd, { date: "2026-02-27", description: "Kiosk", amount: "2.00", category: "expenses:misc" });
+  await page.goto("/#/focus");
+  await expectCard(page, "Kiosk", "1 of 3");
+  await page.keyboard.press("Enter");
+  await expectCard(page, "Mystery Merchant", "2 of 3");
+  await page.keyboard.press("e");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expectCard(page, "Latte", "2 of 2");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Transactions" }).last().click();
+
+  // Only what came after the delete.
+  const toast = page.locator("[data-slot=undo-toast]");
+  await expect(toast).toContainText("1 transaction reviewed");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toContainText("Change undone");
+  expect(floatd.readFile(FEB)).not.toContain("Mystery Merchant");
+  expect(entry(floatd, fidOf(floatd, "Kiosk")).status).toBe("*");
+  expect(entry(floatd, fidOf(floatd, "Latte")).status).toBe("!");
+});
+
 test("a raw bank line gets its guess from a past payee, not preselected", async ({ page, floatd }) => {
   // The fixture has "Landlord | January rent" and "Landlord | February rent".
   await addUnreviewed(floatd, {

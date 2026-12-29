@@ -15,6 +15,8 @@ type Receipt struct {
 	writes   int
 	snapshot string
 	undoable bool
+	items    int
+	grouped  bool
 }
 
 type receiptKey struct{}
@@ -39,6 +41,13 @@ func (r *Receipt) record(snapshot string, undoable bool) {
 	r.undoable = undoable && snapshot != ""
 }
 
+func (r *Receipt) recordGroup(items int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.items = items
+	r.grouped = true
+}
+
 // Undoable returns the snapshot that undoing the recorded writes would revert.
 // It is set only when exactly one write committed under the context, its
 // snapshot commit succeeded, and every file it declared is covered by
@@ -50,6 +59,14 @@ func (r *Receipt) Undoable() (snapshot string, ok bool) {
 		return "", false
 	}
 	return r.snapshot, true
+}
+
+// GroupItems returns how many distinct items the snapshot of the recorded
+// write covers. ok is false if the write wasn't part of a Group.
+func (r *Receipt) GroupItems() (items int, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.items, r.grouped
 }
 
 // commitSnap commits a successful write to the snapshot repo (when one is
@@ -76,4 +93,7 @@ func (l *TxLock) commitSnap(ctx context.Context, msg string, paths []string) {
 		}
 	}
 	r.record(hash, undoable)
+	if l.group.snapshot == hash && hash != "" {
+		r.recordGroup(len(l.group.items))
+	}
 }
