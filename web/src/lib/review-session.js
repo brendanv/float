@@ -2,14 +2,15 @@
 // every call, and floatd puts the writes that carry the same id in a single
 // snapshot (see internal/server/ledger/review_session.go).
 
+import { randomId } from "./random-id.js";
+
 export const REVIEW_SESSION_HEADER = "float-review-session";
 
 let current = null;
 
 // startReviewSession opens a session and returns the function that ends it.
 export function startReviewSession() {
-  // Not crypto.randomUUID: it is missing when floatd is served over plain HTTP.
-  const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, "0")).join("");
+  const id = randomId();
   current = id;
   return () => {
     if (current === id) current = null;

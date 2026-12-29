@@ -11,6 +11,8 @@ import {
 } from "@tanstack/react-table";
 import { Tag } from "lucide-react";
 import { ledgerClient } from "../client.js";
+import { BACKFILL_RUN_HEADER } from "../lib/backfill-run.js";
+import { randomId } from "../lib/random-id.js";
 import { PriceUpdateInterval } from "../gen/float/v1/ledger_pb.js";
 import { queryKeys, invalidateLedgerQueries } from "../query-keys.js";
 import { Loading } from "../components/loading.jsx";
@@ -474,6 +476,8 @@ export function PricesPage() {
     setBackfillError(null);
     setBackfillProgress({ current: 0, total: commodities.length });
 
+    // One id for the whole run, so floatd puts it in a single snapshot.
+    const headers = { [BACKFILL_RUN_HEADER]: randomId() };
     const results = [];
     let firstError = null;
     for (let i = 0; i < commodities.length; i++) {
@@ -484,7 +488,7 @@ export function PricesPage() {
           startDate: backfillStartDate,
           endDate: backfillEndDate,
           currency: backfillCurrency.trim(),
-        });
+        }, { headers });
         results.push({ commodity: commodities[i], added: data.prices?.length ?? 0, skipped: data.skippedCount ?? 0 });
       } catch (err) {
         if (!firstError) firstError = err;
