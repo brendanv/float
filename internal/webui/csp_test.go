@@ -45,6 +45,11 @@ func TestContentSecurityPolicy(t *testing.T) {
 		t.Errorf("frame-src = %q, want blob: for the PDF viewer", got)
 	}
 
+	// WebKit's PDF viewer fetches the blob.
+	if got := directive(t, csp, "connect-src"); !strings.Contains(got, " blob: ") {
+		t.Errorf("connect-src = %q, want blob: for the PDF viewer", got)
+	}
+
 	// A page with no inline script gets no hashes; any other change to the
 	// script changes the hash.
 	if got := directive(t, ContentSecurityPolicy([]byte("<html></html>")), "script-src"); strings.Contains(got, "sha256") {

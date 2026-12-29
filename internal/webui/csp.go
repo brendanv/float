@@ -23,6 +23,8 @@ var srcAttr = regexp.MustCompile(`(?i)(^|\s)src\s*=`)
 //     show a PDF (an <object> whose blob is loaded as a frame) and an image
 //     from an object URL. Text files are rendered as text, never through a
 //     blob.
+//   - connect-src allows blob: because WebKit's PDF viewer fetches the
+//     object's blob URL; a blob URL never leaves the browser.
 //   - style-src allows inline styles: component libraries (sonner, vaul)
 //     inject <style> elements.
 //   - the Stripe origins are for Stripe.js and the Financial Connections modal
@@ -46,7 +48,7 @@ func ContentSecurityPolicy(indexHTML []byte) string {
 		"style-src 'self' 'unsafe-inline'",
 		"img-src 'self' data: blob: https://*.stripe.com https://*.stripecdn.com",
 		"font-src 'self' data:",
-		"connect-src 'self' https://api.stripe.com https://*.stripe.com https://*.stripe.network",
+		"connect-src 'self' blob: https://api.stripe.com https://*.stripe.com https://*.stripe.network",
 		"object-src 'self' blob:",
 		"frame-src blob: https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com",
 		"worker-src 'self'",
