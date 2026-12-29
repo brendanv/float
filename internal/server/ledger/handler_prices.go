@@ -109,7 +109,11 @@ func (h *Handler) BackfillPrices(ctx context.Context, req *connect.Request[float
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("alpha_vantage.api_key is not configured"))
 	}
 
-	av := alphavantage.NewClient(cfg.AlphaVantage.APIKey)
+	var opts []alphavantage.Option
+	if h.AlphaVantageBaseURL != "" {
+		opts = append(opts, alphavantage.WithBaseURL(h.AlphaVantageBaseURL))
+	}
+	av := alphavantage.NewClient(cfg.AlphaVantage.APIKey, opts...)
 	weeklyPrices, err := av.FetchWeeklyPrices(ctx, commodity, startDate, endDate)
 	if err != nil {
 		return nil, rpcErr(ctx, err, "backfill prices: fetch failed", "commodity", commodity)
@@ -138,6 +142,7 @@ func (h *Handler) BackfillPrices(ctx context.Context, req *connect.Request[float
 		return connect.NewResponse(&floatv1.BackfillPricesResponse{SkippedCount: skippedCount}), nil
 	}
 
+	ctx = withBackfillRun(ctx, req.Header(), commodity, startDate, endDate)
 	var added []journal.Price
 	if err := h.lock.Do(ctx, fmt.Sprintf("backfill prices: %s %s to %s", commodity, startDate, endDate), func() error {
 		for _, wp := range toWrite {

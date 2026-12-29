@@ -132,3 +132,25 @@ test("prices page sets how often a commodity updates automatically", async ({ pa
   await page.screenshot({ path: "test-results/prices-auto-update-mobile.png" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("the calls of one backfill run share an id", async ({ page }) => {
+  await mockLedgerApi(page);
+  const runs = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/BackfillPrices")) runs.push(req.headers()["float-backfill-run"]);
+  });
+  await page.goto("/#/prices");
+
+  await page.locator("#backfill-commodities").fill("AAPL, VTI");
+  const submit = page.locator("form").filter({ has: page.locator("#backfill-commodities") }).locator('button[type="submit"]');
+  await submit.click();
+  await expect.poll(() => runs.length).toBe(2);
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect.poll(() => runs.length).toBe(4);
+
+  expect(runs[0]).toBeTruthy();
+  expect(runs[1]).toBe(runs[0]);
+  expect(runs[2]).not.toBe(runs[0]);
+  expect(runs[3]).toBe(runs[2]);
+});
