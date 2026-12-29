@@ -1,8 +1,12 @@
+# amd64 only: hledger publishes no linux/arm64 binary. On other machines (such
+# as Apple Silicon) build with `docker build --platform linux/amd64`.
 FROM debian:bookworm-slim AS hledger
 ARG TARGETARCH
+RUN if [ "$TARGETARCH" != "amd64" ]; then \
+      echo "float's image is amd64 only: build with --platform linux/amd64" >&2; exit 1; \
+    fi
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
-    && HLEDGER_ARCH=$([ "$TARGETARCH" = "arm64" ] && echo arm64 || echo x64) \
-    && curl -fsSL "https://github.com/simonmichael/hledger/releases/download/2.0/hledger-linux-${HLEDGER_ARCH}.tar.gz" \
+    && curl -fsSL https://github.com/simonmichael/hledger/releases/download/2.0/hledger-linux-x64.tar.gz \
        | tar xz -C /usr/local/bin/ \
     && hledger --version
 
@@ -31,13 +35,12 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags="-s -w -X github.com/brendanv/float/internal/version.Version=${VERSION}" \
     -tags webui -o /floatd ./cmd/floatd/
 
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# Both binaries are statically linked, so the runtime needs no distro: this base
+# supplies CA certificates, timezone data and /tmp, and has no shell.
+FROM gcr.io/distroless/static-debian12
 COPY --from=hledger /usr/local/bin/hledger /usr/local/bin/hledger
 COPY --from=go-build /floatd /usr/local/bin/floatd
 VOLUME /data
-EXPOSE 8080 2222
+EXPOSE 8080
 ENTRYPOINT ["floatd"]
 CMD ["--data-dir", "/data"]
