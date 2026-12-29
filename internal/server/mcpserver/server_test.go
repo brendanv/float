@@ -293,6 +293,18 @@ func TestReadTools(t *testing.T) {
 		}
 	})
 
+	t.Run("failed hledger runs are tool errors", func(t *testing.T) {
+		for args, want := range map[string]string{
+			"bal --no-such-flag": "no-such-flag",
+			`bal "unclosed`:      "check the quoting",
+		} {
+			_, errText := call(t, s, "run_hledger_query", map[string]any{"args": args})
+			if !strings.HasPrefix(errText, "hledger query failed: ") || !strings.Contains(errText, want) {
+				t.Errorf("%s: error = %q, want hledger query failed mentioning %q", args, errText, want)
+			}
+		}
+	})
+
 	t.Run("RPC errors are tool errors", func(t *testing.T) {
 		_, errText := call(t, s, "update_transaction", map[string]any{})
 		if !strings.HasPrefix(errText, "invalid_argument: ") || !strings.Contains(errText, "fid") {

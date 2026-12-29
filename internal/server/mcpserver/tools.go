@@ -1,8 +1,11 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -127,6 +130,21 @@ func listDocuments(c floatv1connect.LedgerServiceClient) rpc {
 	})
 }
 
+// runHledgerQuery turns a failed hledger run into a tool error. The RPC
+// reports it in an otherwise successful response, which an agent can read as a
+// report with no data.
+func runHledgerQuery(c floatv1connect.LedgerServiceClient) rpc {
+	return unary(func(ctx context.Context, req *connect.Request[floatv1.RunHledgerQueryRequest]) (*connect.Response[floatv1.RunHledgerQueryResponse], error) {
+		resp, err := c.RunHledgerQuery(ctx, req)
+		if err != nil || resp.Msg.Success {
+			return resp, err
+		}
+		// hledger explains itself on stderr; "check" may also use stdout.
+		output := strings.TrimSpace(resp.Msg.Stderr + "\n" + resp.Msg.Stdout)
+		return nil, fmt.Errorf("hledger query failed: %s", cmp.Or(output, "no output; check the quoting in args"))
+	})
+}
+
 // getNetWorthBreakdown gives GetNetWorthBreakdown a range when the caller sets
 // none: the current month and the 12 before it, which always include the end of
 // last year. The RPC would return the whole history, at about 1 KB a month.
@@ -168,7 +186,7 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 				"\"accounts\", \"payees\", \"bal expenses -M date:2026 --depth 2\", \"bal assets -V\", \"is -M\", \"bs\", \"reg acct:visa date:lastmonth\". " +
 				"Omit the binary and -f. Add -O json for JSON output.",
 			readOnly: true,
-			rpc:      unary(c.RunHledgerQuery),
+			rpc:      runHledgerQuery(c),
 		},
 		{
 			name:  "get_net_worth_breakdown",
