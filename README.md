@@ -12,22 +12,44 @@ float is a self-hostable personal finance manager built on top of [hledger](http
   - Plus, optionally connect your bank accounts via Stripe Financial Connections and have new transactions pulled in daily.
 - Keep statements and receipts with your books. Upload PDFs and photos, attach them to transactions, and find them again from either side.
 - Categorization rules automatically clean up payees and assign accounts and tags as transactions come in, or retroactively across your whole history.
-- Reports for net worth over time and monthly income and spending.
+- Review mode: go through new transactions one card at a time, with category guesses from your rules and history (and optionally an AI model). Pick with a number key, approve with Enter, or swipe on your phone.
+- Net worth reports: assets and debts broken down by account type, liquid net worth, credit utilization and home equity over time.
+- Monthly income and spending.
 - Investment tracking with lots, cost basis, returns, and allocation.
-
-<p align="center">
-  <img src="docs/screenshots/overview-mobile.png" width="30%">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/transactions-mobile.png" width="30%">
-</p>
 
 ## Screenshots
 
+### Review
+
+![Review mode](docs/screenshots/focus.png)
+
+### Net worth
+
+![Net worth over time](docs/screenshots/net-worth.png)
+
+![Assets and debts by type, credit utilization and home equity](docs/screenshots/net-worth-breakdown.png)
+
+### Investments
+
+![Investments](docs/screenshots/investments.png)
+
+### On your phone
+
+<p align="center">
+  <img src="docs/screenshots/overview-mobile.png" width="30%" alt="Overview on a phone">
+  &nbsp;
+  <img src="docs/screenshots/focus-mobile.png" width="30%" alt="Review mode on a phone">
+  &nbsp;
+  <img src="docs/screenshots/transactions-mobile.png" width="30%" alt="Transactions on a phone">
+</p>
+
+### Everything else
+
 | | |
 |---|---|
-| ![Transactions](docs/screenshots/transactions.png) | ![Reports](docs/screenshots/reports.png) |
-| ![Investments](docs/screenshots/investments.png) | ![Import](docs/screenshots/import.png) |
-| ![Documents](docs/screenshots/documents.png) | ![Document detail](docs/screenshots/document-detail.png) |
+| ![Transactions](docs/screenshots/transactions.png) | ![Income and spending](docs/screenshots/reports.png) |
+| ![Import](docs/screenshots/import.png) | ![Documents](docs/screenshots/documents.png) |
+| ![Document detail](docs/screenshots/document-detail.png) | |
 
 # Installation
 
