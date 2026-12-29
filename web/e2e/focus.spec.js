@@ -115,11 +115,7 @@ test("approvals, a deferral and their undo reach the journal", async ({ page, fl
     { ...before[2], status: "*" },
   ]);
   // The snapshot follows the file, so it is polled for too.
-  await expect.poll(newSnapshots).toEqual([
-    `approve transaction ${latte} as "expenses:food:restaurants"`,
-    `approve transaction ${misfiled} as "${groceries}"`,
-    `approve transaction ${unknown} as "${rent}"`,
-  ]);
+  await expect.poll(newSnapshots).toEqual(["review 3 transactions"]);
   expect(block(floatd, `(${mystery})`)).toBe(mysteryBefore);
 
   await page.keyboard.press("ArrowLeft");
@@ -134,6 +130,7 @@ test("approvals, a deferral and their undo reach the journal", async ({ page, fl
   // Latte was Pending; undo makes it Unmarked, which is unreviewed as well.
   await expect.poll(entries).toEqual(before.map((e) => ({ ...e, status: "" })));
   expect(block(floatd, `(${mystery})`)).toBe(mysteryBefore);
+  await expect.poll(newSnapshots).toEqual(["review 3 transactions"]);
 
   await page.getByRole("button", { name: "Exit" }).click();
   await expect(page).toHaveURL(/#\/transactions/);
@@ -150,6 +147,86 @@ test("approvals, a deferral and their undo reach the journal", async ({ page, fl
     await expect(row.locator("button[data-slot=status-mark]")).toHaveAccessibleName("Unreviewed — click to mark reviewed");
   }
   expect(await floatd.rpc("GetBalances", {})).toEqual(balances);
+});
+
+test("a visit makes one snapshot, edits included, and restoring takes it all back", async ({ page, floatd }) => {
+  const before = floatd.readFile(FEB);
+  const { snapshots: old } = await floatd.rpc("ListSnapshots", {});
+  const newSnapshots = async () => {
+    const now = await snapshotMessages(floatd);
+    return now.slice(0, now.length - old.length);
+  };
+
+  await page.goto("/#/focus");
+  await expectCard(page, "Mystery Merchant", "1 of 2");
+  await page.keyboard.press("e");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Description").fill("Solved Merchant");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  // Saving with a known category reviews it.
+  await expectCard(page, "Latte", "2 of 2");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("2 transactions approved.")).toBeVisible();
+  await expect.poll(newSnapshots).toEqual(["review 2 transactions"]);
+
+  // The next visit has a snapshot of its own.
+  await page.getByRole("link", { name: "Overview" }).last().click();
+  await expect(page.getByText("Net worth").first()).toBeVisible();
+  await settle(page);
+  await addUnreviewed(floatd, { date: "2026-02-27", description: "Kiosk", amount: "2.00", category: "expenses:misc" });
+  await page.goto("/#/focus");
+  await expectCard(page, "Kiosk", "1 of 1");
+  await page.keyboard.press("Enter");
+  await expect.poll(newSnapshots).toHaveLength(3);
+  expect((await newSnapshots())[2]).toBe("review 2 transactions");
+
+  await floatd.rpc("RestoreSnapshot", { hash: old[0].hash });
+  expect(floatd.readFile(FEB)).toBe(before);
+});
+
+test("the toast after leaving undoes the whole visit, and redoes it", async ({ page, floatd }) => {
+  const before = floatd.readFile(FEB);
+  await page.goto("/#/focus");
+  await expectCard(page, "Mystery Merchant", "1 of 2");
+  await page.keyboard.press("Enter");
+  await expectCard(page, "Latte", "2 of 2");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Transactions" }).last().click();
+
+  const toast = page.locator("[data-slot=undo-toast]");
+  await expect(toast).toContainText("2 transactions reviewed");
+  const after = floatd.readFile(FEB);
+  expect(after).not.toBe(before);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toContainText("Change undone");
+  expect(floatd.readFile(FEB)).toBe(before);
+  await expect(page.getByRole("button", { name: /Needs review · 2/ })).toBeVisible();
+  await toast.getByRole("button", { name: "Redo" }).click();
+  await expect(toast).toContainText("2 transactions reviewed");
+  expect(floatd.readFile(FEB)).toBe(after);
+});
+
+test("a deleted transaction stays deleted when the rest of the visit is undone", async ({ page, floatd }) => {
+  await addUnreviewed(floatd, { date: "2026-02-27", description: "Kiosk", amount: "2.00", category: "expenses:misc" });
+  await page.goto("/#/focus");
+  await expectCard(page, "Kiosk", "1 of 3");
+  await page.keyboard.press("Enter");
+  await expectCard(page, "Mystery Merchant", "2 of 3");
+  await page.keyboard.press("e");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expectCard(page, "Latte", "2 of 2");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Transactions" }).last().click();
+
+  // Only what came after the delete.
+  const toast = page.locator("[data-slot=undo-toast]");
+  await expect(toast).toContainText("1 transaction reviewed");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toContainText("Change undone");
+  expect(floatd.readFile(FEB)).not.toContain("Mystery Merchant");
+  expect(entry(floatd, fidOf(floatd, "Kiosk")).status).toBe("*");
+  expect(entry(floatd, fidOf(floatd, "Latte")).status).toBe("!");
 });
 
 test("a raw bank line gets its guess from a past payee, not preselected", async ({ page, floatd }) => {

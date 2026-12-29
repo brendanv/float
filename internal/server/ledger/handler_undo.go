@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -58,11 +59,14 @@ func (undoInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if req.Spec().IsClient || !undoableProcedures[req.Spec().Procedure] {
 			return next(ctx, req)
 		}
-		ctx, receipt := txlock.WithReceipt(ctx)
+		ctx, receipt := txlock.WithReceipt(withReviewSession(ctx, req))
 		resp, err := next(ctx, req)
 		if err == nil && resp != nil {
 			if snapshot, ok := receipt.Undoable(); ok {
 				resp.Trailer().Set(SnapshotTrailer, snapshot)
+				if n, ok := receipt.GroupItems(); ok {
+					resp.Trailer().Set(ReviewedTrailer, strconv.Itoa(n))
+				}
 			}
 		}
 		return resp, err

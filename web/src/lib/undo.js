@@ -7,11 +7,16 @@ import { countLabel } from "../format.js";
 
 export const SNAPSHOT_TRAILER = "float-snapshot";
 
+// On the writes of a review session: how many transactions its snapshot, and
+// so its undo, covers.
+export const REVIEWED_TRAILER = "float-reviewed-transactions";
+
 const listeners = new Set();
 
-// onUndoable subscribes fn({ method, hash, request, response }) and returns
-// an unsubscribe function. request and response are the unary messages
-// (undefined for streaming calls).
+// onUndoable subscribes fn({ method, hash, request, response, reviewed }) and
+// returns an unsubscribe function. request and response are the unary messages
+// (undefined for streaming calls), reviewed is the REVIEWED_TRAILER (undefined
+// outside a review session).
 export function onUndoable(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -47,6 +52,10 @@ export function onUndoSuppressed(fn) {
   return () => suppressListeners.delete(fn);
 }
 
+// REVIEW_SESSION is the `method` of the change the review page reports when it
+// is left: everything in the visit's snapshot.
+export const REVIEW_SESSION = "ReviewSession";
+
 // bulkEditLabel names a BulkEditTransactions change: attaching or detaching a
 // document (the transactions UI sends either alone) reads as such, anything
 // else as "N transactions updated".
@@ -67,8 +76,10 @@ function uploadLabel(request, response) {
 }
 
 // undoLabel describes a change in its toast, e.g. "Transaction deleted".
-export function undoLabel({ method, request, response }) {
+export function undoLabel({ method, request, response, reviewed }) {
   switch (method) {
+    case REVIEW_SESSION:
+      return `${countLabel(reviewed, "transaction")} reviewed`;
     case "DeleteTransaction":
       return "Transaction deleted";
     case "UpdateTransaction":

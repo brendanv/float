@@ -135,6 +135,19 @@ func (r *Repo) Commit(ctx context.Context, msg string) error {
 // CommitHash is Commit that also returns the new commit's hash, or "" when
 // the worktree was clean and nothing was committed.
 func (r *Repo) CommitHash(_ context.Context, msg string) (string, error) {
+	return r.commitAll(msg, false)
+}
+
+// AmendHash folds the worktree's changes into HEAD: the newest snapshot is
+// replaced by one with the same parent, the current files and msg. It returns
+// the new hash, or "" when no snapshot was made: the worktree was clean (HEAD
+// is left alone), or the changes cancel HEAD's out, which removes it. Call it
+// inside txlock, and only for a snapshot the caller made itself.
+func (r *Repo) AmendHash(_ context.Context, msg string) (string, error) {
+	return r.commitAll(msg, true)
+}
+
+func (r *Repo) commitAll(msg string, amend bool) (string, error) {
 	wt, err := r.repo.Worktree()
 	if err != nil {
 		return "", fmt.Errorf("gitsnap: commit: worktree: %w", err)
@@ -149,11 +162,34 @@ func (r *Repo) CommitHash(_ context.Context, msg string) (string, error) {
 	if err := wt.AddWithOptions(&git.AddOptions{All: true}); err != nil {
 		return "", fmt.Errorf("gitsnap: commit: add: %w", err)
 	}
-	h, err := wt.Commit(limitCommitMessage(msg), &git.CommitOptions{Author: floatSignature()})
+	h, err := wt.Commit(limitCommitMessage(msg), &git.CommitOptions{Author: floatSignature(), Amend: amend})
+	if amend && errors.Is(err, git.ErrEmptyCommit) {
+		return "", r.dropHead(wt)
+	}
 	if err != nil {
 		return "", fmt.Errorf("gitsnap: commit: %w", err)
 	}
 	return h.String(), nil
+}
+
+// dropHead moves the branch back to HEAD's parent, leaving the index and the
+// worktree alone.
+func (r *Repo) dropHead(wt *git.Worktree) error {
+	head, err := r.Head()
+	if err != nil {
+		return err
+	}
+	c, err := r.commitByHash("drop", head)
+	if err != nil {
+		return err
+	}
+	if c.NumParents() == 0 {
+		return nil
+	}
+	if err := wt.Reset(&git.ResetOptions{Commit: c.ParentHashes[0], Mode: git.SoftReset}); err != nil {
+		return fmt.Errorf("gitsnap: drop: %w", err)
+	}
+	return nil
 }
 
 // Tracks reports whether snapshots capture the file at absolute path p, i.e.

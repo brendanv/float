@@ -2,7 +2,7 @@
 // it sends to floatd, in which order, and that keys and swipes only act when
 // they should.
 import { test, expect } from "./fixtures.js";
-import { mockLedgerApi, mockTransactions } from "./mock-api.js";
+import { mockLedgerApi, mockSnapshotHash, mockTransactions } from "./mock-api.js";
 import {
   charge,
   coffee,
@@ -367,6 +367,64 @@ test.describe("undo", () => {
     ]);
   });
 
+  test("every write of a visit carries its session, and no other call does", async ({ page }) => {
+    const sessions = {};
+    page.on("request", (req) => {
+      const method = req.url().split("/float.v1.LedgerService/")[1];
+      if (method) (sessions[method] ??= []).push(req.headers()["float-review-session"]);
+    });
+    await openFocus(page);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => sessions.BulkEditTransactions?.length).toBe(2);
+    const [first, undo] = sessions.BulkEditTransactions;
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(undo).toBe(first);
+
+    await page.getByRole("button", { name: "Exit" }).click();
+    await expect(page).toHaveURL(/#\/transactions/);
+    await page.goto("/#/rules");
+    await page.locator("tbody").getByRole("button", { name: "Delete" }).first().click();
+    await expect.poll(() => sessions.DeleteRule).toEqual([undefined]);
+
+    await page.goto("/#/focus");
+    await expect(row(page, "expenses:dining")).toBeVisible();
+    await page.keyboard.press("2");
+    await expect.poll(() => sessions.BulkEditTransactions.length).toBe(3);
+    expect(sessions.BulkEditTransactions[2]).toMatch(/^[0-9a-f]{32}$/);
+    expect(sessions.BulkEditTransactions[2]).not.toBe(first);
+  });
+
+  test("leaving offers to undo the visit", async ({ page }) => {
+    const { writes, undos } = await openFocus(page);
+    const toast = page.locator("[data-slot=undo-toast]");
+    await page.keyboard.press("Enter");
+    await expectCard(page, grocer);
+    await page.keyboard.press("Enter");
+    await expectCard(page, unsure);
+    await page.getByRole("button", { name: "Exit" }).click();
+    await expect(page).toHaveURL(/#\/transactions/);
+    await expect(toast).toContainText("2 transactions reviewed");
+    expect(writes).toHaveLength(2);
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(toast).toContainText("Change undone");
+    await expect(toast.getByRole("button", { name: "Redo" })).toBeVisible();
+    // The snapshot of the last write is the whole visit's.
+    expect(undos).toEqual([{ hash: mockSnapshotHash(2) }]);
+  });
+
+  test("leaving offers nothing when every approval was taken back", async ({ page }) => {
+    const { writes } = await openFocus(page);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => writes.length).toBe(1);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => writes.length).toBe(2);
+    await page.getByRole("button", { name: "Exit" }).click();
+    await expect(page).toHaveURL(/#\/transactions/);
+    await page.waitForTimeout(200);
+    await expect(page.locator("[data-slot=undo-toast]")).toHaveCount(0);
+  });
+
   test("the undo toast stays away here and comes back elsewhere", async ({ page }) => {
     const { writes } = await openFocus(page);
     const toast = page.locator("[data-slot=undo-toast]");
@@ -377,10 +435,10 @@ test.describe("undo", () => {
 
     await page.getByRole("button", { name: "Exit" }).click();
     await expect(page).toHaveURL(/#\/transactions/);
-    await expect(toast).toHaveCount(0);
+    await expect(toast).toContainText("1 transaction reviewed");
     await page.goto("/#/rules");
     await page.locator("tbody").getByRole("button", { name: "Delete" }).first().click();
-    await expect(toast).toBeVisible();
+    await expect(toast).toContainText("Rule deleted");
     // Coming here dismisses one that is showing.
     await page.goto("/#/focus");
     await expect(card(page)).toBeVisible();
