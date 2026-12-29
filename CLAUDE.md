@@ -34,7 +34,7 @@ FLOAT_DATA_DIR=/path/to/data mise run floatd
 FLOAT_ADDR=:9090 mise run floatd
 ```
 
-A data directory must contain `config.toml`; `floatd` creates an empty `main.journal` if it is missing. For web UI development run `mise run floatd` and `mise run web-dev` concurrently.
+`floatd` creates an empty `config.toml` and `main.journal` in the data directory if they are missing. For web UI development run `mise run floatd` and `mise run web-dev` concurrently.
 
 ## Querying floatd
 

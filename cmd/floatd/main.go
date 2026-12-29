@@ -125,7 +125,14 @@ func run(ctx context.Context, opts options) error {
 		return errors.New("--data-dir is required")
 	}
 
-	cfg, err := config.Load(filepath.Join(opts.dataDir, "config.toml"))
+	configPath := filepath.Join(opts.dataDir, "config.toml")
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		slog.Info("config.toml not found, creating empty file", "path", configPath)
+		if err := os.WriteFile(configPath, nil, 0600); err != nil { //nolint:forbidigo // startup bootstrap, before any txlock exists
+			return fmt.Errorf("create config.toml: %w", err)
+		}
+	}
+	cfg, err := config.Load(configPath)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
@@ -261,7 +268,7 @@ func run(ctx context.Context, opts options) error {
 	}
 
 	c := cache.New[any](lock.Generation)
-	handler := serverledger.NewHandler(hl, lock, opts.dataDir, filepath.Join(opts.dataDir, "config.toml"), c, snap, cfg, broadcaster)
+	handler := serverledger.NewHandler(hl, lock, opts.dataDir, configPath, c, snap, cfg, broadcaster)
 
 	warmer := warm.New(lock.Generation, handler.WarmEntries, warmDebounce, hl.WaitUncontended)
 	lock.OnCommit(warmer.Trigger)

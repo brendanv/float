@@ -482,6 +482,18 @@ func TestRunFailsOnInvalidJournal(t *testing.T) {
 	}
 }
 
+func TestRunCreatesMissingConfig(t *testing.T) {
+	dataDir := t.TempDir()
+	startServer(t, dataDir)
+	got, err := os.ReadFile(filepath.Join(dataDir, "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("config.toml = %q, want empty", got)
+	}
+}
+
 func TestRunRequiresDataDir(t *testing.T) {
 	err := run(t.Context(), options{logOut: io.Discard})
 	if err == nil || !strings.Contains(err.Error(), "--data-dir") {

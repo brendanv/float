@@ -57,7 +57,6 @@ The easiest way to run float is with Docker. The image bundles hledger, so there
 
 - Download a copy of the [docker-compose.yml](docker-compose.yml) file from this repository
 - Change `FLOAT_AUTH_PASSPHRASE` to something secret, and optionally uncomment the Stripe and OpenRouter variables to enable those integrations
-- Create an empty config file with `mkdir -p data && touch data/config.toml`
 - Run `docker compose up -d` and you should be able to access float at `your-server.com:8080`
 
 ```yaml
@@ -118,7 +117,7 @@ Note that `config.toml` can contain API keys and is part of what you'd be copyin
 
 # Configuration
 
-`config.toml` can start out empty, and most settings (bank profiles, API keys, timezone, notifications) can be managed from the Settings and Import pages. A few things are configured via environment variables instead:
+float creates an empty `config.toml` on first start, and most settings (bank profiles, API keys, timezone, notifications) can be managed from the Settings and Import pages. A few things are configured via environment variables instead:
 
 - `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`: enables bank connections via Stripe.
 - `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`): enables the AI features.
