@@ -68,7 +68,7 @@ func WriteTransaction(ctx context.Context, client *hledger.Client, dataDir strin
 	absPath := filepath.Join(dataDir, relPath)
 
 	if src != nil {
-		if absPath == src.File {
+		if sameFile(absPath, src.File) {
 			// Same file: replace the block in-place so that the transaction's
 			// position among other transactions is unchanged. This is required
 			// when the transaction carries a balance assertion — moving it to
@@ -103,6 +103,15 @@ func WriteTransaction(ctx context.Context, client *hledger.Client, dataDir strin
 		slogctx.FromContext(ctx).Info("journal: transaction replaced", "fid", fid, "old_file", src.File, "new_path", relPath)
 	}
 	return fid, nil
+}
+
+// sameFile reports whether paths a and b name the same file. They can differ as
+// strings because hledger reports source paths with symlinks resolved (macOS's
+// /var is one), while float builds them from the data directory as configured.
+func sameFile(a, b string) bool {
+	ai, aerr := os.Stat(a)
+	bi, berr := os.Stat(b)
+	return aerr == nil && berr == nil && os.SameFile(ai, bi)
 }
 
 // InputFromTransaction builds a TransactionInput from a looked-up hledger.Transaction,

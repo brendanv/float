@@ -577,6 +577,60 @@ func TestWriteTransaction_BalanceAssertion(t *testing.T) {
 	})
 }
 
+// hledger reports source paths with symlinks resolved, so they need not match
+// the data directory as float was given it.
+func TestWriteTransaction_ReplaceThroughSymlink(t *testing.T) {
+	realDir := setupWriteDir(t)
+	linkDir := filepath.Join(t.TempDir(), "data")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	c := mustHledgerClient(t, linkDir)
+	tx := TransactionInput{
+		Date:        time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC),
+		Description: "FIRST",
+		FID:         "aaaa0001",
+		Postings: []PostingInput{
+			{Account: "expenses:food", Commodity: "USD", Quantity: "10.00"},
+			{Account: "assets:checking"},
+		},
+	}
+	second := tx
+	second.FID, second.Description = "aaaa0002", "SECOND"
+	for _, in := range []TransactionInput{tx, second} {
+		if _, err := WriteTransaction(t.Context(), c, linkDir, in, nil); err != nil {
+			t.Fatalf("WriteTransaction: %v", err)
+		}
+	}
+
+	resolved, err := filepath.EvalSymlinks(filepath.Join(realDir, "2026", "01.journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, _, found := strings.Cut(string(data), "FIRST")
+	if !found {
+		t.Fatalf("FIRST not written:\n%s", data)
+	}
+	src := &SourceLocation{File: resolved, Line: strings.Count(header, "\n") + 1}
+
+	tx.Description = "EDITED"
+	if _, err := WriteTransaction(t.Context(), c, linkDir, tx, src); err != nil {
+		t.Fatalf("WriteTransaction: %v", err)
+	}
+	data, err = os.ReadFile(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, other := strings.Index(string(data), "EDITED"), strings.Index(string(data), "SECOND")
+	if edited < 0 || other < 0 || edited > other {
+		t.Errorf("edited transaction did not keep its position:\n%s", data)
+	}
+}
+
 func TestTransactionEndIndex(t *testing.T) {
 	tests := []struct {
 		name      string
