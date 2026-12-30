@@ -242,15 +242,81 @@ var runQueryAllowedCommands = map[string]bool{
 	"roi": true, "stats": true, "tags": true,
 }
 
-// isBlockedRunQueryArg reports whether a RunQuery argument could redirect
-// hledger's input or output to another file. -f and -o accept attached values
-// (-fFILE, -oFILE), so any token starting with those prefixes is rejected.
-func isBlockedRunQueryArg(a string) bool {
-	if strings.HasPrefix(a, "--") {
-		name, _, _ := strings.Cut(a, "=")
-		return name == "--file" || name == "--output-file" || name == "--rules-file"
+// safeRunQueryFlags is the allowlist of flags RunQuery accepts after the
+// subcommand, enumerated by CANONICAL spelling: each long form plus its common
+// short alias. Every entry is a read-only, report-shaping flag; NONE can select
+// hledger's input, output, rules, or format files.
+//
+// This is deliberately an allowlist rather than a blocklist of dangerous flags.
+// hledger accepts any unambiguous abbreviation of a long flag (--fil for --file,
+// --output-fil for --output-file, --rules for --rules-file) and bundles short
+// flags (-Eo FILE), so there is no finite set of dangerous spellings to block.
+// Validating against known-good flags instead means any unrecognized '-'-token
+// is rejected before it ever reaches hledger.
+//
+// Keep this set in sync with the pinned hledger version (supportedVersion); it
+// was built from `hledger --help` and the per-command help of the allowed
+// commands for hledger 2.0.
+var safeRunQueryFlags = map[string]bool{
+	// Reporting period / interval.
+	"--begin": true, "-b": true,
+	"--end": true, "-e": true,
+	"--period": true, "-p": true,
+	"--daily": true, "-D": true,
+	"--weekly": true, "-W": true,
+	"--monthly": true, "-M": true,
+	"--quarterly": true, "-Q": true,
+	"--yearly": true, "-Y": true,
+	"--date2": true,
+	// Valuation / cost.
+	"--value": true,
+	"--cost":  true, "-B": true,
+	"--market": true, "-V": true,
+	"--exchange": true, "-X": true,
+	"--infer-market-prices": true,
+	"--historical":          true, "-H": true,
+	// Posting status / kind filters.
+	"--real": true, "-R": true,
+	"--cleared": true, "-C": true,
+	"--pending": true, "-P": true,
+	"--unmarked": true, "-U": true,
+	"--empty": true, "-E": true,
+	"--related": true, "-r": true,
+	// Account depth / grouping / layout.
+	"--depth": true,
+	"--pivot": true,
+	"--tree":  true, "-t": true,
+	"--flat": true, "-l": true,
+	"--no-elide": true,
+	"--layout":   true,
+	// Report columns / amount shaping.
+	"--no-total": true, "-N": true,
+	"--average": true, "-A": true,
+	"--row-total": true, "-T": true,
+	"--sort-amount": true, "-S": true,
+	"--percent": true, "-%": true,
+	"--invert":        true,
+	"--transpose":     true,
+	"--pretty":        true,
+	"--output-format": true, "-O": true,
+}
+
+// isUnsafeRunQueryArg reports whether a RunQuery token that starts with '-' is
+// NOT on the report-shaping allowlist and must be rejected. A token that does
+// not start with '-' is a query term / positional and is always allowed here.
+//
+// For a '-'-token, any "=value" suffix is stripped and the remaining flag name
+// must match an allowlisted spelling EXACTLY. This rejects bundled short flags
+// (-MV — pass -M -V separately) and short flags with an attached value
+// (-pthismonth — pass -p thismonth separately), because neither matches a single
+// allowlisted entry. It also rejects every abbreviated long flag (--fil, --rules,
+// --output-fil) and every input/output/rules/format flag.
+func isUnsafeRunQueryArg(a string) bool {
+	if !strings.HasPrefix(a, "-") {
+		return false
 	}
-	return strings.HasPrefix(a, "-f") || strings.HasPrefix(a, "-o")
+	name, _, _ := strings.Cut(a, "=")
+	return !safeRunQueryFlags[name]
 }
 
 // RunRaw executes hledger with arbitrary args and returns stdout, stderr, and
@@ -283,8 +349,8 @@ func (c *Client) RunQuery(ctx context.Context, argsStr string) (stdout, stderr [
 		return nil, nil, "", fmt.Errorf("%w: %q is not an allowed read-only command", ErrUnsafeQuery, userArgs[0])
 	}
 	for _, a := range userArgs[1:] {
-		if isBlockedRunQueryArg(a) {
-			return nil, nil, "", fmt.Errorf("%w: argument %q may redirect hledger input/output", ErrUnsafeQuery, a)
+		if isUnsafeRunQueryArg(a) {
+			return nil, nil, "", fmt.Errorf("%w: argument %q is not an allowed read-only report flag", ErrUnsafeQuery, a)
 		}
 	}
 	args := append([]string{"-f", c.journal}, userArgs...)

@@ -184,7 +184,9 @@ func tools(c floatv1connect.LedgerServiceClient) []tool {
 			title: "Run hledger report",
 			description: "Run a read-only hledger command and get its text output. Use it for every report: " +
 				"\"accounts\", \"payees\", \"bal expenses -M date:2026 --depth 2\", \"bal assets -V\", \"is -M\", \"bs\", \"reg acct:visa date:lastmonth\". " +
-				"Omit the binary and -f. Add -O json for JSON output.",
+				"Omit the binary and -f. Add -O json for JSON output. " +
+				"Only canonical report flags are accepted, written out in full and separately: use --depth 2 or -M -V, not abbreviations (--dep), bundles (-MV), or attached values (-pthismonth); " +
+				"flags that choose input/output/rules/format files (-f, -o, --rules, --format) are rejected.",
 			readOnly: true,
 			rpc:      runHledgerQuery(c),
 		},

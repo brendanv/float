@@ -83,6 +83,14 @@ Negation:
 Depth (for balance/balancesheet/etc):
   --depth 2
 
+Report flags (valuation, interval, depth, etc.) must be written in their
+canonical form and passed separately: use full flag names or their documented
+short alias (--depth 2, --monthly or -M, --market or -V), never abbreviations
+(--dep), bundled short flags (-MV), or short flags with an attached value
+(-pthismonth; write -p thismonth). Only read-only report flags are allowed — do
+not emit flags that choose files (-f, -o, --file, --output-file, --rules,
+--format); they will be rejected.
+
 ## User's accounts
 ` + strings.Join(accounts, "\n") + `
 
