@@ -61,23 +61,74 @@ func TestRunQueryRestrictions(t *testing.T) {
 	c := mustClient(t, "simple.journal")
 	ctx := t.Context()
 
-	t.Run("allows_readonly_commands", func(t *testing.T) {
-		for _, args := range []string{"bal", "print expenses", "stats", "reg --depth 2"} {
-			stdout, _, _, err := c.RunQuery(ctx, args)
+	t.Run("allows", func(t *testing.T) {
+		// Everything the run_hledger_query tool advertises must keep working.
+		// Each produces output on simple.journal; the empty-output commands
+		// (accounts/payees/stats on a tiny fixture) are checked separately.
+		withOutput := []string{
+			"bal",
+			"bal expenses -M date:2026 --depth 2",
+			"bal assets -V",
+			"is -M",
+			"bs --pretty",
+			"print -O json",
+			"print expenses",
+			"reg --depth 2",
+		}
+		for _, args := range withOutput {
+			stdout, stderr, _, err := c.RunQuery(ctx, args)
 			if err != nil {
-				t.Errorf("RunQuery(%q): %v", args, err)
+				t.Errorf("RunQuery(%q): %v\nstderr: %s", args, err, stderr)
+				continue
 			}
 			if len(stdout) == 0 {
 				t.Errorf("RunQuery(%q): empty stdout", args)
 			}
 		}
+		// These are valid read-only commands but may legitimately produce no
+		// rows on the fixture (e.g. date:lastmonth is outside its date range);
+		// assert only that they are accepted, not rejected.
+		for _, args := range []string{
+			"accounts",
+			"payees",
+			"stats",
+			"reg acct:checking date:lastmonth",
+		} {
+			if _, _, _, err := c.RunQuery(ctx, args); err != nil {
+				t.Errorf("RunQuery(%q): %v", args, err)
+			}
+		}
 	})
 
-	t.Run("rejects_writing_commands_and_redirects", func(t *testing.T) {
+	t.Run("rejects", func(t *testing.T) {
+		// Every confirmed blocklist bypass, plus the writing commands and the
+		// plain redirect flags the old blocklist already caught. The allowlist
+		// rejects abbreviated long flags (hledger accepts --fil for --file),
+		// bundled short flags (-MV), and short flags with an attached value
+		// (-pthismonth); the separate forms -M -V and -p thismonth are allowed.
 		for _, args := range []string{
+			// abbreviated --file: loads an arbitrary file, leaking its contents
+			// via hledger's error output.
+			"print --fil=x",
+			"print --fil /etc/passwd",
+			"bal --fil=/proc/self/environ",
+			// abbreviated / bundled --output-file: arbitrary file WRITE outside txlock.
+			"print --output-fil=/tmp/x",
+			"print -Eoout",
+			"print -xo out",
+			// abbreviated --rules-file: CSV rules file → shell command execution.
+			"bal --rules=x",
+			// fully attacker-controlled output content.
+			"print --format '%(account)'",
+			// bundled short flags must be passed separately (-M -V).
+			"bal -MV",
+			// short flag with attached value must be passed separately (-p thismonth).
+			"bal -pthismonth",
+			// writing subcommands.
 			"import statement.csv",
 			"rewrite expenses --add-posting 'x  $1'",
 			"add",
+			// plain redirect flags (the old blocklist caught these too).
 			"print --output-file /tmp/x.journal",
 			"print -o /tmp/x.journal",
 			"bal -f /etc/hostname",

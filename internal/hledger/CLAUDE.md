@@ -53,7 +53,7 @@ Typed Go wrapper around the `hledger` CLI. All accounting is delegated here — 
 | `ParseJournalFile(ctx, file)` | `print --infer-costs --ignore-assertions --ignore-lots -O json -f <file>` | parse/validate a standalone draft journal (structured import); inferred amounts filled in |
 | `PrintJournal(ctx)` | `print -f <journal>` | flattened plain-text journal with all includes inlined, for single-file export |
 | `PrintText(ctx, journalFile)` | `print --infer-costs --ignore-assertions --ignore-lots -f <temp>` | canonical text formatting; skips assertions and lot tracking (the draft has no lot history) until full `hledger check` |
-| `RunQuery(ctx, argsStr)` | `-f <journal> <shell-like args>` | debug/query UI; restricted to read-only subcommands, rejects `-f`/`-o`/`--rules-file` (`ErrUnsafeQuery`) |
+| `RunQuery(ctx, argsStr)` | `-f <journal> <shell-like args>` | debug/query UI; restricted to read-only subcommands, and every following flag must be on the report-shaping allowlist (`ErrUnsafeQuery`) |
 | `RunRaw(ctx, args...)` | arbitrary | escape hatch for CLI/debug only |
 | `Check(ctx)` | `check -f <journal>` | validation gate for txlock |
 | `Version(ctx)` | `--version` | returns parsed version |
@@ -62,7 +62,9 @@ Typed Go wrapper around the `hledger` CLI. All accounting is delegated here — 
 
 Parsing helpers translate hledger's heterogeneous JSON arrays into typed structs. They also enrich transactions with FID/payee/note/hidden-meta fields. Cost annotations are kept as raw JSON on `Amount` and parsed lazily by `Amount.ParseCost()`.
 
-`RunQuery` uses a deliberately small shell splitter that supports single and double quotes but not shell expansion or escapes. It automatically prepends `-f <journal>`. The first token must be an allowlisted read-only subcommand, and arguments that redirect hledger input/output (`-f`, `-o`, `--file`, `--output-file`, `--rules-file`) are rejected with `ErrUnsafeQuery`.
+`RunQuery` uses a deliberately small shell splitter that supports single and double quotes but not shell expansion or escapes. It automatically prepends `-f <journal>`. The first token must be an allowlisted read-only subcommand (`runQueryAllowedCommands`), and every following token that starts with `-` must match a flag on the `safeRunQueryFlags` **allowlist** exactly (ignoring any `=value` suffix) or it is rejected with `ErrUnsafeQuery`.
+
+The allowlist is deliberate: hledger accepts any unambiguous abbreviation of a long flag (`--fil` for `--file`, `--output-fil` for `--output-file`, `--rules` for `--rules-file`) and bundles short flags (`-Eo FILE`), so a blocklist of dangerous spellings is unwinnable — `--fil=/proc/self/environ` would leak file contents through stderr, `--output-fil=` writes outside the txlock protocol, and a `--rules`-loaded CSV rules file with a `source | <cmd>` directive is remote code execution. `safeRunQueryFlags` contains only read-only, report-shaping flags (period/interval, valuation/cost, status filters, depth/grouping/layout, column shaping); none can select hledger's input, output, rules, or format files. It is enumerated by canonical spelling, so bundled short flags (`-MV`) and short flags with attached values (`-pthismonth`) are rejected — pass `-M -V` and `-p thismonth`. **Keep `safeRunQueryFlags` in sync with the pinned hledger version** (`supportedVersion`); it was built from hledger 2.0's `--help`.
 
 All typed query methods (`Balances`, `Register`, `Transactions`, `Aregister`, ...) reject query terms starting with `-` with `ErrUnsafeQuery` — hledger parses flags anywhere in argv, so a flag-shaped query token could otherwise redirect output and bypass txlock.
 

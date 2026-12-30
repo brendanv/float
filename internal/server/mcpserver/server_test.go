@@ -294,9 +294,13 @@ func TestReadTools(t *testing.T) {
 	})
 
 	t.Run("failed hledger runs are tool errors", func(t *testing.T) {
+		// The args must pass RunQuery's command/flag allowlist but still fail
+		// when hledger runs them (an allowlisted flag given a bad value, or a
+		// quoting error), so the failure comes back as a tool error rather than
+		// an invalid_argument rejection.
 		for args, want := range map[string]string{
-			"bal --no-such-flag": "no-such-flag",
-			`bal "unclosed`:      "check the quoting",
+			"reg --depth notanumber": "depth",
+			`bal "unclosed`:          "check the quoting",
 		} {
 			_, errText := call(t, s, "run_hledger_query", map[string]any{"args": args})
 			if !strings.HasPrefix(errText, "hledger query failed: ") || !strings.Contains(errText, want) {
