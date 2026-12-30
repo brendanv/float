@@ -70,7 +70,8 @@ func startMCP(t *testing.T, journal string) (string, string) {
 	h := serverledger.NewHandler(hl, lock, dir, filepath.Join(dir, "config.toml"), nil, snap, &config.Config{}, nil)
 
 	authn := auth.New(testPassphrase)
-	_, svc := floatv1connect.NewLedgerServiceHandler(h, connect.WithInterceptors(auth.NewServerInterceptor(authn)))
+	limiter := auth.NewLimiter(auth.LimiterConfig{PerIPBurst: 1000, GlobalBurst: 1000})
+	_, svc := floatv1connect.NewLedgerServiceHandler(h, connect.WithInterceptors(auth.NewServerInterceptor(authn, limiter)))
 	inproc := mcpserver.NewInProcess(svc)
 	t.Cleanup(func() { _ = inproc.Shutdown(t.Context()) })
 
@@ -78,7 +79,7 @@ func startMCP(t *testing.T, journal string) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewServer(authn.RequireBearer(mh))
+	ts := httptest.NewServer(authn.RequireBearer(limiter, mh))
 	t.Cleanup(ts.Close)
 	return ts.URL + mcpserver.Path, dir
 }

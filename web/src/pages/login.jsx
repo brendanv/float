@@ -9,6 +9,8 @@ export function LoginPage() {
   const [passphrase, setPassphrase] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Seconds remaining until the server will accept another attempt (0 = none).
+  const [cooldown, setCooldown] = useState(0);
 
   // If auth is disabled on the server there is nothing to log into.
   useEffect(() => {
@@ -20,6 +22,15 @@ export function LoginPage() {
       .catch(() => {});
   }, []);
 
+  // Tick the rate-limit cooldown down to zero so the button re-enables itself.
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const id = setInterval(() => {
+      setCooldown((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [cooldown]);
+
   async function handleSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -30,6 +41,14 @@ export function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ passphrase }),
       });
+      if (res.status === 429) {
+        // Too many attempts: respect the Retry-After header (seconds).
+        const secs = Number.parseInt(res.headers.get("Retry-After") ?? "", 10);
+        const wait = Number.isFinite(secs) && secs > 0 ? secs : 30;
+        setCooldown(wait);
+        setError(`Too many attempts. Try again in ${wait} second${wait === 1 ? "" : "s"}.`);
+        return;
+      }
       if (res.status === 401) {
         setError("Incorrect passphrase.");
         return;
@@ -71,8 +90,8 @@ export function LoginPage() {
             />
           </div>
           {error && <p id="login-error" role="alert" className="text-control text-below">{error}</p>}
-          <Button type="submit" size="lg" disabled={submitting || !passphrase}>
-            {submitting ? "Signing in…" : "Sign in"}
+          <Button type="submit" size="lg" disabled={submitting || !passphrase || cooldown > 0}>
+            {submitting ? "Signing in…" : cooldown > 0 ? `Try again in ${cooldown}s` : "Sign in"}
           </Button>
         </form>
       </div>

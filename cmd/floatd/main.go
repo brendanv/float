@@ -266,6 +266,16 @@ func run(ctx context.Context, opts options) error {
 	} else {
 		slog.Warn("auth disabled: set FLOAT_AUTH_PASSPHRASE to require a passphrase")
 	}
+	// One shared limiter throttles both the /api/login flow and the bearer
+	// (RPC and /mcp) credential path, so an attacker can't dodge one limit via
+	// the other.
+	authLimiter := auth.NewLimiter(auth.LimiterConfig{
+		PerIPBurst:         cfg.Server.LoginRateBurst,
+		PerIPEverySeconds:  cfg.Server.LoginRateEverySeconds,
+		GlobalBurst:        cfg.Server.GlobalRateBurst,
+		GlobalEverySeconds: cfg.Server.GlobalRateEverySeconds,
+		TrustProxy:         cfg.Server.TrustProxy,
+	})
 
 	c := cache.New[any](lock.Generation)
 	handler := serverledger.NewHandler(hl, lock, opts.dataDir, configPath, c, snap, cfg, broadcaster)
@@ -277,7 +287,7 @@ func run(ctx context.Context, opts options) error {
 	mux := http.NewServeMux()
 	interceptors := connect.WithInterceptors(
 		middleware.NewLoggingInterceptor(logger),
-		auth.NewServerInterceptor(authn),
+		auth.NewServerInterceptor(authn, authLimiter),
 		serverledger.NewUndoInterceptor(),
 	)
 	// Cap request messages so a client can't make floatd buffer an unbounded
@@ -308,9 +318,9 @@ func run(ctx context.Context, opts options) error {
 	if err != nil {
 		return err
 	}
-	mux.Handle(mcpserver.Path, authn.RequireBearer(mcpHandler))
+	mux.Handle(mcpserver.Path, authn.RequireBearer(authLimiter, mcpHandler))
 	mux.Handle("/api/auth", authn.StatusHandler())
-	mux.Handle("/api/login", authn.LoginHandler())
+	mux.Handle("/api/login", authn.LoginHandler(authLimiter))
 	mux.Handle("/api/logout", authn.LogoutHandler())
 	mux.Handle("/", webui.Handler())
 

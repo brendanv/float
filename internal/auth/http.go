@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // cookieMaxAge is one year; sessions are effectively permanent until the
@@ -41,11 +44,24 @@ func (a *Auth) StatusHandler() http.Handler {
 // LoginHandler serves POST /api/login. On success it returns the session
 // token and sets the session cookie; a wrong passphrase returns 401. When
 // auth is disabled it returns an empty token.
-func (a *Auth) LoginHandler() http.Handler {
+//
+// When auth is enabled, attempts are rate-limited per client IP (and globally)
+// by lim before the passphrase is even checked, so the shared secret cannot be
+// brute-forced at full speed. Budget is consumed on every attempt, with a
+// generous per-IP burst so a few typos don't lock out a real user; over the
+// limit returns 429 with a Retry-After header. A nil lim disables throttling.
+func (a *Auth) LoginHandler(lim *Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
+		}
+		if a.Enabled() {
+			key := lim.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
+			if ok, retryAfter := lim.Allow(key); !ok {
+				writeTooManyRequests(w, retryAfter)
+				return
+			}
 		}
 		var body struct {
 			Passphrase string `json:"passphrase"`
@@ -64,6 +80,28 @@ func (a *Auth) LoginHandler() http.Handler {
 		}
 		http.SetCookie(w, sessionCookie(a.Token(), cookieMaxAge))
 		writeJSON(w, map[string]any{"token": a.Token()})
+	})
+}
+
+// retryAfterSeconds rounds a retry hint up to whole seconds, never below 1.
+func retryAfterSeconds(d time.Duration) int {
+	s := int(math.Ceil(d.Seconds()))
+	if s < 1 {
+		s = 1
+	}
+	return s
+}
+
+// writeTooManyRequests responds 429 with a Retry-After header (seconds) and a
+// small JSON body. It never echoes the attempted credential.
+func writeTooManyRequests(w http.ResponseWriter, retryAfter time.Duration) {
+	secs := retryAfterSeconds(retryAfter)
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error":       "too many attempts",
+		"retry_after": secs,
 	})
 }
 
@@ -122,16 +160,35 @@ func LoginHTTP(ctx context.Context, client *http.Client, baseURL, passphrase str
 // wrapped this way are for programmatic clients, and refusing ambient
 // credentials keeps a browser page from driving them cross-site. When auth
 // is disabled every request passes.
-func (a *Auth) RequireBearer(next http.Handler) http.Handler {
+//
+// A present-but-invalid bearer credential consumes rate-limit budget from lim
+// (keyed by client IP); once exhausted the request gets 429 with a Retry-After
+// header before any further credential compare. Requests with no bearer at all
+// (ordinary pre-login traffic) do not consume budget. A valid credential
+// always passes. A nil lim disables throttling.
+func (a *Auth) RequireBearer(lim *Limiter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.Enabled() {
 			bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if !ok || !a.VerifyCredential(bearer) {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="float"`)
-				http.Error(w, "authentication required: send Authorization: Bearer <FLOAT_AUTH_PASSPHRASE>", http.StatusUnauthorized)
+			if !ok {
+				unauthorizedBearer(w)
+				return
+			}
+			if !a.VerifyCredential(bearer) {
+				key := lim.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
+				if allowed, retryAfter := lim.Allow(key); !allowed {
+					writeTooManyRequests(w, retryAfter)
+					return
+				}
+				unauthorizedBearer(w)
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func unauthorizedBearer(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="float"`)
+	http.Error(w, "authentication required: send Authorization: Bearer <FLOAT_AUTH_PASSPHRASE>", http.StatusUnauthorized)
 }

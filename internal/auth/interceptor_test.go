@@ -40,7 +40,7 @@ func newTestServer(t *testing.T, a *auth.Auth) *httptest.Server {
 	mux := http.NewServeMux()
 	path, handler := floatv1connect.NewLedgerServiceHandler(
 		&stubLedger{},
-		connect.WithInterceptors(auth.NewServerInterceptor(a)),
+		connect.WithInterceptors(auth.NewServerInterceptor(a, auth.NewLimiter(auth.LimiterConfig{PerIPBurst: 1000, GlobalBurst: 1000}))),
 	)
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)

@@ -25,6 +25,37 @@ test.describe("login", () => {
   });
 });
 
+test.describe("login throttle", () => {
+  test.use({ loggedIn: false });
+  // Besides the pre-login 401, the browser logs the throttled /api/login as a
+  // failed resource load (console.error with "status of 429"); both are
+  // expected here.
+  test.use({ allowedErrors: [[/unauthenticated/, /status of 401/, /status of 429/]] });
+
+  // The server rate-limits login attempts (default per-IP burst 5), so a run
+  // of wrong passphrases eventually gets a 429 that the UI shows as a throttle
+  // message with the submit button temporarily disabled.
+  test("rate-limits repeated wrong passphrases", async ({ page }) => {
+    await page.goto("/#/login");
+    await expect(page.getByLabel("Passphrase")).toBeVisible();
+
+    const throttle = page.getByText(/Too many attempts/i);
+    // A handful more than the burst; stop as soon as the throttle shows.
+    for (let i = 0; i < 10; i++) {
+      if (await throttle.isVisible().catch(() => false)) break;
+      await page.getByLabel("Passphrase").fill("wrong");
+      const btn = page.getByRole("button");
+      if (!(await btn.isEnabled().catch(() => false))) break;
+      await btn.click();
+      // Either an "Incorrect passphrase" alert or the throttle message appears.
+      await expect(page.getByRole("alert")).toBeVisible();
+    }
+
+    await expect(throttle).toBeVisible();
+    await expect(page.getByRole("button")).toBeDisabled();
+  });
+});
+
 test("CSV import writes a batch that shows up in history and dedupes on re-import", async ({ page, floatd }) => {
   const csv = path.join(filesDir, "checking-2026-03.csv");
   await page.goto("/#/import");
