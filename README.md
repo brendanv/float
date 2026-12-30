@@ -151,7 +151,9 @@ floatd speaks plain HTTP and doesn't terminate TLS itself, and the passphrase an
 - Point the proxy at `http://float:8080`. The web UI works over ordinary HTTP/1.1.
 - gRPC clients (such as `buf curl` or `grpcurl`) need the proxy to speak HTTP/2 to floatd (h2c); the Connect protocol and the MCP endpoint at `/mcp` work over plain HTTP/1.1.
 - Don't expose `/mcp` or the API without auth enabled.
-- There's currently no rate limiting on login attempts, so choose a long, random passphrase.
+- Login and bearer-auth attempts are rate-limited (per client IP, plus a global cap) to slow down brute-forcing the shared passphrase. Still, choose a long, random passphrase.
+
+Behind a reverse proxy, every request reaches floatd from the proxy's address, so per-IP limiting collapses to a single key and the **global** cap is what actually protects you. You can set `[server] trust_proxy = true` in `config.toml` to make floatd read the client IP from the left-most `X-Forwarded-For` entry instead, which restores per-IP limiting — but only do this when a trusted proxy sets that header, because `X-Forwarded-For` is client-spoofable and would otherwise let an attacker evade the per-IP limit. The limits are tunable via the optional `login_rate_burst`, `login_rate_every_seconds`, `global_rate_burst`, and `global_rate_every_seconds` keys under `[server]`.
 
 # Scripting and the API
 

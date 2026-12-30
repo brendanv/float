@@ -16,6 +16,25 @@ type ServerConfig struct {
 	// thrashes memory/CPU on small hardware under bursty concurrent RPCs.
 	// 0 (default) uses the client's built-in default (2).
 	HledgerConcurrency int `toml:"hledger_concurrency"`
+
+	// Authentication rate-limit tuning. These throttle login and bearer-auth
+	// attempts so the shared passphrase cannot be brute-forced at full speed.
+	// Zero values take built-in defaults, so an existing config.toml is
+	// unaffected.
+	//
+	// LoginRate* bound attempts per client IP; GlobalRate* bound all attempts
+	// in aggregate, which is what protects a deployment behind a reverse proxy
+	// where every request shares the proxy's IP.
+	LoginRateBurst         int `toml:"login_rate_burst"`          // per-IP burst (default 5)
+	LoginRateEverySeconds  int `toml:"login_rate_every_seconds"`  // per-IP refill, one token every N seconds (default 3)
+	GlobalRateBurst        int `toml:"global_rate_burst"`         // global burst (default 20)
+	GlobalRateEverySeconds int `toml:"global_rate_every_seconds"` // global refill, one token every N seconds (default 1)
+	// TrustProxy, when true, derives the client IP from the left-most
+	// X-Forwarded-For entry instead of the connection's remote address. Leave
+	// off unless floatd sits behind a trusted proxy that sets XFF: the header
+	// is client-spoofable and would otherwise let an attacker evade per-IP
+	// limiting. The global cap still applies either way.
+	TrustProxy bool `toml:"trust_proxy"`
 }
 
 type BankProfile struct {

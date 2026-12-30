@@ -15,38 +15,61 @@ var errUnauthenticated = connect.NewError(
 	errors.New("authentication required: provide an Authorization: Bearer credential or log in at /api/login"),
 )
 
+var errRateLimited = connect.NewError(
+	connect.CodeResourceExhausted,
+	errors.New("too many authentication attempts; slow down and try again"),
+)
+
 // NewServerInterceptor returns a ConnectRPC interceptor that rejects requests
 // lacking a valid credential with CodeUnauthenticated. It accepts an
 // Authorization: Bearer header (passphrase or session token) or a
 // float_session cookie. When auth is disabled it passes everything through.
-func NewServerInterceptor(a *Auth) connect.Interceptor {
-	return &serverInterceptor{a: a}
+//
+// lim rate-limits brute-force attempts: a present-but-invalid bearer
+// credential consumes budget keyed by the peer IP, and once exhausted the RPC
+// is rejected with CodeResourceExhausted before any further compare. Requests
+// with no bearer credential do not consume budget, and a valid credential
+// always passes. A nil lim disables throttling.
+func NewServerInterceptor(a *Auth, lim *Limiter) connect.Interceptor {
+	return &serverInterceptor{a: a, lim: lim}
 }
 
 type serverInterceptor struct {
-	a *Auth
+	a   *Auth
+	lim *Limiter
 }
 
-func (si *serverInterceptor) authorized(h http.Header) bool {
+// check returns the error to reject the request with, or nil to allow it.
+// peerAddr is the RPC peer address (host:port), used as the rate-limit key.
+func (si *serverInterceptor) check(h http.Header, peerAddr string) error {
 	if !si.a.Enabled() {
-		return true
+		return nil
 	}
-	if bearer, ok := strings.CutPrefix(h.Get("Authorization"), "Bearer "); ok {
-		if si.a.VerifyCredential(bearer) {
-			return true
-		}
+	bearer, hasBearer := strings.CutPrefix(h.Get("Authorization"), "Bearer ")
+	if hasBearer && si.a.VerifyCredential(bearer) {
+		return nil
 	}
 	// Reuse net/http cookie parsing for the Cookie header.
 	if c, err := (&http.Request{Header: h}).Cookie(CookieName); err == nil {
-		return si.a.VerifyToken(c.Value)
+		if si.a.VerifyToken(c.Value) {
+			return nil
+		}
 	}
-	return false
+	// A present-but-invalid bearer is a brute-force attempt: consume budget.
+	// Requests with no bearer at all (ordinary pre-login traffic) do not.
+	if hasBearer {
+		key := si.lim.ClientIP(peerAddr, h.Get("X-Forwarded-For"))
+		if ok, _ := si.lim.Allow(key); !ok {
+			return errRateLimited
+		}
+	}
+	return errUnauthenticated
 }
 
 func (si *serverInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		if !si.authorized(req.Header()) {
-			return nil, errUnauthenticated
+		if err := si.check(req.Header(), req.Peer().Addr); err != nil {
+			return nil, err
 		}
 		return next(ctx, req)
 	}
@@ -54,8 +77,8 @@ func (si *serverInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc
 
 func (si *serverInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
-		if !si.authorized(conn.RequestHeader()) {
-			return errUnauthenticated
+		if err := si.check(conn.RequestHeader(), conn.Peer().Addr); err != nil {
+			return err
 		}
 		return next(ctx, conn)
 	}

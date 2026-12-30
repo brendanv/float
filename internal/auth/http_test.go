@@ -13,7 +13,9 @@ import (
 func newHTTPServer(a *auth.Auth) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.Handle("/api/auth", a.StatusHandler())
-	mux.Handle("/api/login", a.LoginHandler())
+	// A generous limiter keeps these functional tests from tripping the
+	// throttle; rate-limit behavior has its own tests.
+	mux.Handle("/api/login", a.LoginHandler(auth.NewLimiter(auth.LimiterConfig{PerIPBurst: 1000, GlobalBurst: 1000})))
 	mux.Handle("/api/logout", a.LogoutHandler())
 	return httptest.NewServer(mux)
 }
@@ -197,7 +199,7 @@ func TestRequireBearer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := tt.auth.RequireBearer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			h := tt.auth.RequireBearer(auth.NewLimiter(auth.LimiterConfig{PerIPBurst: 1000, GlobalBurst: 1000}), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
