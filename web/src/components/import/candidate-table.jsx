@@ -5,7 +5,7 @@ import {
   getSortedRowModel,
   flexRender,
 } from "@tanstack/react-table";
-import { accountSplit, amountSortValue, displayAmounts, isIncome } from "@/lib/transactions.js";
+import { accountSplit, amountSortValue, displayAmounts, isInflow } from "@/lib/transactions.js";
 import { Amount } from "@/components/amount.jsx";
 import { Flow } from "@/components/account.jsx";
 import { StatusMark } from "@/components/status.jsx";
@@ -134,8 +134,8 @@ export function CandidateTable({
         accessorFn: (row) => amountSortValue(row.transaction ?? {}),
         cell: ({ row }) => {
           const tx = row.original.transaction ?? {};
-          const income = isIncome(tx);
-          return <Amount value={displayAmounts(tx)} tone={income ? "inflow" : "auto"} signed={income} />;
+          const inflow = isInflow(tx);
+          return <Amount value={displayAmounts(tx)} tone={inflow ? "inflow" : "auto"} signed={inflow} />;
         },
         meta: { headerClass: "w-32 text-right", cellClass: "text-right", align: "right" },
       },

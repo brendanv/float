@@ -77,12 +77,20 @@ export function registerDisplay(account) {
   };
 }
 
-// isIncome reports whether a transaction is income arriving: every posting
-// money leaves ("from") is an income account. A sale that books a gain
-// alongside the asset it sells is not.
-export function isIncome(tx) {
-  const from = (tx.postings || []).filter((p) => firstQuantity(p) < 0);
-  return from.length > 0 && from.every((p) => accountType(p.account) === "income");
+// isInflow reports whether a transaction is money arriving, which lists show
+// green with a "+". That is either:
+// - income: every posting money leaves ("from") is an income account (a sale
+//   that books a gain alongside the asset it sells is not); or
+// - a refund: a two-posting transaction that moves money from an expense back
+//   to an asset or liability, e.g. a return credited to a card.
+// Transfers, including card payments, are neither.
+export function isInflow(tx) {
+  const postings = tx.postings || [];
+  const from = postings.filter((p) => firstQuantity(p) < 0);
+  if (from.length > 0 && from.every((p) => accountType(p.account) === "income")) return true;
+  if (postings.length !== 2 || from.length !== 1 || accountType(from[0].account) !== "expense") return false;
+  const to = postings.find((p) => p !== from[0]);
+  return firstQuantity(to) > 0 && ["asset", "liability"].includes(accountType(to.account));
 }
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

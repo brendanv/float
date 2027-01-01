@@ -3,7 +3,7 @@ import { Amount } from "../amount.jsx";
 import { ErrorBanner } from "../error-banner.jsx";
 import { Loading } from "../loading.jsx";
 import { useLinkedTransactions } from "@/hooks/use-documents.js";
-import { displayAmounts, isIncome } from "@/lib/transactions.js";
+import { displayAmounts, isInflow } from "@/lib/transactions.js";
 import { cn } from "@/lib/utils";
 
 // LinkedTransactions lists the transactions linked to a document
@@ -29,7 +29,7 @@ export function LinkedTransactions({ documentId, linkedCount, onNavigate, classN
   return (
     <ul data-slot="linked-transactions" className={cn("flex min-w-0 flex-col divide-y divide-border border-y border-border", className)}>
       {transactions.map((tx) => {
-        const income = isIncome(tx);
+        const inflow = isInflow(tx);
         return (
           <li key={tx.fid} data-slot="linked-transaction" data-fid={tx.fid} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-1.5">
             <span className="text-[12px] text-faint tabular-nums">{tx.date}</span>
@@ -44,7 +44,7 @@ export function LinkedTransactions({ documentId, linkedCount, onNavigate, classN
                   itself would clip its touch-target hit area. */}
               <span className="block truncate">{tx.payee || tx.description}</span>
             </Link>
-            <Amount value={displayAmounts(tx)} tone={income ? "inflow" : "auto"} signed={income} />
+            <Amount value={displayAmounts(tx)} tone={inflow ? "inflow" : "auto"} signed={inflow} />
           </li>
         );
       })}

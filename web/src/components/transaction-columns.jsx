@@ -1,6 +1,6 @@
 import { createColumnHelper } from "@tanstack/react-table";
 import { Scale } from "lucide-react";
-import { amountSortValue, accountSplit, displayAmounts, isIncome, registerDisplay } from "@/lib/transactions.js";
+import { amountSortValue, accountSplit, displayAmounts, isInflow, registerDisplay } from "@/lib/transactions.js";
 import { Amount } from "./amount.jsx";
 import { StatusMark } from "./status.jsx";
 import { TagChip, TagEditor, tagLabel } from "./tag-editor.jsx";
@@ -202,7 +202,7 @@ const amountColumn = col.accessor(amountSortValue, {
   header: ({ column }) => <TableSortHeader column={column} align="right">Amount</TableSortHeader>,
   cell: ({ row }) => {
     const tx = row.original;
-    const income = isIncome(tx);
+    const inflow = isInflow(tx);
     const amounts = displayAmounts(tx);
     const hasAssertion = (tx.postings || []).some((p) => p.balanceAssertion);
     return (
@@ -213,7 +213,7 @@ const amountColumn = col.accessor(amountSortValue, {
             <TooltipContent>Has balance assertion</TooltipContent>
           </Tooltip>
         )}
-        <Amount value={amounts} tone={income ? "inflow" : "auto"} signed={income} />
+        <Amount value={amounts} tone={inflow ? "inflow" : "auto"} signed={inflow} />
       </span>
     );
   },

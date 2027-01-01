@@ -217,6 +217,35 @@ test("rows group by day unless sorted by another column", async ({ page }) => {
   await expect(rowFor(page, "Grocer")).toContainText("2026-03-17");
 });
 
+test("income and refunds read as inflows; spending and transfers do not", async ({ page }) => {
+  // [payee, from, to, is an inflow]
+  const cases = [
+    ["Paycheck", "income:salary", "assets:checking", true],
+    ["Card refund", "expenses:shopping", "liabilities:credit-card", true],
+    ["Cash refund", "expenses:shopping", "assets:checking", true],
+    ["Card purchase", "liabilities:credit-card", "expenses:shopping", false],
+    ["Card payment", "assets:checking", "liabilities:credit-card", false],
+    ["Recategorized", "expenses:shopping", "expenses:dining", false],
+  ];
+  await mockLedgerApi(page, {
+    transactions: cases.map(([payee, from, to], i) => ({
+      ...simple(`1f00000${i}`, "2026-03-20", payee, "20.00"),
+      postings: [{ account: to, amounts: usd("20.00") }, { account: from, amounts: usd("-20.00") }],
+    })),
+  });
+
+  for (const [width, slot] of [[1280, "transaction-row"], [390, "transaction-card"]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/transactions");
+    for (const [payee, , , inflow] of cases) {
+      const amount = page.locator(`[data-slot=${slot}]`, { hasText: payee }).locator("[data-slot=amount]");
+      await expect(amount).toHaveText(inflow ? "+$20.00" : "$20.00");
+      if (inflow) await expect(amount).toHaveClass(/text-inflow/);
+      else await expect(amount).not.toHaveClass(/text-inflow/);
+    }
+  }
+});
+
 test("register tones and signs follow the account type", async ({ page }) => {
   const row = (fid, date, change, total, other) => ({
     fid, date, description: `${other} | item`, status: "Cleared",
