@@ -118,7 +118,7 @@ The UI follows the Waterline language (tokens in `src/style.css`). Prefer these 
 Do:
 
 - Put content straight on the page: `Section` heading + hairline, spacing between sections. Borders, fills and shadows only for objects (dialogs, popovers, notices, form fields, the selected item).
-- Use color only for a fact: accent = action/assets (and "ok"/"configured" states), `inflow` = income arriving (never generic success), `below` = owed/negative, `warning` = needs a look. Static balances, net worth and transfers stay ink. `--chart-*` only for categories.
+- Use color only for a fact: accent = action/assets (and "ok"/"configured" states), `inflow` = income or a refund arriving (`isInflow` in `lib/transactions.js`; never generic success), `below` = owed/negative, `warning` = needs a look. Static balances, net worth and transfers stay ink. `--chart-*` only for categories.
 - Keep tables dense (~34px rows desktop, ~48px phone), sentence-case labels and headings, `text-label` uppercase table heads.
 - Check new UI in light and dark at 1280px and 390px (no horizontal page overflow; the phone tab bar covers the bottom).
 

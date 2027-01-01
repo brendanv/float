@@ -1,7 +1,7 @@
 import { Check, Clock, Pencil, Search } from "lucide-react";
 import { filterAndSortAccountNames } from "@/lib/accounts.js";
 import { isUnknownAccount, sourcePosting } from "@/lib/focus-card.js";
-import { isIncome } from "@/lib/transactions.js";
+import { isInflow } from "@/lib/transactions.js";
 import { cn, ON_ACCENT } from "@/lib/utils";
 import { Account } from "../account.jsx";
 import { Amount } from "../amount.jsx";
@@ -35,7 +35,7 @@ function Summary({ tx }) {
         {source && <Account name={source.account} variant="path" />}
       </div>
       <div className="flex flex-col items-center gap-2 py-3 text-center">
-        <Amount value={source?.amounts ?? []} size="display" tone={isIncome(tx) ? "inflow" : "auto"} signed />
+        <Amount value={source?.amounts ?? []} size="display" tone={isInflow(tx) ? "inflow" : "auto"} signed />
         <div className="flex max-w-full flex-col gap-0.5 break-words">
           <span className="text-heading font-medium">{tx.payee || tx.description || "No description"}</span>
           {tx.payee && tx.note && <span className="text-control text-muted-foreground">{tx.note}</span>}

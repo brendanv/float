@@ -93,7 +93,7 @@ function SingleAmount({ value, commodity, cost, costBasis, size, tone, signed, n
 //   a mono second line shows the annotation ("@ $175.00", "{$175.00}").
 // - size: "default" (inherits the surrounding size) | "figure" (26px) |
 //   "display" (44px). Cents shrink at figure/display.
-// - tone: "auto" | "ink" leave the amount ink; "inflow" for income arriving;
+// - tone: "auto" | "ink" leave the amount ink; "inflow" for income or a refund arriving;
 //   "below" for negative/owed balances. Callers decide the tone.
 // - signed: prefix "+" on positive amounts.
 // - negate: flip the sign before display (liabilities shown as owed,

@@ -13,7 +13,7 @@ import {
   accountSplit,
   dayLabel,
   displayAmounts,
-  isIncome,
+  isInflow,
   registerDisplay,
 } from "@/lib/transactions.js";
 import { Amount } from "./amount.jsx";
@@ -340,8 +340,8 @@ function MobileRow({ row, isRegisterMode, registerAccount, showDate, showCheck, 
     amount = <Amount value={change} tone={changeTone(first(change))} negate={negate} signed />;
     balance = <Amount value={total} tone={tone} negate={negate} className={tone === "below" ? undefined : "text-muted-foreground"} />;
   } else {
-    const income = isIncome(tx);
-    amount = <Amount value={displayAmounts(tx)} tone={income ? "inflow" : "auto"} signed={income} />;
+    const inflow = isInflow(tx);
+    amount = <Amount value={displayAmounts(tx)} tone={inflow ? "inflow" : "auto"} signed={inflow} />;
   }
 
   function toggleSelected() {
